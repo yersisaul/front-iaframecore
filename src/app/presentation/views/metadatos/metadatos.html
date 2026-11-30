@@ -770,12 +770,12 @@
             }
 
             <!-- Glassmorphism Quick Action Strip (Bottom of Image) -->
-            @let hasEmbedding = record.embedding && record.embedding.length > 0;
+            @let canSimilar = canSearchSimilar(record);
             @let canAdd = canAddToList(record);
             @let canNx = canOpenInNx(record);
-            @if (hasEmbedding || canAdd || canNx) {
+            @if (canSimilar || canAdd || canNx) {
             <div class="ed-img-overlay">
-              @if (hasEmbedding) {
+              @if (canSimilar) {
               <button type="button" class="btn-overlay-action btn-coincidence"
                 (mouseenter)="onExpandAreaMouseLeave(record.id)"
                 (mouseleave)="onInternalControlMouseLeave(record.id, hasImage, $event)"
@@ -828,6 +828,7 @@
               </div>
 
               <!-- Barra Inferior de Badges Contextuales (Reemplaza el popup) -->
+              @if (hasCardBadges(record)) {
               <div class="d-flex flex-wrap gap-2 pt-2 align-items-center">
                 <!-- Tipo de Objeto -->
                 @if (getTipoObjeto(record); as tipoObjeto) {
@@ -871,18 +872,22 @@
                 }
 
                 <!-- Colores / Tez Detectados -->
-                @for (col of (record.colores || []).slice(0, 3); track $index) {
-                <span class="color-pill-v2 d-inline-flex align-items-center rounded-pill py-0 px-2 border"
-                  [style.background-color]="getColorStyle(col)"
-                  [style.color]="getColorLuminance(col.r, col.g, col.b) > 0.6 ? '#1e293b' : '#ffffff'"
-                  [style.border-color]="getColorLuminance(col.r, col.g, col.b) > 0.9 ? '#cbd5e1' : 'transparent'"
-                  [title]="(activeIndex() === 'rostros' ? 'Tez: ' : 'Color: ') + col.colorText + ' (' + (col.porcentaje * 100 | number:'1.0-0') + '%)'">
-                  <span class="color-text text-capitalize" style="font-size: 0.6875rem; font-weight: 600;">
-                    {{ col.colorText }}
+                @let visibleColors = getVisibleColors(record);
+                @if (visibleColors.length > 0) {
+                  @for (col of visibleColors; track $index) {
+                  <span class="color-pill-v2 d-inline-flex align-items-center rounded-pill py-0 px-2 border"
+                    [style.background-color]="getColorStyle(col)"
+                    [style.color]="getColorLuminance(col.r, col.g, col.b) > 0.6 ? '#1e293b' : '#ffffff'"
+                    [style.border-color]="getColorLuminance(col.r, col.g, col.b) > 0.9 ? '#cbd5e1' : 'transparent'"
+                    [title]="(activeIndex() === 'rostros' ? 'Tez: ' : 'Color: ') + col.colorText + ' (' + (col.porcentaje * 100 | number:'1.0-0') + '%)'">
+                    <span class="color-text text-capitalize" style="font-size: 0.6875rem; font-weight: 600;">
+                      {{ col.colorText }}
+                    </span>
                   </span>
-                </span>
+                  }
                 }
               </div>
+              }
             </div>
           </div>
         </div>

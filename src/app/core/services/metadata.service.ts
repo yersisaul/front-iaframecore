@@ -9,6 +9,17 @@ import { IMetadataRepository, MetadataSearchOptions } from '../domain/repositori
 import { SearchMetadataUseCase } from '../domain/use-cases/search-metadata.use-case';
 import { parseUtcDate } from '../utils/date-utils';
 
+const NON_MATCH_RECOGNITION_TERMS = [
+  'desconocid', 'pendient', 'unknown', 'none', 'null',
+  'sin_coincidencia', 'sin coincidencia', 'no_match', 'no match', 'n/a', '-'
+];
+
+function isRecognizedValue(value?: string): boolean {
+  const norm = (value || '').trim().toLowerCase();
+  if (!norm) return false;
+  return !NON_MATCH_RECOGNITION_TERMS.some(n => norm.startsWith(n) || norm === n);
+}
+
 function getRecordTimestampMs(item: { timestamp?: any }): number {
   if (!item || !item.timestamp) return 0;
   if (item.timestamp instanceof Date) return item.timestamp.getTime();
@@ -74,6 +85,7 @@ export class MetadataService {
    */
   readonly snapshotCutoff = signal<Date | null>(null);
   readonly allImageSearchResults = signal<MetaRostro[]>([]);
+  private imageSearchLoadedForFile: File | null = null;
 
   private getAnchorTimestampFromRecords(records: MetaRecord[], fallback: Date): Date {
     if (!records || records.length === 0) return fallback;
@@ -176,8 +188,9 @@ export class MetadataService {
 
       if (record.colores && Array.isArray(record.colores)) {
         record.colores.forEach(c => {
-          if (c.colorText && !current.colores.includes(c.colorText)) {
-            current.colores = [...current.colores, c.colorText].sort();
+          const text = c?.colorText?.trim();
+          if (text && !current.colores.includes(text)) {
+            current.colores = [...current.colores, text].sort();
             changed = true;
           }
         });
@@ -337,6 +350,7 @@ export class MetadataService {
     this.snapshotCutoff.set(null);
     if (newFilters.imageFile === null || (newFilters.imageFile === undefined && !this.filters().imageFile)) {
       this.allImageSearchResults.set([]);
+      this.imageSearchLoadedForFile = null;
     }
     this.filters.update(current => ({
       ...current,
@@ -350,6 +364,7 @@ export class MetadataService {
     this.bufferedEvents.set([]);
     this.snapshotCutoff.set(null);
     this.allImageSearchResults.set([]);
+    this.imageSearchLoadedForFile = null;
     this.filters.set(defaultFilterState());
     this.currentPage.set(1);
     this.loadCurrentPage();
@@ -390,6 +405,8 @@ export class MetadataService {
       this.activeIndex.set(index);
       this.bufferedEvents.set([]);
       this.snapshotCutoff.set(null);
+      this.allImageSearchResults.set([]);
+      this.imageSearchLoadedForFile = null;
       this.filterOptions.set(defaultFilterOptions());
       changed = true;
       indexChanged = true;
@@ -426,16 +443,86 @@ export class MetadataService {
 
   private activeSubscription?: Subscription;
 
+  private filterImageSearchResults(records: MetaRostro[], f: MetaFilterState): MetaRostro[] {
+    const camarasSet = new Set((f.camaras || []).map(v => v.trim().toLowerCase()).filter(Boolean));
+    const edadSet = new Set((f.edad || []).map(v => v.trim().toLowerCase()).filter(Boolean));
+    const generoSet = new Set((f.genero || []).map(v => v.trim().toLowerCase()).filter(Boolean));
+    const reconocimientoSet = new Set((f.reconocimiento || []).map(v => v.trim().toLowerCase()).filter(Boolean));
+    const coloresSet = new Set((f.colores || []).map(v => v.trim().toLowerCase()).filter(Boolean));
+    const searchQ = (f.search || '').trim().toLowerCase();
+    const desdeMs = f.timestampDesde ? new Date(f.timestampDesde).getTime() : null;
+    const hastaMs = f.timestampHasta ? new Date(f.timestampHasta).getTime() : null;
+    const checkConf = f.confiabilidadMin > 0 || f.confiabilidadMax < 1;
+
+    return records.filter(record => {
+      if (camarasSet.size > 0 && !camarasSet.has((record.camara || '').trim().toLowerCase())) {
+        return false;
+      }
+      if (edadSet.size > 0 && !edadSet.has((record.edad || '').trim().toLowerCase())) {
+        return false;
+      }
+      if (generoSet.size > 0 && !generoSet.has((record.genero || '').trim().toLowerCase())) {
+        return false;
+      }
+      if (reconocimientoSet.size > 0 && !reconocimientoSet.has((record.reconocimiento || '').trim().toLowerCase())) {
+        return false;
+      }
+      if (coloresSet.size > 0) {
+        const hasMatchingColor = (record.colores || []).some(c => {
+          const text = (c?.colorText || '').trim().toLowerCase();
+          return Boolean(text) && coloresSet.has(text);
+        });
+        if (!hasMatchingColor) return false;
+      }
+      if (f.coincidenciaFiltro === 'coincidencia' && !isRecognizedValue(record.reconocimiento)) {
+        return false;
+      }
+      if (f.coincidenciaFiltro === 'sin_coincidencia' && isRecognizedValue(record.reconocimiento)) {
+        return false;
+      }
+      if (checkConf) {
+        const rawConf = typeof record.confiabilidad === 'number' ? record.confiabilidad : 0;
+        const normConf = rawConf > 1 ? rawConf / 100 : rawConf;
+        if (normConf < f.confiabilidadMin || normConf > f.confiabilidadMax) {
+          return false;
+        }
+      }
+      if (desdeMs !== null || hastaMs !== null) {
+        const tsMs = getRecordTimestampMs(record);
+        if (desdeMs !== null && tsMs < desdeMs) return false;
+        if (hastaMs !== null && tsMs > hastaMs) return false;
+      }
+      if (searchQ) {
+        const colorTexts = (record.colores || [])
+          .map(c => (c?.colorText || '').trim())
+          .filter(Boolean);
+        const haystack = [
+          record.camara || '',
+          record.reconocimiento || '',
+          record.edad || '',
+          record.genero || '',
+          ...colorTexts
+        ].join(' ').toLowerCase();
+        if (!haystack.includes(searchQ)) return false;
+      }
+      return true;
+    });
+  }
+
   private applyImagePagination(bufferPrefix?: MetaRecord[]): void {
-    const all = this.allImageSearchResults();
-    const page = this.currentPage();
+    const filtered = this.filterImageSearchResults(this.allImageSearchResults(), this.filters());
     const pageSize = this.pageSize();
-    const total = all.length;
+    const total = filtered.length;
+    const totalPages = total > 0 ? Math.ceil(total / pageSize) : 1;
+    const safePage = Math.min(Math.max(1, this.currentPage()), totalPages);
+    if (safePage !== this.currentPage()) {
+      this.currentPage.set(safePage);
+    }
     this.totalRecords.set(total);
 
-    const from = (page - 1) * pageSize;
+    const from = (safePage - 1) * pageSize;
     const to = from + pageSize;
-    let pageRecords = all.slice(from, to);
+    let pageRecords = filtered.slice(from, to);
 
     if (bufferPrefix && bufferPrefix.length > 0) {
       const combined = [...bufferPrefix, ...pageRecords];
@@ -466,7 +553,7 @@ export class MetadataService {
 
     const filters = this.filters();
     if (idx === 'rostros' && filters.imageFile) {
-      if (this.allImageSearchResults().length > 0) {
+      if (this.imageSearchLoadedForFile === filters.imageFile) {
         this.applyImagePagination(bufferPrefix);
         return;
       }
@@ -474,12 +561,15 @@ export class MetadataService {
       this.isLoading.set(true);
       this.activeSubscription = this.repository.searchFacesByImage(filters.imageFile, 100).subscribe({
         next: records => {
+          this.imageSearchLoadedForFile = filters.imageFile || null;
           this.allImageSearchResults.set(records);
+          records.forEach(r => this.incorporateRecordIntoFilterOptions(r));
           this.applyImagePagination(bufferPrefix);
           this.isLoading.set(false);
         },
         error: err => {
           this.logger.error('Error searching faces by image in loadCurrentPage:', err);
+          this.imageSearchLoadedForFile = null;
           this.allImageSearchResults.set([]);
           this.records.set([]);
           this.totalRecords.set(0);
@@ -587,11 +677,15 @@ export class MetadataService {
   }
 
   searchFacesByImage(file: File, searchUrl?: string): Observable<MetaRostro[]> {
-    this.filters.update(current => ({
-      ...current,
+    this.bufferedEvents.set([]);
+    this.snapshotCutoff.set(null);
+    this.allImageSearchResults.set([]);
+    this.imageSearchLoadedForFile = null;
+    this.filters.set({
+      ...defaultFilterState(),
       imageFile: file,
-      imageSearchUrl: searchUrl || current.imageSearchUrl
-    }));
+      imageSearchUrl: searchUrl || null
+    });
     this.currentPage.set(1);
     this.isLoading.set(true);
 
@@ -601,12 +695,15 @@ export class MetadataService {
 
     const searchObs = this.repository.searchFacesByImage(file, 100).pipe(
       tap(records => {
+        this.imageSearchLoadedForFile = file;
         this.allImageSearchResults.set(records);
+        records.forEach(r => this.incorporateRecordIntoFilterOptions(r));
         this.applyImagePagination();
         this.isLoading.set(false);
       }),
       catchError(err => {
         this.logger.error('Error searching faces by image in service:', err);
+        this.imageSearchLoadedForFile = null;
         this.allImageSearchResults.set([]);
         this.records.set([]);
         this.totalRecords.set(0);
@@ -618,6 +715,30 @@ export class MetadataService {
 
     this.activeSubscription = searchObs.subscribe();
     return searchObs;
+  }
+
+  applySimilarityByEmbedding(embedding: number[], imageSearchUrl: string | null): void {
+    this.bufferedEvents.set([]);
+    this.snapshotCutoff.set(null);
+    this.allImageSearchResults.set([]);
+    this.imageSearchLoadedForFile = null;
+    this.filters.set({
+      ...defaultFilterState(),
+      imageEmbedding: embedding,
+      imageSearchUrl: imageSearchUrl || null,
+      imageFile: null
+    });
+    this.currentPage.set(1);
+    this.loadCurrentPage();
+  }
+
+  getRecordById(index: MetaIndexName, docId: string): Observable<MetaRecord | null> {
+    return this.repository.getById(index, docId).pipe(
+      catchError(err => {
+        this.logger.error(`Error fetching metadata record "${docId}" from "${index}":`, err);
+        return of(null);
+      })
+    );
   }
 
   private areFiltersEqual(a: MetaFilterState, b: MetaFilterState): boolean {

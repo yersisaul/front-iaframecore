@@ -290,5 +290,124 @@ describe('MetadataService (Pause & Buffer)', () => {
     service.updateFilters({ camaras: ['Cam 2'] });
     expect(service.snapshotCutoff()?.toISOString()).toBe('2026-11-12T11:00:00.000Z');
   });
+
+  it('should reset all other filters when searchFacesByImage runs and allow stacking filters on top without re-uploading', () => {
+    service.activeIndex.set('rostros');
+    service.filters.set({
+      ...defaultFilterState(),
+      camaras: ['Cam Vieja'],
+      edad: ['joven'],
+      genero: ['femenino'],
+      colores: ['Claro'],
+      reconocimiento: ['Maria'],
+      coincidenciaFiltro: 'coincidencia',
+      confiabilidadMin: 0.5,
+      confiabilidadMax: 0.9,
+      timestampDesde: new Date('2026-11-01T00:00:00Z'),
+      timestampHasta: new Date('2026-11-10T00:00:00Z'),
+      search: 'previo',
+      imageEmbedding: [0.9, 0.8]
+    });
+
+    const mockImageResults = [
+      {
+        id: 'face-img-1',
+        camara: 'Cam A',
+        timestamp: new Date('2026-11-20T10:00:00Z'),
+        confiabilidad: 0.95,
+        imgMinioObjectName: 'faces/1.jpg',
+        urlImg: 'faces/1.jpg',
+        edad: 'adulto',
+        genero: 'masculino',
+        reconocimiento: 'Carlos',
+        colores: []
+      },
+      {
+        id: 'face-img-2',
+        camara: 'Cam B',
+        timestamp: new Date('2026-11-21T10:00:00Z'),
+        confiabilidad: 0.82,
+        imgMinioObjectName: 'faces/2.jpg',
+        urlImg: 'faces/2.jpg',
+        edad: 'joven',
+        genero: 'femenino',
+        reconocimiento: 'Desconocido',
+        colores: [{ colorText: 'Moreno', r: 120, g: 80, b: 60, porcentaje: 0.9 }]
+      }
+    ];
+    mockMetadataRepo.searchFacesByImage.mockReturnValue(of(mockImageResults));
+
+    const file = new File(['abc'], 'query.jpg', { type: 'image/jpeg' });
+    service.searchFacesByImage(file, 'blob:face-query').subscribe();
+
+    expect(service.filters()).toEqual({
+      ...defaultFilterState(),
+      imageFile: file,
+      imageSearchUrl: 'blob:face-query'
+    });
+    expect(service.records().map(r => r.id)).toEqual(['face-img-1', 'face-img-2']);
+    expect(service.totalRecords()).toBe(2);
+
+    // Ahora aplicar filtros adicionales encima de la muestra filtrada por imagen
+    mockMetadataRepo.searchFacesByImage.mockClear();
+    mockMetadataRepo.search.mockClear();
+
+    service.updateFilters({ camaras: ['Cam B'], genero: ['femenino'] });
+
+    expect(mockMetadataRepo.searchFacesByImage).not.toHaveBeenCalled();
+    expect(mockMetadataRepo.search).not.toHaveBeenCalled();
+    expect(service.filters().imageFile).toBe(file);
+    expect(service.records().map(r => r.id)).toEqual(['face-img-2']);
+    expect(service.totalRecords()).toBe(1);
+
+    // Solo coincidencias sobre la misma muestra
+    service.updateFilters({ camaras: [], genero: [], coincidenciaFiltro: 'coincidencia' });
+    expect(service.records().map(r => r.id)).toEqual(['face-img-1']);
+    expect(service.totalRecords()).toBe(1);
+  });
+
+  it('should reset all other filters and imageFile when applySimilarityByEmbedding is invoked', () => {
+    service.activeIndex.set('rostros');
+    const prevFile = new File(['abc'], 'old.jpg', { type: 'image/jpeg' });
+    service.allImageSearchResults.set([makeRecord('img-res', '2026-11-20T10:00:00Z') as any]);
+    service.filters.set({
+      ...defaultFilterState(),
+      camaras: ['Cam 1'],
+      search: 'algo',
+      coincidenciaFiltro: 'sin_coincidencia',
+      imageFile: prevFile,
+      imageSearchUrl: 'blob:old'
+    });
+
+    mockMetadataRepo.search.mockReturnValue(of({
+      records: [makeRecord('knn-1', '2026-11-25T10:00:00Z')],
+      total: 1,
+      filterOptions: defaultFilterOptions()
+    }));
+
+    service.applySimilarityByEmbedding([0.11, 0.22], 'faces/target.jpg');
+
+    expect(service.allImageSearchResults()).toEqual([]);
+    expect(service.filters()).toEqual({
+      ...defaultFilterState(),
+      imageEmbedding: [0.11, 0.22],
+      imageSearchUrl: 'faces/target.jpg',
+      imageFile: null
+    });
+    expect(mockMetadataRepo.search).toHaveBeenCalledWith(
+      'rostros',
+      expect.objectContaining({
+        camaras: [],
+        search: '',
+        coincidenciaFiltro: 'all',
+        imageEmbedding: [0.11, 0.22],
+        imageSearchUrl: 'faces/target.jpg',
+        imageFile: null
+      }),
+      1,
+      60,
+      undefined
+    );
+  });
 });
 

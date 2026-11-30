@@ -26,14 +26,25 @@ export class MetadataMapper {
     return url.trim();
   }
 
-  static toDomainColor(dto: OsColorDto): MetaColor {
+  static toDomainColor(dto: any): MetaColor {
+    const rawText = typeof dto?.color_text === 'string'
+      ? dto.color_text
+      : (typeof dto?.colorText === 'string' ? dto.colorText : '');
     return {
-      colorText: dto.color_text || '',
-      r: typeof dto.r === 'number' ? dto.r : 0,
-      g: typeof dto.g === 'number' ? dto.g : 0,
-      b: typeof dto.b === 'number' ? dto.b : 0,
-      porcentaje: typeof dto.porcentaje === 'number' ? dto.porcentaje : 0
+      colorText: rawText.trim(),
+      r: typeof dto?.r === 'number' ? dto.r : 0,
+      g: typeof dto?.g === 'number' ? dto.g : 0,
+      b: typeof dto?.b === 'number' ? dto.b : 0,
+      porcentaje: typeof dto?.porcentaje === 'number' ? dto.porcentaje : 0
     };
+  }
+
+  static toDomainColors(raw: any): MetaColor[] {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter(item => item !== null && item !== undefined && typeof item === 'object')
+      .map(item => MetadataMapper.toDomainColor(item))
+      .filter(color => color.colorText.length > 0);
   }
 
   static toDomainPostura(dto: OsPosturaDto): MetaPostura {
@@ -62,7 +73,7 @@ export class MetadataMapper {
       tipoObjeto: src.tipo_objeto || '',
       edad: src.edad || '',
       genero: src.genero || '',
-      colores: Array.isArray(src.colores) ? src.colores.map(MetadataMapper.toDomainColor) : [],
+      colores: MetadataMapper.toDomainColors(src.colores),
       posturas: Array.isArray(src.posturas) ? src.posturas.map(MetadataMapper.toDomainPostura) : [],
       embedding: src.embedding
     };
@@ -87,7 +98,7 @@ export class MetadataMapper {
       imgPlateCropMinioObjectName,
       urlImg: imgMinioObjectName,
       tipoObjeto: src.tipo_objeto || '',
-      colores: Array.isArray(src.colores) ? src.colores.map(MetadataMapper.toDomainColor) : [],
+      colores: MetadataMapper.toDomainColors(src.colores),
       reconocimiento: src.reconocimiento || '',
       embedding: src.embedding
     };
@@ -111,7 +122,7 @@ export class MetadataMapper {
       urlImg: imgMinioObjectName,
       edad: src.edad || '',
       genero: src.genero || '',
-      colores: Array.isArray(src.colores) ? src.colores.map(MetadataMapper.toDomainColor) : [],
+      colores: MetadataMapper.toDomainColors(src.colores),
       reconocimiento: src.reconocimiento || '',
       embedding: src.embedding
     };
@@ -134,7 +145,7 @@ export class MetadataMapper {
       imgMinioObjectName,
       urlImg: imgMinioObjectName,
       tipoObjeto: src.tipo_objeto || '',
-      colores: Array.isArray(src.colores) ? src.colores.map(MetadataMapper.toDomainColor) : [],
+      colores: MetadataMapper.toDomainColors(src.colores),
       embedding: src.embedding
     };
   }

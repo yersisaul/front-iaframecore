@@ -979,6 +979,24 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   }
 
+  getVisibleColors(record: MetaRecord): MetaColor[] {
+    if (!record || !Array.isArray(record.colores)) return [];
+    return record.colores
+      .filter((c): c is MetaColor => !!c && typeof c.colorText === 'string' && c.colorText.trim().length > 0)
+      .slice(0, 3);
+  }
+
+  hasCardBadges(record: MetaRecord): boolean {
+    return Boolean(
+      this.getTipoObjeto(record) ||
+      this.getReconocimiento(record) ||
+      this.getGenero(record) ||
+      this.getEdad(record) ||
+      this.getPosturas(record).length > 0 ||
+      this.getVisibleColors(record).length > 0
+    );
+  }
+
   getTimestampString(date: Date | null): string {
     return date ? date.toISOString().slice(0, 16) : '';
   }
@@ -1109,25 +1127,48 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
+  private revokeBlobUrlIfNeeded(url: string | null | undefined, preserveUrl?: string): void {
+    if (
+      url &&
+      url !== preserveUrl &&
+      url.startsWith('blob:') &&
+      typeof URL !== 'undefined' &&
+      typeof URL.revokeObjectURL === 'function'
+    ) {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  private resetLocalFilterUiForSimilarity(clearFileInput: boolean, preserveUrl?: string): void {
+    this.revokeBlobUrlIfNeeded(this.tempFilters().imageSearchUrl, preserveUrl);
+    this.revokeBlobUrlIfNeeded(this.filters().imageSearchUrl, preserveUrl);
+    if (clearFileInput && this.imageInput?.nativeElement) {
+      this.imageInput.nativeElement.value = '';
+    }
+    this.activeDatePreset.set(null);
+    this.cameraSearch.set('');
+    this.activeDropdown.set(null);
+    this.viewWarning.set(null);
+    this.searchControl.setValue('', { emitEvent: false });
+    this.syncDateTimePickerStrings(null, null);
+  }
+
   onImageSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files.length > 0) {
       const file = input.files[0];
+      const localUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : '';
 
-      // Revocar el object URL anterior si existía para evitar fugas de memoria
-      const prevUrl = this.tempFilters().imageSearchUrl;
-      if (prevUrl && prevUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(prevUrl);
-      }
-
-      const localUrl = URL.createObjectURL(file);
-      this.tempFilters.update(f => ({
-        ...f,
-        imageSearchUrl: localUrl,
+      this.resetLocalFilterUiForSimilarity(false, localUrl || undefined);
+      this.tempFilters.set({
+        ...this.getInitialFilters(),
+        imageSearchUrl: localUrl || null,
         imageFile: file
-      }));
+      });
 
-      this.metadataService.searchFacesByImage(file, localUrl).subscribe({
+      this.metadataService.searchFacesByImage(file, localUrl || undefined).subscribe({
         next: () => {
           input.value = '';
         },
@@ -1143,10 +1184,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     if (this.imageInput && this.imageInput.nativeElement) {
       this.imageInput.nativeElement.value = '';
     }
-    const currentUrl = this.tempFilters().imageSearchUrl;
-    if (currentUrl && currentUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(currentUrl);
-    }
+    this.revokeBlobUrlIfNeeded(this.tempFilters().imageSearchUrl);
     this.tempFilters.update(f => ({
       ...f,
       imageEmbedding: null,
@@ -1162,12 +1200,30 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   }
 
   // ── Watchlist Modal Methods ──
+  canSearchSimilar(record: MetaRecord | any): boolean {
+    if (!record) return false;
+    if (Array.isArray(record.embedding) && record.embedding.length > 0) {
+      return true;
+    }
+    return (
+      this.activeIndex() === 'rostros' &&
+      typeof record.id === 'string' &&
+      record.id.trim().length > 0 &&
+      !record.id.startsWith('face-img-search-')
+    );
+  }
+
   canAddToList(record: any): boolean {
     if (!record || !this.permissionsService.hasPermission('Detalles Listas', 'crear')) {
       return false;
     }
     if (this.activeIndex() === 'rostros') {
-      return !!(record.embedding && record.embedding.length > 0);
+      const hasEmbedding = Array.isArray(record.embedding) && record.embedding.length > 0;
+      const hasImageSource = Boolean(
+        (typeof record.imgMinioObjectName === 'string' && record.imgMinioObjectName.trim().length > 0) ||
+        (typeof record.urlImg === 'string' && record.urlImg.trim().length > 0)
+      );
+      return hasEmbedding || hasImageSource;
     }
     if (this.activeIndex() === 'vehiculos') {
       return !!this.getReconocimiento(record);
@@ -1219,18 +1275,46 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   }
 
   filtrarPorCoincidencia(record: any): void {
-    if (!record || !record.embedding || record.embedding.length === 0) {
-      this.viewWarning.set('Este registro no contiene un vector de características (embedding) disponible para filtrar.');
+    const applyWithEmbedding = (embedding: number[], imageUrl: string) => {
+      this.resetLocalFilterUiForSimilarity(true);
+      this.tempFilters.set({
+        ...this.getInitialFilters(),
+        imageEmbedding: embedding,
+        imageSearchUrl: imageUrl || null,
+        imageFile: null
+      });
+      this.metadataService.applySimilarityByEmbedding(embedding, imageUrl || null);
+    };
+
+    if (record && Array.isArray(record.embedding) && record.embedding.length > 0) {
+      applyWithEmbedding(record.embedding, record.imgMinioObjectName || record.urlImg || '');
       return;
     }
-    this.viewWarning.set(null);
 
-    this.metadataService.updateFilters({
-      imageEmbedding: record.embedding,
-      imageSearchUrl: record.imgMinioObjectName || record.urlImg || '',
-      imageFile: null
-    });
-    this.metadataService.setPage(1);
+    if (
+      this.activeIndex() === 'rostros' &&
+      record &&
+      typeof record.id === 'string' &&
+      record.id.trim().length > 0 &&
+      !record.id.startsWith('face-img-search-')
+    ) {
+      this.viewWarning.set(null);
+      this.metadataService.getRecordById('rostros', record.id).subscribe(fetched => {
+        const fetchedEmbedding = (fetched as any)?.embedding;
+        if (Array.isArray(fetchedEmbedding) && fetchedEmbedding.length > 0) {
+          record.embedding = fetchedEmbedding;
+          applyWithEmbedding(
+            fetchedEmbedding,
+            record.imgMinioObjectName || record.urlImg || (fetched as any)?.imgMinioObjectName || ''
+          );
+        } else {
+          this.viewWarning.set('Este registro no contiene un vector de características (embedding) disponible para filtrar.');
+        }
+      });
+      return;
+    }
+
+    this.viewWarning.set('Este registro no contiene un vector de características (embedding) disponible para filtrar.');
   }
 
   // ── Nx Witness Integration ──

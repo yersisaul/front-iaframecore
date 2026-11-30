@@ -24,9 +24,10 @@ describe('Metadatos', () => {
   };
 
   const mockMetadataRepository = {
-    getAvailableIndices: () => of([]),
-    search: () => of({ records: [], total: 0, filterOptions: { camaras: [], tipoObjeto: [], edades: [], generos: [], reconocimientos: [], colores: [], posturas: [], confiabilidadStats: { min: 0, max: 1 } } }),
-    searchFacesByImage: () => of([])
+    getAvailableIndices: vi.fn(() => of([])),
+    search: vi.fn(() => of({ records: [], total: 0, filterOptions: { camaras: [], tipoObjeto: [], edades: [], generos: [], reconocimientos: [], colores: [], posturas: [], confiabilidadStats: { min: 0, max: 1 } } })),
+    searchFacesByImage: vi.fn(() => of([])),
+    getById: vi.fn(() => of(null))
   };
 
   const mockListRepository = {
@@ -365,6 +366,138 @@ describe('Metadatos', () => {
     expect(rows[0].textContent?.trim()).toBe(component.formatDate(realMs));
     expect(rows[0].textContent?.trim()).not.toBe(component.formatDate(baseTimestamp));
     expect(rows[1].textContent?.trim()).toBe(component.formatDate(baseTimestamp));
+  });
+
+  it('should reset all other filters when selecting an image or clicking Similares', async () => {
+    const metadataService = (component as any).metadataService;
+    metadataService.activeIndex.set('rostros');
+    metadataService.filters.set({
+      ...component['getInitialFilters'](),
+      camaras: ['Cam 1'],
+      edad: ['adulto'],
+      genero: ['masculino'],
+      colores: ['Claro'],
+      search: 'busqueda previa',
+      coincidenciaFiltro: 'coincidencia'
+    });
+    component.activeDatePreset.set('24h');
+    component.searchControl.setValue('busqueda previa', { emitEvent: false });
+
+    const createObjUrlSpy = typeof URL.createObjectURL === 'function'
+      ? vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:uploaded-face')
+      : null;
+
+    const file = new File(['face'], 'rostro.jpg', { type: 'image/jpeg' });
+    const fakeInput = document.createElement('input');
+    Object.defineProperty(fakeInput, 'files', { value: [file] });
+
+    component.onImageSelected({ target: fakeInput } as unknown as Event);
+
+    expect(component.activeDatePreset()).toBeNull();
+    expect(component.searchControl.value).toBe('');
+    expect(metadataService.filters()).toEqual({
+      ...component['getInitialFilters'](),
+      imageFile: file,
+      imageSearchUrl: 'blob:uploaded-face'
+    });
+    expect(component.tempFilters()).toEqual({
+      ...component['getInitialFilters'](),
+      imageFile: file,
+      imageSearchUrl: 'blob:uploaded-face'
+    });
+
+    createObjUrlSpy?.mockRestore();
+
+    // Aplicar otros filtros encima de la muestra actual y luego filtrar por "Similares" desde una tarjeta
+    metadataService.filters.update((f: any) => ({
+      ...f,
+      camaras: ['Cam 2'],
+      genero: ['femenino'],
+      search: 'encima'
+    }));
+    component.activeDatePreset.set('today');
+    component.searchControl.setValue('encima', { emitEvent: false });
+
+    // Tarjeta proveniente de searchFacesByImage (sin embedding, pero con id real de OpenSearch)
+    mockMetadataRepository.getById.mockReturnValue(of({
+      id: 'face-os-99',
+      camara: 'Cam 2',
+      timestamp: new Date('2026-11-30T11:00:00Z'),
+      confiabilidad: 0.91,
+      imgMinioObjectName: 'faces/face-os-99.jpg',
+      urlImg: 'faces/face-os-99.jpg',
+      colores: [],
+      embedding: [0.55, 0.66]
+    } as any));
+
+    component.filtrarPorCoincidencia({
+      id: 'face-os-99',
+      camara: 'Cam 2',
+      imgMinioObjectName: 'faces/face-os-99.jpg',
+      urlImg: 'faces/face-os-99.jpg'
+    });
+    await fixture.whenStable();
+
+    expect(mockMetadataRepository.getById).toHaveBeenCalledWith('rostros', 'face-os-99');
+    expect(component.activeDatePreset()).toBeNull();
+    expect(component.searchControl.value).toBe('');
+    expect(metadataService.filters()).toEqual({
+      ...component['getInitialFilters'](),
+      imageEmbedding: [0.55, 0.66],
+      imageSearchUrl: 'faces/face-os-99.jpg',
+      imageFile: null
+    });
+  });
+
+  it('should keep Similares and Añadir a lista buttons and hide empty color badges on image-search face cards', () => {
+    vi.spyOn(component.permissionsService, 'hasPermission').mockReturnValue(true);
+    const metadataService = (component as any).metadataService;
+    metadataService.activeIndex.set('rostros');
+    metadataService.records.set([
+      {
+        id: 'face-search-no-color',
+        camara: 'Cam Entrada',
+        timestamp: new Date('2026-11-30T12:00:00Z'),
+        confiabilidad: 0.89,
+        imgMinioObjectName: 'faces/face-1.jpg',
+        urlImg: 'faces/face-1.jpg',
+        edad: '',
+        genero: '',
+        reconocimiento: '',
+        colores: [{ colorText: '', r: 0, g: 0, b: 0, porcentaje: 0 }]
+      },
+      {
+        id: 'face-search-with-color',
+        camara: 'Cam Hall',
+        timestamp: new Date('2026-11-30T12:01:00Z'),
+        confiabilidad: 0.93,
+        imgMinioObjectName: 'faces/face-2.jpg',
+        urlImg: 'faces/face-2.jpg',
+        edad: 'adulto',
+        genero: 'femenino',
+        reconocimiento: 'Ana',
+        colores: [{ colorText: 'Claro', r: 220, g: 200, b: 180, porcentaje: 0.8 }]
+      }
+    ]);
+    fixture.detectChanges();
+
+    const cards = fixture.nativeElement.querySelectorAll('.metadata-card') as NodeListOf<HTMLElement>;
+    expect(cards.length).toBe(2);
+
+    // Ambas tarjetas conservan los botones "Similares" y "Añadir a lista" aunque no traigan embedding todavía
+    expect(cards[0].querySelector('.btn-coincidence')).toBeTruthy();
+    expect(cards[0].querySelector('.btn-watchlist')).toBeTruthy();
+    expect(cards[1].querySelector('.btn-coincidence')).toBeTruthy();
+    expect(cards[1].querySelector('.btn-watchlist')).toBeTruthy();
+
+    // Tarjeta 1 sin colores válidos ni otros badges: no muestra píldoras ni barra vacía de badges
+    expect(cards[0].querySelectorAll('.color-pill-v2').length).toBe(0);
+    expect(cards[0].querySelector('.card-body .d-flex.flex-wrap')).toBeNull();
+
+    // Tarjeta 2 con color válido: muestra su badge de color
+    const colorPillsCard2 = cards[1].querySelectorAll('.color-pill-v2');
+    expect(colorPillsCard2.length).toBe(1);
+    expect(colorPillsCard2[0].textContent?.trim()).toBe('Claro');
   });
 });
 

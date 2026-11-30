@@ -582,18 +582,18 @@ export class OpenSearchRepository implements IMetadataRepository {
 
     // Extracción tolerante de opciones de color
     const colorBuckets = source.colores_nested?.color_vals?.buckets ||
-                         source.colores_nested?.color_vals_raw?.buckets ||
-                         source.colores_vals?.buckets ||
-                         source.colores_vals_raw?.buckets;
+      source.colores_nested?.color_vals_raw?.buckets ||
+      source.colores_vals?.buckets ||
+      source.colores_vals_raw?.buckets;
     if (colorBuckets && colorBuckets.length > 0) {
       options.colores = colorBuckets.map((b: any) => b.key);
     }
 
     // Extracción tolerante de opciones de postura
     const posturaBuckets = source.posturas_nested?.postura_vals?.buckets ||
-                           source.posturas_nested?.postura_vals_raw?.buckets ||
-                           source.postura_vals?.buckets ||
-                           source.postura_vals_raw?.buckets;
+      source.posturas_nested?.postura_vals_raw?.buckets ||
+      source.postura_vals?.buckets ||
+      source.postura_vals_raw?.buckets;
     if (posturaBuckets && posturaBuckets.length > 0) {
       options.posturas = posturaBuckets.map((b: any) => b.key);
     }
@@ -615,19 +615,25 @@ export class OpenSearchRepository implements IMetadataRepository {
     formData.append('file', file, file.name);
 
     return this.http.post<any[]>(`${AppEnvironment.apiUrl}/frontend/extra/search_faces_by_img?size=${safeSize}`, formData).pipe(
-      map(items => (items || []).map((item, idx) => ({
-        id: item.id || `face-img-search-${idx}-${Date.now()}`,
-        camara: item.camara || '',
-        timestamp: parseUtcDate(item.timestamp),
-        timestampReal: toEpochMs(item.timestamp_real),
-        confiabilidad: typeof item.confiabilidad === 'number' ? item.confiabilidad : 0,
-        imgMinioObjectName: item.img_minio_object_name || '',
-        urlImg: item.img_minio_object_name || '',
-        edad: item.edad || '',
-        genero: item.genero || '',
-        colores: Array.isArray(item.colores) ? item.colores : [],
-        reconocimiento: item.reconocimiento || ''
-      } as MetaRostro)))
+      map(items => (items || []).map((item, idx) => {
+        const imgObjectName = item.img_minio_object_name || item.url_img || '';
+        return {
+          id: item.id || item._id || `face-img-search-${idx}-${Date.now()}`,
+          camara: item.camara || '',
+          camara_id: item.camara_id,
+          camaraIdNx: typeof item.camara_id_nx === 'string' ? item.camara_id_nx.trim() || undefined : undefined,
+          timestamp: parseUtcDate(item.timestamp),
+          timestampReal: toEpochMs(item.timestamp_real),
+          confiabilidad: typeof item.confiabilidad === 'number' ? item.confiabilidad : 0,
+          imgMinioObjectName: imgObjectName,
+          urlImg: imgObjectName,
+          edad: item.edad || '',
+          genero: item.genero || '',
+          colores: MetadataMapper.toDomainColors(item.colores),
+          reconocimiento: item.reconocimiento || '',
+          embedding: Array.isArray(item.embedding) && item.embedding.length > 0 ? item.embedding : undefined
+        } as MetaRostro;
+      }))
     );
   }
 
