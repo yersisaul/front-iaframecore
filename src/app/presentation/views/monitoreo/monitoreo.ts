@@ -18,7 +18,7 @@ import { IEventRepository } from '../../../core/domain/repositories/event.reposi
 
 import { Camera } from '../../../core/domain/entities/camera.models';
 import { Host } from '../../../core/domain/entities/host.models';
-import { EventRecord } from '../../../core/domain/entities/event.models';
+import { EventRecord, isExcludedEventAnalytic } from '../../../core/domain/entities/event.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
 import { copyToClipboard } from '../../../core/utils/clipboard.util';
 import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilterLabel } from '../../../core/utils/camera-status.utils';
@@ -674,7 +674,8 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
         timestampHasta: end
       }, 1, 10000).subscribe({
         next: (res) => {
-          const recordsWithMs = res.records.map(r => {
+          const visibleRecords = res.records.filter(r => !isExcludedEventAnalytic(r.analitica));
+          const recordsWithMs = visibleRecords.map(r => {
             r.timestampMs = r.timestampMs || new Date(r.timestamp).getTime();
             return r;
           });
@@ -684,7 +685,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
 
           // Rellenar mapa de últimos eventos de forma insensible a mayúsculas/minúsculas y por ID/Nombre
           const latestMap: Record<string, EventRecord> = {};
-          res.records.forEach(r => {
+          visibleRecords.forEach(r => {
             if (r.nombreCamara) {
               if (!latestMap[r.nombreCamara]) latestMap[r.nombreCamara] = r;
               const lowerName = r.nombreCamara.trim().toLowerCase();
@@ -2917,7 +2918,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   readonly activeAnalyticOptions = computed(() => {
     const set = new Set<string>();
     this.eventsList().forEach(e => {
-      if (e.analitica) set.add(e.analitica);
+      if (e.analitica && !isExcludedEventAnalytic(e.analitica)) set.add(e.analitica);
     });
     return Array.from(set).sort();
   });
@@ -3489,7 +3490,10 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     const analytics = this.analyticService.analytics();
     analytics.forEach(a => {
       if (a.targetCameraIds.includes(camera.id)) {
-        list.push(this.getAnalyticLabel(a.type));
+        const label = this.getAnalyticLabel(a.type);
+        if (!isExcludedEventAnalytic(a.type) && !isExcludedEventAnalytic(label)) {
+          list.push(label);
+        }
       }
     });
 

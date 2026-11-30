@@ -198,15 +198,17 @@ export class MonitoringStateService {
   getLatestEventForCamera(cameraName: string, cameraId?: string): any | null {
     if (!cameraName && !cameraId) return null;
     const map = this.latestEventsMap();
+    const pickVisible = (evt: any | undefined) =>
+      evt && !isExcludedEventAnalytic(evt.analitica) ? evt : null;
 
-    if (cameraId && map[cameraId]) return map[cameraId];
-    if (cameraName && map[cameraName]) return map[cameraName];
+    if (cameraId && pickVisible(map[cameraId])) return map[cameraId];
+    if (cameraName && pickVisible(map[cameraName])) return map[cameraName];
 
     const nameLower = (cameraName || '').trim().toLowerCase();
     const idLower = (cameraId || '').trim().toLowerCase();
 
-    if (idLower && map[idLower]) return map[idLower];
-    if (nameLower && map[nameLower]) return map[nameLower];
+    if (idLower && pickVisible(map[idLower])) return map[idLower];
+    if (nameLower && pickVisible(map[nameLower])) return map[nameLower];
 
     return null;
   }

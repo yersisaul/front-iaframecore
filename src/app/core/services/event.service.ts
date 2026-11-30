@@ -297,14 +297,16 @@ export class EventService {
       this.pageSize()
     ).subscribe({
       next: res => {
-        let finalRecords = res.records;
+        const sanitizedRecords = res.records.filter(r => !isExcludedEventAnalytic(r.analitica));
+        let finalRecords = sanitizedRecords;
         if (bufferPrefix && bufferPrefix.length > 0) {
-          const combined = [...bufferPrefix, ...res.records];
+          const validBuffer = bufferPrefix.filter(r => !isExcludedEventAnalytic(r.analitica));
+          const combined = [...validBuffer, ...sanitizedRecords];
           const uniquePrefix = combined.filter((item, index, self) =>
             index === self.findIndex(t => t.id === item.id)
           );
           finalRecords = sortByTimestampDesc(uniquePrefix).slice(0, this.pageSize());
-          bufferPrefix.forEach(e => this.markAsNew(e.id));
+          validBuffer.forEach(e => this.markAsNew(e.id));
         }
 
         // Deduplicación contra el buffer:

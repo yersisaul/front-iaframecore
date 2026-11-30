@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { getAnalyticEventColor } from '../../../core/utils/analytic-display.util';
 import { CommonModule } from '@angular/common';
-import { EventRecord } from '../../../core/domain/entities/event.models';
+import { EventRecord, isExcludedEventAnalytic } from '../../../core/domain/entities/event.models';
 
 export interface TimelineRuleMark {
   id: string;
@@ -58,7 +58,7 @@ export class MonitoringTimelineComponent implements OnInit, OnDestroy, OnChanges
   readonly liveTickerClockSignal = signal<Date>(new Date());
 
   @Input() set events(val: EventRecord[] | null | undefined) {
-    this.eventsSignal.set(val || []);
+    this.eventsSignal.set((val || []).filter(e => !isExcludedEventAnalytic(e.analitica)));
   }
   get events(): EventRecord[] {
     return this.eventsSignal();

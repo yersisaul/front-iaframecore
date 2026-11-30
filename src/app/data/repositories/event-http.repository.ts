@@ -23,13 +23,18 @@ export class EventHttpRepository implements IEventRepository {
 
   private getExcludedAnalyticClauses(): any[] {
     return [
-      // Análisis de Tráfico
+      // Análisis de Tráfico (con y sin tildes / guiones bajos: wildcard en OpenSearch no ignora diacríticos)
       { wildcard: { 'analitica': { value: '*trafico*', case_insensitive: true } } },
       { wildcard: { 'analitica.keyword': { value: '*trafico*', case_insensitive: true } } },
+      { wildcard: { 'analitica': { value: '*tráfico*', case_insensitive: true } } },
+      { wildcard: { 'analitica.keyword': { value: '*tráfico*', case_insensitive: true } } },
       { wildcard: { 'analitica': { value: '*traffic*', case_insensitive: true } } },
       { wildcard: { 'analitica.keyword': { value: '*traffic*', case_insensitive: true } } },
       { match_phrase: { 'analitica': 'Analisis de Trafico' } },
       { match_phrase: { 'analitica': 'Análisis de Tráfico' } },
+      { match_phrase: { 'analitica': 'Analisis de trafico' } },
+      { match_phrase: { 'analitica': 'Análisis de tráfico' } },
+      { match_phrase: { 'analitica': 'analisis_de_trafico' } },
       // Permanencia de Objeto
       { wildcard: { 'analitica': { value: '*permanencia*', case_insensitive: true } } },
       { wildcard: { 'analitica.keyword': { value: '*permanencia*', case_insensitive: true } } },
@@ -80,7 +85,16 @@ export class EventHttpRepository implements IEventRepository {
           }))
         );
       }),
-      reduce((acc, current) => current)
+      reduce((acc, current) => current),
+      map(res => {
+        const filtered = res.records.filter(r => !isExcludedEventAnalytic(r.analitica));
+        const excludedCount = res.records.length - filtered.length;
+        return {
+          ...res,
+          records: filtered,
+          total: Math.max(filtered.length, res.total - excludedCount)
+        };
+      })
     );
   }
 
@@ -194,11 +208,14 @@ export class EventHttpRepository implements IEventRepository {
 
     const parseResult = (res: OsResponse<any>): EventSearchResult => {
       const hits = res.hits?.hits || [];
-      const records = hits.map(EventMapper.toDomain);
+      const mapped = hits.map(EventMapper.toDomain);
+      const records = mapped.filter(r => !isExcludedEventAnalytic(r.analitica));
+      const excludedCount = mapped.length - records.length;
       let total = 0;
       if (res.hits?.total) {
         total = typeof res.hits.total === 'number' ? res.hits.total : res.hits.total.value;
       }
+      total = Math.max(records.length, total - excludedCount);
       return { records, total, filterOptions: this.parseFilterOptions(res.aggregations) };
     };
 

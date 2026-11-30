@@ -1,4 +1,4 @@
-import { EventRecord } from '../../../../core/domain/entities/event.models';
+import { EventRecord, isExcludedEventAnalytic } from '../../../../core/domain/entities/event.models';
 import { GridSlot } from '../../../../core/services/monitoring-state.service';
 
 export interface AiBoundingBox {
@@ -52,6 +52,7 @@ export function findPlaybackSnapshotForCamera(
   let maxMs = -1;
 
   for (const e of events) {
+    if (isExcludedEventAnalytic(e.analitica)) continue;
     const matchesName = e.nombreCamara && e.nombreCamara.toLowerCase() === nameLower;
     const matchesId = e.idCamara && e.idCamara === cameraName;
     if (!matchesName && !matchesId) continue;
@@ -63,7 +64,8 @@ export function findPlaybackSnapshotForCamera(
     }
   }
 
-  return bestMatch ?? fallbackLatest;
+  const safeFallback = fallbackLatest && !isExcludedEventAnalytic(fallbackLatest.analitica) ? fallbackLatest : null;
+  return bestMatch ?? safeFallback;
 }
 
 export function filterMonitoringEvents(options: {
@@ -77,7 +79,7 @@ export function filterMonitoringEvents(options: {
   pointerMs: number;
   gridSlots: GridSlot[];
 }): EventRecord[] {
-  let list = options.events;
+  let list = options.events.filter(e => !isExcludedEventAnalytic(e.analitica));
 
   if (options.selectedCameraNames.size > 0) {
     list = list.filter(e => options.selectedCameraNames.has(e.nombreCamara));

@@ -11,7 +11,7 @@ import {
 import { getAnalyticEventColor } from '../../../core/utils/analytic-display.util';
 import { CommonModule } from '@angular/common';
 import { Camera } from '../../../core/domain/entities/camera.models';
-import { EventRecord } from '../../../core/domain/entities/event.models';
+import { EventRecord, isExcludedEventAnalytic } from '../../../core/domain/entities/event.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
 import { MediaUrlPipe } from '../pipes/media-url.pipe';
 
@@ -43,7 +43,7 @@ export class MonitoringEventsSidebarComponent {
   }
 
   @Input() set events(val: EventRecord[] | null | undefined) {
-    this.eventsSignal.set(val || []);
+    this.eventsSignal.set((val || []).filter(e => !isExcludedEventAnalytic(e.analitica)));
   }
   get events(): EventRecord[] {
     return this.eventsSignal();
