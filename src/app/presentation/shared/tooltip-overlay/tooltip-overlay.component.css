@@ -1,0 +1,88 @@
+.app-tooltip-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-tooltip, 5000);
+  max-width: 20rem;
+  pointer-events: none;
+  padding: 0.55rem 0.78rem;
+  border-radius: 0.65rem;
+  background: var(--tooltip-bg, #ffffff);
+  color: var(--tooltip-text, #0f172a);
+  border: 1px solid var(--tooltip-border, #cbd5e1);
+  box-shadow: var(--tooltip-shadow, 0 12px 30px -6px rgba(15, 23, 42, 0.18), 0 4px 10px -2px rgba(15, 23, 42, 0.08));
+  font-family: var(--font-sans, inherit);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: normal;
+  word-break: break-word;
+  opacity: 0;
+  transform: translateY(3px) scale(0.98);
+  transition: opacity 0.14s ease, transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  visibility: hidden;
+}
+
+.app-tooltip-overlay.is-measuring {
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
+}
+
+.app-tooltip-overlay.is-visible {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.app-tooltip-text {
+  color: inherit;
+}
+
+.app-tooltip-hint {
+  margin-top: 0.32rem;
+  padding-top: 0.28rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--tooltip-hint, #475569);
+  letter-spacing: 0.01em;
+}
+
+.app-tooltip-arrow {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: inherit;
+  border-left: 1px solid var(--tooltip-border, #cbd5e1);
+  border-top: 1px solid var(--tooltip-border, #cbd5e1);
+  transform: rotate(45deg);
+}
+
+.app-tooltip-overlay[data-placement="top"] .app-tooltip-arrow {
+  bottom: -5px;
+  transform: rotate(225deg);
+}
+
+.app-tooltip-overlay[data-placement="bottom"] .app-tooltip-arrow {
+  top: -5px;
+  transform: rotate(45deg);
+}
+
+.app-tooltip-overlay[data-placement="right"] .app-tooltip-arrow {
+  left: -5px;
+  transform: rotate(-45deg);
+}
+
+.app-tooltip-overlay[data-placement="left"] .app-tooltip-arrow {
+  right: -5px;
+  transform: rotate(135deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-tooltip-overlay {
+    transition: none;
+    transform: none;
+  }
+}
+

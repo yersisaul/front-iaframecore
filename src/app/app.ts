@@ -3,6 +3,7 @@ import { RouterOutlet } from '@angular/router';
 import { WebsocketService } from './core/services/websocket.service';
 import { AuthTransitionService } from './core/services/auth-transition.service';
 import { AppEnvironment } from './core/config/app-environment';
+import { TooltipOverlayComponent } from './presentation/shared/tooltip-overlay/tooltip-overlay.component';
 
 /** Trazos vectoriales del Azor (sistema de coordenadas del SVG de 1025 px) para la transición del login. */
 const AZOR_WING_PATH = `
@@ -21,7 +22,7 @@ const AZOR_BODY_PATH = `
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, TooltipOverlayComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })

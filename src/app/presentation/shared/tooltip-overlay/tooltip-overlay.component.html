@@ -1,0 +1,18 @@
+<div #overlay
+  class="app-tooltip-overlay"
+  role="tooltip"
+  [class.is-measuring]="measuring()"
+  [class.is-visible]="visible()"
+  [attr.aria-hidden]="!visible()"
+  [attr.data-placement]="placement()"
+  [style.top.px]="topPx()"
+  [style.left.px]="leftPx()">
+  <span class="app-tooltip-arrow"
+    [style.left.px]="arrowLeftPx()"
+    [style.top.px]="arrowTopPx()"></span>
+  <div class="app-tooltip-text">{{ text() }}</div>
+  @if (hint()) {
+  <div class="app-tooltip-hint">{{ hint() }}</div>
+  }
+</div>
+

@@ -17,6 +17,7 @@
   --z-dropdown: 1050;
   --z-drawer: 1050;
   --z-modal: 3000;
+  --z-tooltip: 5000;
 
   /* Variables from globals.css */
   --radius: 0.625rem;
@@ -481,6 +482,13 @@
   --shadow-success-progress: rgba(16, 185, 129, 0.2);
   --shadow-warning-progress: rgba(245, 158, 11, 0.2);
   --shadow-danger-progress: rgba(239, 68, 68, 0.2);
+
+  /* Global Tooltip (Estándar UI — Light) */
+  --tooltip-bg: #ffffff;
+  --tooltip-text: #0f172a;
+  --tooltip-hint: #475569;
+  --tooltip-border: #cbd5e1;
+  --tooltip-shadow: 0 12px 30px -6px rgba(15, 23, 42, 0.18), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -944,6 +952,13 @@
   --shadow-success-progress: rgba(16, 185, 129, 0.3);
   --shadow-warning-progress: rgba(245, 158, 11, 0.3);
   --shadow-danger-progress: rgba(239, 68, 68, 0.3);
+
+  /* Global Tooltip (Estándar UI — Dark / Nx Witness) */
+  --tooltip-bg: #1e293b;
+  --tooltip-text: #f8fafc;
+  --tooltip-hint: #93c5fd;
+  --tooltip-border: rgba(148, 163, 184, 0.28);
+  --tooltip-shadow: 0 14px 34px -4px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 /* ═══════════════════════════════════════════════════════════════
