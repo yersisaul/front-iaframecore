@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy, AfterViewInit, inject, signal, computed, HostListener, ViewChild, ElementRef } from '@angular/core';
+import { LoggerService } from '../../../core/services/logger.service';
 import { ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule, FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -11,7 +12,7 @@ import { copyToClipboard } from '../../../core/utils/clipboard.util';
 import { classifyFaceUploadError, ClassifiedFaceUploadError } from '../../../core/utils/face-upload-error.util';
 import { List, ListDetail } from '../../../core/domain/entities/list.models';
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
-import { PaginationControlsComponent } from '../../shared/pagination-controls/pagination-controls.component';
+import { PaginationControlsComponent, computeVisiblePages } from '../../shared/pagination-controls/pagination-controls.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { FilterActionsComponent } from '../../shared/filter-actions/filter-actions.component';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
@@ -86,6 +87,10 @@ export interface SubjectImportDraft {
   styleUrl: './listas.css'
 })
 export class Listas implements OnInit, AfterViewInit, OnDestroy {
+  private readonly logger = inject(LoggerService);
+  readonly listActionError = signal<string | null>(null);
+  readonly plateModalError = signal<string | null>(null);
+  readonly editSubjectModalError = signal<string | null>(null);
   private route = inject(ActivatedRoute);
   private listService = inject(ListService);
   private sidebarService = inject(SidebarService);
@@ -397,29 +402,9 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
     return total > 0 ? Math.ceil(total / lim) : 1;
   });
 
-  readonly visiblePages = computed<number[]>(() => {
-    const current = this.currentPage();
-    const total = this.totalPages();
-    const pagesToShow = 5;
-
-    let start = Math.max(1, current - 2);
-    let end = Math.min(total, current + 2);
-
-    if (current <= 3) {
-      end = Math.min(total, pagesToShow);
-    }
-    if (current >= total - 2) {
-      start = Math.max(1, total - pagesToShow + 1);
-    }
-
-    const pageArr: number[] = [];
-    for (let i = start; i <= end; i++) {
-      if (i >= 1 && i <= total) {
-        pageArr.push(i);
-      }
-    }
-    return pageArr;
-  });
+  readonly visiblePages = computed<number[]>(() =>
+    computeVisiblePages(this.currentPage(), this.totalPages())
+  );
 
   setPage(page: number): void {
     if (page >= 1 && page <= this.totalPages()) {
@@ -571,7 +556,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
         this.copiedRowId.set(null);
       }, 2000);
     }).catch(err => {
-      console.error('Error al copiar al portapapeles', err);
+      this.logger.error('Error al copiar al portapapeles', err);
     });
   }
 
@@ -770,6 +755,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
       this.selectedCsvFile.set(null);
       this.parsedCsvRows.set([]);
       this.isDraggingOverCsv.set(false);
+      this.plateModalError.set(null);
       this.showAddPlateSubjectModal.set(true);
     }
   }
@@ -806,6 +792,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
 
   closeAddPlateSubjectModal(): void {
     this.showAddPlateSubjectModal.set(false);
+    this.plateModalError.set(null);
     this.subjectName.set('');
     this.subjectOwnerName.set('');
     this.selectedPlateFile.set(null);
@@ -821,6 +808,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
     if (input.files && input.files.length > 0) {
       const file = input.files[0];
       if (file.type.startsWith('image/')) {
+        this.plateModalError.set(null);
         this.selectedPlateFile.set(file);
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -828,7 +816,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
         };
         reader.readAsDataURL(file);
       } else {
-        alert('Por favor selecciona un archivo de imagen válido (JPG, PNG, WEBP).');
+        this.plateModalError.set('Por favor selecciona un archivo de imagen válido (JPG, PNG, WEBP).');
       }
     }
   }
@@ -1032,6 +1020,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
       this.editPlateSubjectName.set(detail.nombre_asociado || '');
       this.selectedEditPlateFile.set(null);
       this.editPlateImagePreviewUrl.set(null);
+      this.editSubjectModalError.set(null);
       const objName = detail.img_minio_object_name || detail.metadata?.img_minio_object_name;
       if (objName) {
         this.mediaFileService.getFileUrl(objName).subscribe({
@@ -1053,6 +1042,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
       URL.revokeObjectURL(preview);
     }
     this.showEditFaceSubjectModal.set(false);
+    this.editSubjectModalError.set(null);
     this.editFaceSubjectName.set('');
     this.selectedEditFaceFile.set(null);
     this.editFaceImagePreviewUrl.set(null);
@@ -1087,6 +1077,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
       URL.revokeObjectURL(preview);
     }
     this.showEditPlateSubjectModal.set(false);
+    this.editSubjectModalError.set(null);
     this.editPlateSubjectPlate.set('');
     this.editPlateSubjectName.set('');
     this.selectedEditPlateFile.set(null);
@@ -1208,6 +1199,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
     const detail = this.selectedSubjectDetail();
     if (!detail) return;
 
+    this.editSubjectModalError.set(null);
     this.isUpdatingSubject.set(true);
     const listId = this.selectedListId()!;
 
@@ -1235,9 +1227,9 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
           this.closeEditFaceSubjectModal();
         },
         error: (err) => {
-          console.error('Error updating face subject:', err);
+          this.logger.error('Error updating face subject:', err);
           this.isUpdatingSubject.set(false);
-          alert('Error al actualizar los datos del sujeto.');
+          this.editSubjectModalError.set('Error al actualizar los datos del sujeto.');
         }
       });
     });
@@ -1247,6 +1239,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
     const detail = this.selectedSubjectDetail();
     if (!detail) return;
 
+    this.editSubjectModalError.set(null);
     this.isUpdatingSubject.set(true);
     const listId = this.selectedListId()!;
     const name = this.editPlateSubjectName().trim();
@@ -1278,9 +1271,9 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
           this.closeEditPlateSubjectModal();
         },
         error: (err) => {
-          console.error('Error updating plate subject:', err);
+          this.logger.error('Error updating plate subject:', err);
           this.isUpdatingSubject.set(false);
-          alert('Error al actualizar los datos de la placa.');
+          this.editSubjectModalError.set('Error al actualizar los datos de la placa.');
         }
       });
     });
@@ -1385,7 +1378,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
           }
         } catch (err: unknown) {
           const classified = classifyFaceUploadError(err);
-          console.error(
+          this.logger.error(
             `Error uploading face subject ${draft.name} [${classified.category}, status=${classified.httpStatus ?? 'n/a'}]:`,
             err
           );
@@ -1510,6 +1503,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
     const listId = this.selectedListId();
     if (!listId || !this.subjectName().trim()) return;
 
+    this.plateModalError.set(null);
     this.isSavingSubject.set(true);
     const rawPlate = this.subjectName().trim().replace(/[-\s]/g, '').toUpperCase();
 
@@ -1524,9 +1518,9 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
         this.closeAddPlateSubjectModal();
       },
       error: (err) => {
-        console.error('Error adding plate subject to watchlist:', err);
+        this.logger.error('Error adding plate subject to watchlist:', err);
         this.isSavingSubject.set(false);
-        alert('Error al agregar la placa a la lista de control.');
+        this.plateModalError.set('Error al agregar la placa a la lista de control.');
       }
     });
   }
@@ -1536,10 +1530,11 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
     if (input.files && input.files.length > 0) {
       const file = input.files[0];
       if (file.name.toLowerCase().endsWith('.csv')) {
+        this.plateModalError.set(null);
         this.selectedCsvFile.set(file);
         this.parseCsv(file);
       } else {
-        alert('Por favor selecciona un archivo en formato CSV.');
+        this.plateModalError.set('Por favor selecciona un archivo en formato CSV.');
       }
     }
   }
@@ -1564,10 +1559,11 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
     if (event.dataTransfer && event.dataTransfer.files.length > 0) {
       const file = event.dataTransfer.files[0];
       if (file.name.toLowerCase().endsWith('.csv')) {
+        this.plateModalError.set(null);
         this.selectedCsvFile.set(file);
         this.parseCsv(file);
       } else {
-        alert('Por favor selecciona un archivo en formato CSV.');
+        this.plateModalError.set('Por favor selecciona un archivo en formato CSV.');
       }
     }
   }
@@ -1616,6 +1612,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
     const listId = this.selectedListId();
     if (!listId || this.parsedCsvRows().length === 0) return;
 
+    this.plateModalError.set(null);
     this.isSavingSubject.set(true);
 
     const observables = this.parsedCsvRows().map(row => {
@@ -1630,9 +1627,9 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
           this.closeAddPlateSubjectModal();
         },
         error: (err) => {
-          console.error('Error importing plate subjects from CSV:', err);
+          this.logger.error('Error importing plate subjects from CSV:', err);
           this.isSavingSubject.set(false);
-          alert('Error al importar algunos de los registros. Por favor intente de nuevo.');
+          this.plateModalError.set('Error al importar algunos de los registros. Por favor intente de nuevo.');
         }
       });
     });
@@ -1696,7 +1693,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
         },
         error: (err) => {
           this.isSavingList.set(false);
-          console.error('Error creating watchlist:', err);
+          this.logger.error('Error creating watchlist:', err);
           let errorMsg = 'Error al crear la lista de control.';
           if (err?.error?.detail) {
             errorMsg = typeof err.error.detail === 'string' ? err.error.detail : JSON.stringify(err.error.detail);
@@ -1721,7 +1718,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
         },
         error: (err) => {
           this.isSavingList.set(false);
-          console.error('Error updating watchlist:', err);
+          this.logger.error('Error updating watchlist:', err);
           let errorMsg = 'Error al guardar los cambios de la lista de control.';
           if (err?.error?.detail) {
             errorMsg = typeof err.error.detail === 'string' ? err.error.detail : JSON.stringify(err.error.detail);
@@ -1763,10 +1760,10 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
         this.closeDeleteListModal();
       },
       error: (err) => {
-        console.error('Error deleting watchlist:', err);
+        this.logger.error('Error deleting watchlist:', err);
         this.isDeletingList.set(false);
         this.closeDeleteListModal();
-        alert('Error al eliminar la lista de control.');
+        this.listActionError.set('Error al eliminar la lista de control.');
       }
     });
   }
@@ -1832,7 +1829,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
         }
       },
       error: (err) => {
-        console.error('Error deleting selected subjects:', err);
+        this.logger.error('Error deleting selected subjects:', err);
         this.isDeletingSubject.set(false);
         this.selectedSubjectDetailIds.set(new Set());
         this.closeDeleteSubjectModal();
@@ -1869,10 +1866,10 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
         this.closeDeleteSubjectModal();
       },
       error: (err) => {
-        console.error('Error deleting subject:', err);
+        this.logger.error('Error deleting subject:', err);
         this.isDeletingSubject.set(false);
         this.closeDeleteSubjectModal();
-        alert('Error al eliminar el sujeto de la lista.');
+        this.listActionError.set('Error al eliminar el sujeto de la lista.');
       }
     });
   }

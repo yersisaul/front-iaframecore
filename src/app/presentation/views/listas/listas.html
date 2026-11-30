@@ -12,6 +12,16 @@
     </ng-container>
   </app-page-header>
 
+  @if (listActionError(); as errMsg) {
+  <div class="app-alert is-danger mb-3" role="alert">
+    <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+    <span class="app-alert-text" [title]="errMsg">{{ errMsg }}</span>
+    <button type="button" class="app-alert-close" (click)="listActionError.set(null)" aria-label="Cerrar aviso">
+      <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+    </button>
+  </div>
+  }
+
   <!-- Grid & Inspector Drawer Layout -->
   <div class="row g-4 container-lists-layout flex-grow-1 min-h-0">
     <!-- Column 1: Watchlists Selector (Left Pane) -->
@@ -182,7 +192,7 @@
 
         <!-- Barra de Filtros Horizontal inside the card -->
         @if (showFilters()) {
-        <div class="horizontal-filters-bar">
+        <div class="horizontal-filters-bar mb-3">
           <div class="filters-row d-flex flex-wrap gap-2 align-items-center">
 
             <!-- 1. UMBRAL DE DETECCIÓN (Solo para Rostros) -->
@@ -950,16 +960,15 @@
       @if (faceImportStep() === 'prepare') {
       <div class="modal-body-custom">
         @if (skippedExistingFilesCount() > 0) {
-        <div
-          class="alert alert-warning py-2 px-3 rounded-3 extra-small d-flex align-items-center justify-content-between mb-3 border border-warning-subtle"
-          style="background-color: rgba(var(--bs-warning-rgb), 0.12); font-size: 0.78rem;">
-          <div class="d-flex align-items-center gap-2">
-            <span class="icon-svg icon-alert flex-shrink-0 text-warning" style="width: 16px; height: 16px;"></span>
-            <span>Se omitieron <strong>{{ skippedExistingFilesCount() }}</strong> foto(s) porque ya están registradas en
-              esta lista de control.</span>
-          </div>
-          <button type="button" class="btn-close" style="font-size: 0.6rem;"
-            (click)="skippedExistingFilesCount.set(0)"></button>
+        <div class="app-alert is-warning mb-3" role="status">
+          <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+          <span class="app-alert-text">Se omitieron <strong>{{ skippedExistingFilesCount() }}</strong> foto(s) porque ya
+            están registradas en
+            esta lista de control.</span>
+          <button type="button" class="app-alert-close" (click)="skippedExistingFilesCount.set(0)"
+            aria-label="Cerrar aviso">
+            <span class="icon-svg icon-close" aria-hidden="true"></span>
+          </button>
         </div>
         }
 
@@ -1436,6 +1445,13 @@
         }
       </div>
 
+      @if (plateModalError(); as modalErr) {
+      <div class="app-alert is-danger mb-3" role="alert">
+        <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text" [title]="modalErr">{{ modalErr }}</span>
+      </div>
+      }
+
       <!-- Modal Footer -->
       <div class="d-flex gap-3 mt-2">
         <button class="btn btn-outline-secondary flex-fill py-2 fw-semibold border-radius-8 fs-btn-cancel"
@@ -1598,6 +1614,13 @@
         </div>
       </div>
 
+      @if (editSubjectModalError(); as editErr) {
+      <div class="app-alert is-danger mb-3" role="alert">
+        <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text" [title]="editErr">{{ editErr }}</span>
+      </div>
+      }
+
       <!-- Modal Footer -->
       <div class="d-flex gap-3 mt-2">
         <button class="btn btn-outline-secondary flex-fill py-2 fw-semibold border-radius-8 fs-btn-cancel"
@@ -1699,6 +1722,13 @@
           }
         </div>
       </div>
+
+      @if (editSubjectModalError(); as editErr) {
+      <div class="app-alert is-danger mb-3" role="alert">
+        <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text" [title]="editErr">{{ editErr }}</span>
+      </div>
+      }
 
       <!-- Modal Footer -->
       <div class="d-flex gap-3 mt-2">

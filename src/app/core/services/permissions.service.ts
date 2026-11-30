@@ -1,12 +1,13 @@
-import { Injectable, signal, inject, Injector } from '@angular/core';
+import { Injectable, signal, inject } from '@angular/core';
+import { createEntityStore } from '../utils/entity-store.util';
+import { LoggerService } from './logger.service';
+import { SessionStore } from './session-store.service';
 import { HttpClient } from '@angular/common/http';
-import { AuthService } from './auth.service';
 import { AppEnvironment } from '../config/app-environment';
 import { forkJoin, Observable, of } from 'rxjs';
 import { tap, map, catchError } from 'rxjs/operators';
 import { Router } from '@angular/router';
 import { UserDTO } from '../../data/repositories/dtos/user-dto';
-import { User } from '../domain/entities/user.entity';
 
 // Interfaz para un permiso del backend
 export interface BackendPermiso {
@@ -27,75 +28,48 @@ export interface BackendRol {
   providedIn: 'root'
 })
 export class PermissionsService {
-  private injector = inject(Injector);
+  private readonly logger = inject(LoggerService);
+  private readonly session = inject(SessionStore);
   private http = inject(HttpClient);
   private router = inject(Router);
 
-  private get authService(): AuthService {
-    return this.injector.get(AuthService);
-  }
-
-  // Set de códigos de permisos activos del usuario actual (ej: 'cameras.read', 'users.create')
-  readonly activePermissionCodes = signal<Set<string>>(this.loadCachedPermissions());
+  // Códigos de permisos activos del usuario actual (ej: 'cameras.read', 'users.create'); viven en la sesión
+  readonly activePermissionCodes = this.session.permissionCodes;
 
   // Todos los permisos disponibles en el sistema (cargados desde el backend)
   readonly availablePermissions = signal<BackendPermiso[]>([]);
 
   // Todos los roles disponibles en el sistema (cargados desde el backend)
-  readonly allRoles = signal<BackendRol[]>([]);
+  private readonly roleStore = createEntityStore<BackendRol>({
+    getId: r => r.rol_id,
+    newHighlightMs: 2000,
+    updatedHighlightMs: 2000
+  });
+  readonly allRoles = this.roleStore.items;
 
   readonly isViewActive = signal<boolean>(false);
-  readonly newRoleIds = signal<Set<string>>(new Set());
-  readonly updatedRoleIds = signal<Set<string>>(new Set());
-  readonly deletingRoleIds = signal<Set<string>>(new Set());
+  readonly newRoleIds = this.roleStore.newIds;
+  readonly updatedRoleIds = this.roleStore.updatedIds;
+  readonly deletingRoleIds = this.roleStore.deletingIds;
 
   markAsNewRole(id: string): void {
-    this.newRoleIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.newRoleIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 2000);
+    this.roleStore.markNew(id);
   }
 
   markAsUpdatedRole(id: string): void {
-    this.updatedRoleIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.updatedRoleIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 2000);
+    this.roleStore.markUpdated(id);
   }
 
   markAsDeletingRole(id: string): void {
-    this.deletingRoleIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.deletingRoleIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.roleStore.markDeleting(id);
   }
 
   deleteRoleLocal(id: string): void {
-    this.allRoles.update(roles => roles.filter(r => r.rol_id !== id));
+    this.roleStore.remove(id);
   }
 
   addOrUpdateRoleLocal(role: BackendRol): void {
-    this.allRoles.update(roles => {
-      const idx = roles.findIndex(r => r.rol_id === role.rol_id);
-      if (idx !== -1) {
-        const updated = [...roles];
-        updated[idx] = role;
-        return updated;
-      }
-      return [...roles, role];
-    });
-  }
-
-  private loadCachedPermissions(): Set<string> {
-    try {
-      const cached = localStorage.getItem('azor_active_permissions');
-      if (cached) {
-        return new Set(JSON.parse(cached));
-      }
-    } catch (e) {
-      console.error('Error loading cached permissions:', e);
-    }
-    return new Set();
+    this.roleStore.upsert(role);
   }
 
   /**
@@ -112,7 +86,7 @@ export class PermissionsService {
       roles: this.http.get<BackendRol[]>(`${AppEnvironment.apiUrl}/frontend/roles/`),
       permisos: this.http.get<BackendPermiso[]>(`${AppEnvironment.apiUrl}/frontend/permisos/`),
       users: this.http.get<UserDTO[]>(`${AppEnvironment.apiUrl}/frontend/users/`).pipe(
-        catchError(() => of([] as UserDTO[]))
+        this.logger.recover('PermissionsService.loadUserPermissions', of([] as UserDTO[]))
       )
     }).pipe(
       map(({ roles, permisos, users }) => {
@@ -144,8 +118,7 @@ export class PermissionsService {
           }
         });
         
-        this.activePermissionCodes.set(codes);
-        localStorage.setItem('azor_active_permissions', JSON.stringify(Array.from(codes)));
+        this.session.setPermissions(codes);
 
         // Cachear todos los permisos y roles disponibles para la UI
         this.availablePermissions.set(permisos);
@@ -153,7 +126,7 @@ export class PermissionsService {
 
         // Resolver y actualizar el nombre del rol dinámicamente
         const roleName = userRole.nombre.toUpperCase();
-        const currentUser = this.authService.currentUser();
+        const currentUser = this.session.user();
         if (currentUser) {
           const matchedUser = (users || []).find(u =>
             (u.user_id && currentUser.id && u.user_id === currentUser.id) ||
@@ -177,43 +150,32 @@ export class PermissionsService {
             userId = matchedUser.user_id || currentUser.id;
           }
 
-          const updatedUser: User = {
+          this.session.setUser({
             ...currentUser,
             id: userId,
             email: userEmail,
             name: finalName,
             firstName: firstName,
             lastName: lastName,
-            role: roleName
-          };
-
-          this.authService.currentUser.set(updatedUser);
-          sessionStorage.setItem('auth_user', JSON.stringify({
-            id: updatedUser.id,
-            email: updatedUser.email,
-            name: updatedUser.name,
-            firstName: updatedUser.firstName,
-            lastName: updatedUser.lastName,
             role: roleName,
-            roleId: rolId,
-            createdAt: updatedUser.createdAt ? (updatedUser.createdAt instanceof Date ? updatedUser.createdAt.toISOString() : updatedUser.createdAt) : new Date().toISOString()
-          }));
+            roleId: rolId
+          });
         }
 
         // Validar si el usuario actual sigue teniendo acceso a la ruta activa tras el cambio de permisos
         this.checkCurrentRoutePermissions();
       }),
       catchError(err => {
-        console.error('Error loading dynamic permissions:', err);
-        const cached = this.loadCachedPermissions();
+        this.logger.error('Error loading dynamic permissions:', err);
+        const cached = this.session.cachedPermissions();
         // Solo usar permisos cacheados en caso de un fallo genuino de conexión a la red (status 0).
         // Si el servidor responde con 401/403, significa que la sesión es inválida o el rol no tiene permisos,
         // por lo que debemos limpiar los permisos cacheados inmediatamente.
         if (err.status === 0 && cached && cached.size > 0) {
-          console.warn('[Permissions Service] Usando permisos cacheados debido a fallo de conexión de red.');
-          this.activePermissionCodes.set(cached);
+          this.logger.warn('[Permissions Service] Usando permisos cacheados debido a fallo de conexión de red.');
+          this.session.setPermissions(cached);
         } else {
-          console.warn('[Permissions Service] Error de autorización o servidor. Limpiando permisos.');
+          this.logger.warn('[Permissions Service] Error de autorización o servidor. Limpiando permisos.');
           this.clearPermissions();
         }
         return of(undefined);
@@ -229,7 +191,7 @@ export class PermissionsService {
       tap(permisos => this.availablePermissions.set(permisos)),
       map(() => undefined),
       catchError(err => {
-        console.error('Error loading all permissions:', err);
+        this.logger.error('Error loading all permissions:', err);
         return of(undefined);
       })
     );
@@ -243,7 +205,7 @@ export class PermissionsService {
       tap(roles => this.allRoles.set(roles)),
       map(() => undefined),
       catchError(err => {
-        console.error('Error loading all roles:', err);
+        this.logger.error('Error loading all roles:', err);
         return of(undefined);
       })
     );
@@ -268,7 +230,7 @@ export class PermissionsService {
       }),
       map(() => undefined),
       catchError(err => {
-        console.error('Error updating role permissions:', err);
+        this.logger.error('Error updating role permissions:', err);
         throw err;
       })
     );
@@ -290,7 +252,7 @@ export class PermissionsService {
         this.allRoles.update(roles => [...roles, newRole]);
       }),
       catchError(err => {
-        console.error('Error creating role:', err);
+        this.logger.error('Error creating role:', err);
         throw err;
       })
     );
@@ -308,37 +270,14 @@ export class PermissionsService {
       }),
       map(() => undefined),
       catchError(err => {
-        console.error('Error deleting role:', err);
+        this.logger.error('Error deleting role:', err);
         throw err;
       })
     );
   }
 
   clearPermissions(): void {
-    localStorage.removeItem('azor_active_permissions');
-    this.activePermissionCodes.set(new Set());
-  }
-
-  /**
-   * Asigna todos los permisos posibles al usuario de API Key (modo desarrollo).
-   * Se llama solo cuando se usa una API Key estática, no con login real.
-   */
-  setAdminPermissions(): void {
-    // Lista de todos los códigos de permiso conocidos del sistema
-    const allCodes = [
-      'roles.create', 'roles.read', 'roles.update', 'roles.delete',
-      'users.create', 'users.read', 'users.update', 'users.delete',
-      'hosts.read', 'hosts.update', 'hosts.delete',
-      'cameras.create', 'cameras.read', 'cameras.update', 'cameras.delete',
-      'analytics.create', 'analytics.read', 'analytics.update', 'analytics.delete',
-      'schedules.create', 'schedules.read', 'schedules.update', 'schedules.delete',
-      'lists.create', 'lists.read', 'lists.update', 'lists.delete',
-      'list_details.create', 'list_details.read', 'list_details.update', 'list_details.delete',
-      'dashboard.create', 'dashboard.read', 'dashboard.update', 'dashboard.delete'
-    ];
-    const codes = new Set<string>(allCodes);
-    this.activePermissionCodes.set(codes);
-    localStorage.setItem('azor_active_permissions', JSON.stringify(Array.from(codes)));
+    this.session.clearPermissions();
   }
 
   /**
@@ -369,8 +308,7 @@ export class PermissionsService {
   }
 
   hasPermission(module: string, action: string): boolean {
-    const user = this.authService.currentUser();
-    if (!user) return false;
+    if (!this.session.user()) return false;
 
     const code = this.mapToPermissionCode(module, action);
     return this.activePermissionCodes().has(code);
@@ -409,12 +347,12 @@ export class PermissionsService {
 
         if (!hasMatch) {
           const fallback = this.getDefaultRedirectRoute();
-          console.warn(`[Permissions Service] El usuario actual ha perdido el acceso a esta ruta en caliente. Redirigiendo a ${fallback}.`);
+          this.logger.warn(`[Permissions Service] El usuario actual ha perdido el acceso a esta ruta en caliente. Redirigiendo a ${fallback}.`);
           this.router.navigate([fallback]);
         }
       }
     } catch (e) {
-      console.error('[Permissions Service] Error al comprobar los permisos de la ruta activa:', e);
+      this.logger.error('[Permissions Service] Error al comprobar los permisos de la ruta activa:', e);
     }
   }
 }

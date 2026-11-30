@@ -32,6 +32,9 @@ const dashboardPath =
   getEnvValue('DASHBOARD_DEFAULT_PATH') || '/app/dashboards';
 
 const isDebug = getEnvValue('DEBUG') === 'true';
+// Timeout de cliente de la compilación de reglas de escena (LLM en CPU, >= 15 min). Los proxys (nginx y el de
+// desarrollo) deben esperar más en esa ruta: SCENE_RULE_PROXY_TIMEOUT.
+const sceneRuleCompileTimeoutMs = Number(getEnvValue('SCENE_RULE_COMPILE_TIMEOUT_MS')) || 960000;
 const appVersion = getEnvValue('APP_VERSION');
 
 const normalizedPath = dashboardPath.startsWith('/')
@@ -64,6 +67,9 @@ export const AppEnvironment = {
   wsPath: '/ws/client',
 
   dashboardDefaultUrl: '${normalizedPath}',
+
+  // Timeout de cliente de POST /frontend/scene_rules/compile (el proxy de esa ruta espera más)
+  sceneRuleCompileTimeoutMs: ${sceneRuleCompileTimeoutMs},
 
   // La API Key se inyecta exclusivamente por Nginx.
   apiKey: ''

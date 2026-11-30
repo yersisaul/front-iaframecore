@@ -1,4 +1,6 @@
 import { Component, Input, Output, EventEmitter, signal, computed, inject, HostListener, OnChanges, SimpleChanges, ElementRef } from '@angular/core';
+import { EMPTY } from 'rxjs';
+import { LoggerService } from '../../../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ReportTypeService } from '../../../../../core/services/report-type.service';
@@ -13,6 +15,7 @@ import {
 } from '../../../../../core/domain/entities/report-type.models';
 import { SelectOption } from '../../../custom-select/custom-select.component';
 import { AzorDomain } from '../../../../../core/utils/azor-endpoint.util';
+import { stripDiacritics } from '../../../../../core/utils/analytic-display.util';
 
 @Component({
   selector: 'app-report-type-select-modal',
@@ -22,6 +25,7 @@ import { AzorDomain } from '../../../../../core/utils/azor-endpoint.util';
   styleUrl: './report-type-select-modal.component.css'
 })
 export class ReportTypeSelectModalComponent implements OnChanges {
+  private readonly logger = inject(LoggerService);
   readonly reportTypeService = inject(ReportTypeService);
   private elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -145,12 +149,12 @@ export class ReportTypeSelectModalComponent implements OnChanges {
     if (hadCache && selectedId) this.scrollToCard(selectedId);
 
     // El resultado (datos o error) queda en el estado del dominio del servicio
-    this.reportTypeService.checkDomain(domain, { force: true }).subscribe({
-      next: () => {
+    this.reportTypeService
+      .checkDomain(domain, { force: true })
+      .pipe(this.logger.recover('ReportTypeSelectModal.refresh', EMPTY))
+      .subscribe(() => {
         if (!hadCache && selectedId) this.scrollToCard(selectedId);
-      },
-      error: () => { }
-    });
+      });
   }
 
   // =========================================================================
@@ -340,10 +344,6 @@ export class ReportTypeSelectModalComponent implements OnChanges {
   }
 
   private normalize(value: string | null | undefined): string {
-    return (value || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
-      .trim();
+    return stripDiacritics((value || '').toLowerCase()).trim();
   }
 }

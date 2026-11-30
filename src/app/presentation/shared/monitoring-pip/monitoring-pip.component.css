@@ -61,6 +61,15 @@
   cursor: grabbing !important;
 }
 
+/* Se desliza a la izquierda (o vuelve) cuando la columna flotante de la derecha cambia de ancho:
+   aparece o desaparece la ventana de la regla en generación junto a la campana de alertas */
+.monitoring-pip-window.is-dock-shifting {
+  transition: left 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+    top 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
 /* ==========================================================================
    ANIMACIÓN DE EXPANSIÓN CALCULADA (PiP -> Monitoreo)
    ========================================================================== */
@@ -324,19 +333,13 @@ button.pip-yt-action-btn {
 }
 
 /* Modos Oscuros para la Isla Dinámica */
-:host-context([data-bs-theme="dark"]) .pip-dynamic-island,
-:host-context([data-theme="dark"]) .pip-dynamic-island,
-:host-context(.dark) .pip-dynamic-island,
-[data-bs-theme="dark"] .pip-dynamic-island {
+:host-context([data-bs-theme="dark"]) .pip-dynamic-island {
   background: rgba(15, 23, 42, 0.88);
   border-color: rgba(255, 255, 255, 0.16);
   box-shadow: 0 16px 36px -6px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
-:host-context([data-bs-theme="dark"]) .pip-dynamic-island:hover,
-:host-context([data-theme="dark"]) .pip-dynamic-island:hover,
-:host-context(.dark) .pip-dynamic-island:hover,
-[data-bs-theme="dark"] .pip-dynamic-island:hover {
+:host-context([data-bs-theme="dark"]) .pip-dynamic-island:hover {
   background: rgba(15, 23, 42, 0.96);
   border-color: rgba(255, 255, 255, 0.32);
   box-shadow: 0 20px 42px -6px rgba(0, 0, 0, 0.85), 0 0 16px rgba(245, 158, 11, 0.25);
@@ -425,17 +428,11 @@ button.pip-yt-action-btn {
 }
 
 /* Tipografía de la Isla Dinámica - Modo Oscuro */
-:host-context([data-bs-theme="dark"]) .pip-island-title,
-:host-context([data-theme="dark"]) .pip-island-title,
-:host-context(.dark) .pip-island-title,
-[data-bs-theme="dark"] .pip-island-title {
+:host-context([data-bs-theme="dark"]) .pip-island-title {
   color: #f8fafc;
 }
 
-:host-context([data-bs-theme="dark"]) .pip-island-sub,
-:host-context([data-theme="dark"]) .pip-island-sub,
-:host-context(.dark) .pip-island-sub,
-[data-bs-theme="dark"] .pip-island-sub {
+:host-context([data-bs-theme="dark"]) .pip-island-sub {
   color: rgba(255, 255, 255, 0.65);
 }
 
@@ -526,44 +523,29 @@ button.pip-island-action-btn {
 }
 
 /* Modos Oscuros para Botones de la Isla */
-:host-context([data-bs-theme="dark"]) .pip-island-action-btn,
-:host-context([data-theme="dark"]) .pip-island-action-btn,
-:host-context(.dark) .pip-island-action-btn,
-[data-bs-theme="dark"] .pip-island-action-btn {
+:host-context([data-bs-theme="dark"]) .pip-island-action-btn {
   color: rgba(255, 255, 255, 0.62);
   opacity: 0.85;
 }
 
-:host-context([data-bs-theme="dark"]) .pip-island-btn-play,
-:host-context([data-theme="dark"]) .pip-island-btn-play,
-:host-context(.dark) .pip-island-btn-play,
-[data-bs-theme="dark"] .pip-island-btn-play {
+:host-context([data-bs-theme="dark"]) .pip-island-btn-play {
   color: rgba(255, 255, 255, 0.62);
   opacity: 0.85;
 }
 
-:host-context([data-bs-theme="dark"]) .pip-island-btn-play:hover,
-:host-context([data-theme="dark"]) .pip-island-btn-play:hover,
-:host-context(.dark) .pip-island-btn-play:hover,
-[data-bs-theme="dark"] .pip-island-btn-play:hover {
+:host-context([data-bs-theme="dark"]) .pip-island-btn-play:hover {
   color: #38bdf8 !important;
   opacity: 1 !important;
   transform: scale(1.22) translateY(-1px);
   filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.85));
 }
 
-:host-context([data-bs-theme="dark"]) .pip-island-btn-close,
-:host-context([data-theme="dark"]) .pip-island-btn-close,
-:host-context(.dark) .pip-island-btn-close,
-[data-bs-theme="dark"] .pip-island-btn-close {
+:host-context([data-bs-theme="dark"]) .pip-island-btn-close {
   color: rgba(255, 255, 255, 0.62);
   opacity: 0.85;
 }
 
-:host-context([data-bs-theme="dark"]) .pip-island-btn-close:hover,
-:host-context([data-theme="dark"]) .pip-island-btn-close:hover,
-:host-context(.dark) .pip-island-btn-close:hover,
-[data-bs-theme="dark"] .pip-island-btn-close:hover {
+:host-context([data-bs-theme="dark"]) .pip-island-btn-close:hover {
   color: #f87171 !important;
   opacity: 1 !important;
   transform: scale(1.22) translateY(-1px);

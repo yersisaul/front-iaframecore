@@ -1,7 +1,8 @@
 import { Component, OnInit, OnDestroy, AfterViewInit, inject, DestroyRef, signal, computed, HostListener, ViewChild, ElementRef } from '@angular/core';
+import { LoggerService } from '../../../core/services/logger.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, Subscription, combineLatest } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -15,7 +16,7 @@ import { parseUtcDate } from '../../../core/utils/date-utils';
 import { copyToClipboard as utilCopyToClipboard } from '../../../core/utils/clipboard.util';
 import { EventDetailModalComponent } from '../../shared/event-detail-modal/event-detail-modal.component';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
-import { PaginationControlsComponent } from '../../shared/pagination-controls/pagination-controls.component';
+import { PaginationControlsComponent, computeVisiblePages } from '../../shared/pagination-controls/pagination-controls.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { SearchInputComponent } from '../../shared/search-input/search-input.component';
 import { FilterActionsComponent } from '../../shared/filter-actions/filter-actions.component';
@@ -34,6 +35,7 @@ import { NxWitnessApiService } from '../../../core/services/nx-witness-api.servi
   styleUrl: './eventos.css'
 })
 export class Eventos implements OnInit, OnDestroy, AfterViewInit {
+  private readonly logger = inject(LoggerService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private eventService = inject(EventService);
@@ -426,7 +428,7 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
           this.registeredSubjects.set(subjects);
         }
       },
-      error: (err) => console.warn('Error cargando sujetos para filtro:', err)
+      error: (err) => this.logger.warn('Error cargando sujetos para filtro:', err)
     });
     this.eventService.loadCurrentPage();
   }
@@ -899,29 +901,9 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
     return total > 0 ? Math.ceil(total / size) : 1;
   }
 
-  readonly visiblePages = computed(() => {
-    const current = this.currentPage();
-    const total = this.totalPages();
-    const pagesToShow = 5;
-
-    let start = Math.max(1, current - 2);
-    let end = Math.min(total, current + 2);
-
-    if (current <= 3) {
-      end = Math.min(total, pagesToShow);
-    }
-    if (current >= total - 2) {
-      start = Math.max(1, total - pagesToShow + 1);
-    }
-
-    const pageArr: number[] = [];
-    for (let i = start; i <= end; i++) {
-      if (i >= 1 && i <= total) {
-        pageArr.push(i);
-      }
-    }
-    return pageArr;
-  });
+  readonly visiblePages = computed(() =>
+    computeVisiblePages(this.currentPage(), this.totalPages())
+  );
 
   onPageInput(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -1048,26 +1030,12 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
 
   // --- Event Detail Panel Helpers ---
 
-  getAnalyticColor(analitica: string): string {
-    if (!analitica) return 'var(--primary)';
-    const lower = analitica.toLowerCase();
-    if (lower.includes('trafico') || lower.includes('tráfico')) return '#6366f1';
-    if (lower.includes('aforo')) return '#f59e0b';
-    if (lower.includes('cruce') || lower.includes('linea') || lower.includes('línea')) return '#10b981';
-    if (lower.includes('facial') || lower.includes('rostro') || lower.includes('face')) return '#a855f7';
-    if (lower.includes('permanencia') || lower.includes('estacionamiento')) return '#0891b2';
-    if (lower.includes('objeto') || lower.includes('area') || lower.includes('área')) return '#3b82f6';
-    if (lower.includes('intrusion') || lower.includes('intrusión')) return '#ef4444';
-    if (lower.includes('placa') || lower.includes('plate')) return '#00bba7';
-    return '#2b7fff';
-  }
-
   copyToClipboard(text: string, field: string): void {
     if (!text) return;
     utilCopyToClipboard(text).then(() => {
       this.copiedField.set(field);
       setTimeout(() => this.copiedField.set(null), 2000);
-    }).catch(err => console.error('Error al copiar:', err));
+    }).catch(err => this.logger.error('Error al copiar:', err));
   }
 
   hasLocation(record: EventRecord): boolean {
@@ -1220,17 +1188,17 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
     }
     const nxId = record.camaraIdNx || this.resolveCameraNxId(record.idCamara || '', record.nombreCamara);
     if (!nxId) {
-      console.warn('[Eventos] No se encontró identificador de cámara en Nx para el registro:', record);
+      this.logger.warn('[Eventos] No se encontró identificador de cámara en Nx para el registro:', record);
       return;
     }
     const tsMs = this.getRecordTimestampMs(record);
     if (tsMs === undefined) {
-      console.warn('[Eventos] No se puede abrir en Nx: el registro no cuenta con un timestamp_real válido.');
+      this.logger.warn('[Eventos] No se puede abrir en Nx: el registro no cuenta con un timestamp_real válido.');
       return;
     }
     const result = await this.nxWitnessService.openCamera(nxId, record.nombreCamara, tsMs);
     if (!result.ok && result.message) {
-      console.warn('[Eventos] Error al abrir cámara en Nx Witness:', result.message);
+      this.logger.warn('[Eventos] Error al abrir cámara en Nx Witness:', result.message);
     }
   }
 }

@@ -1,0 +1,122 @@
+@if (canvas; as c) {
+<div class="zones-panel-root">
+  @if (c.generalErrorList().length > 0) {
+  <div class="zones-general-errors">
+    @for (err of c.generalErrorList(); track $index) {
+    <div>{{ err }}</div>
+    }
+  </div>
+  }
+
+  <div class="zones-list-container">
+    <!-- Primera opción fija en la lista: Calibración de suelo (misma tarjeta que zonas) -->
+    @if (c.calibrationPoints().length === 0) {
+    <button type="button" class="calibration-add-card-btn mt-1" (click)="c.generateDefaultCalibrationQuad()">
+      <span class="icon-svg icon-plus calibration-add-icon"></span>
+      <span>Agregar Calibración</span>
+    </button>
+    } @else {
+    <div class="zone-item-card calibration-zone-card" [style.--zone-color]="calibrationColor"
+      [class.selected]="c.isCalibrationSelected()" [class.is-canvas-hovered]="c.isCalibrationHovered()"
+      [class.has-error]="c.hasCalibrationError()" (mouseenter)="c.setHoveredCalibration(true)"
+      (mouseleave)="c.setHoveredCalibration(false)" (click)="onCalibrationCardClick(c, $event)">
+      <div class="zone-card-name-row d-flex align-items-center gap-3">
+        <span class="zone-type-dot" [style.background-color]="calibrationColor"></span>
+        <span class="calibration-card-title flex-fill text-truncate">Calibración de suelo</span>
+        <span class="calibration-card-pill flex-shrink-0">A-B-C-D</span>
+      </div>
+
+      <div class="calibration-metrics-grid">
+        <div class="zone-field-group ps-4">
+          <label class="zone-field-label">Ancho A-B</label>
+          <app-metric-input
+            unit="m"
+            ariaLabel="Ancho A-B en metros"
+            [min]="0.1"
+            [step]="0.1"
+            [value]="c.calibrationWidthM()"
+            (click)="$event.stopPropagation()"
+            (focusin)="onCalibrationFieldFocus(c)"
+            (valueChange)="c.calibrationWidthM.set(+$event); c.onCalibrationDimensionChange()">
+          </app-metric-input>
+        </div>
+        <div class="zone-field-group ps-2">
+          <label class="zone-field-label">Largo B-C</label>
+          <app-metric-input
+            unit="m"
+            ariaLabel="Largo B-C en metros"
+            [min]="0.1"
+            [step]="0.1"
+            [value]="c.calibrationLengthM()"
+            (click)="$event.stopPropagation()"
+            (focusin)="onCalibrationFieldFocus(c)"
+            (valueChange)="c.calibrationLengthM.set(+$event); c.onCalibrationDimensionChange()">
+          </app-metric-input>
+        </div>
+      </div>
+
+      @if (c.hasCalibrationError()) {
+      <div class="zone-item-errors d-flex align-items-center justify-content-between gap-2 flex-wrap">
+        <span>{{ c.calibrationErrorText() }}</span>
+        @if (c.calibrationPoints().length < 4) { <button type="button" class="btn-cal-fix-link"
+          (click)="c.generateDefaultCalibrationQuad()">
+          Completar 4 puntos
+          </button>
+          }
+      </div>
+      }
+    </div>
+    }
+
+    @for (zone of c.zones(); track zone.id; let zIdx = $index) {
+    @let zoneErrors = c.errorsByZone()[zIdx];
+    <div class="zone-item-card" [style.--zone-color]="c.getZoneColor(zone.tipo)"
+      [class.selected]="c.selectedZoneIndexes().has(zIdx)" [class.is-canvas-hovered]="c.hoveredZoneIndex() === zIdx"
+      [class.has-error]="zoneErrors.length > 0" (mouseenter)="c.setHoveredZone(zIdx)"
+      (mouseleave)="c.hoveredZoneIndex() === zIdx && c.setHoveredZone(null)" (click)="onZoneCardClick(c, zIdx, $event)">
+      <div class="zone-card-name-row d-flex align-items-center gap-3">
+        <span class="zone-type-dot" [style.background-color]="c.getZoneColor(zone.tipo)"></span>
+        <div class="zone-name-input-wrap" (click)="$event.stopPropagation(); zoneNameInput.focus()">
+          <input #zoneNameInput type="text" class="form-control form-control-sm zone-name-inline-input" [maxlength]="zoneNameMax"
+            [attr.data-zone-name-input]="zIdx" [attr.data-zone-id]="zone.id"
+            [attr.aria-label]="'Nombre de la zona ' + (zIdx + 1)" [ngModel]="zone.nombre"
+            (focus)="onZoneFieldFocus(c, zIdx)" (ngModelChange)="c.onZoneNameChange(zIdx, $event)"
+            placeholder="Nombre de la zona" />
+        </div>
+        @if (zone.originalName && zone.originalName.trim() !== zone.nombre.trim()) {
+        <span class="zone-renamed-tag flex-shrink-0"
+          title="Se actualizarán las reglas que nombren esta zona al guardar">
+          Renombrada
+        </span>
+        }
+      </div>
+
+      <div class="zone-field-group ps-4">
+        <label class="zone-field-label">Tipo de zona (catálogo)</label>
+        <app-custom-select variant="field" [options]="zoneTypeOptions()" [value]="zone.tipo"
+          [ariaLabel]="'Tipo de la zona ' + (zone.nombre || (zIdx + 1))" (openChange)="$event && onZoneFieldFocus(c, zIdx)"
+          (valueChange)="c.onZoneTypeChange(zIdx, $event)" />
+      </div>
+
+      @if (zoneErrors.length > 0) {
+      <div class="zone-item-errors">
+        @for (msg of zoneErrors; track $index) {
+        <div>{{ msg }}</div>
+        }
+      </div>
+      }
+    </div>
+    } @empty {
+    <div class="zones-empty-banner p-3 rounded-3 border border-dashed text-center">
+      <div class="zones-empty-icon-bubble mx-auto mb-2 d-flex align-items-center justify-content-center">
+        <span class="icon-svg icon-map text-primary opacity-75"></span>
+      </div>
+      <p class="zones-empty-title fw-bold text-body mb-1">Sin zonas configuradas</p>
+      <p class="zones-empty-subtitle text-muted mb-0">
+        Haz clic en el lienzo para dibujar la primera zona.
+      </p>
+    </div>
+    }
+  </div>
+</div>
+}

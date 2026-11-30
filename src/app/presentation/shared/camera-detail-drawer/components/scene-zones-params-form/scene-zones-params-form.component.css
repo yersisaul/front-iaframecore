@@ -1,0 +1,388 @@
+:host {
+  --zone-control-height: 2.125rem;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.zones-panel-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 0.75rem;
+}
+
+.zones-list-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 4px 6px 2px;
+  gap: 0.65rem;
+}
+
+.zone-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.58rem;
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--border-color, #e5e5e5) 85%, transparent);
+  border-radius: 0.92rem;
+  padding: 0.78rem 0.85rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -4px rgba(15, 23, 42, 0.04);
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.zone-item-card:has(app-custom-select.is-open) {
+  position: relative;
+  z-index: 35;
+  transform: none;
+}
+
+.zone-item-card:hover,
+.zone-item-card.is-canvas-hovered {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--zone-color, #06b6d4) 3.5%, var(--bg-surface, #ffffff));
+  border-color: color-mix(in srgb, var(--zone-color, #06b6d4) 38%, var(--border-color, #e5e5e5));
+  box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--zone-color, #06b6d4) 16%, rgba(15, 23, 42, 0.08));
+}
+
+.zone-item-card:has(app-custom-select.is-open):hover,
+.zone-item-card:has(app-custom-select.is-open).is-canvas-hovered {
+  transform: none;
+}
+
+.zone-item-card.selected {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--zone-color, #06b6d4) 9%, var(--bg-surface, #ffffff)) 0%,
+    color-mix(in srgb, var(--zone-color, #06b6d4) 2.5%, var(--bg-surface, #ffffff)) 100%
+  );
+  border-color: color-mix(in srgb, var(--zone-color, #06b6d4) 72%, transparent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--zone-color, #06b6d4) 14%, transparent),
+    0 8px 20px -8px color-mix(in srgb, var(--zone-color, #06b6d4) 30%, rgba(15, 23, 42, 0.12));
+}
+
+.zone-item-card.has-error {
+  border-color: rgba(239, 68, 68, 0.72);
+  background: color-mix(in srgb, #ef4444 4%, var(--bg-surface, #ffffff));
+}
+
+.zone-item-card.has-error.selected {
+  box-shadow:
+    0 0 0 3px rgba(239, 68, 68, 0.15),
+    0 6px 16px -6px rgba(239, 68, 68, 0.2);
+}
+
+.zone-card-name-row {
+  min-height: var(--zone-control-height, 2.125rem);
+}
+
+.zone-type-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--zone-color, #06b6d4) 18%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.zone-item-card.selected .zone-type-dot {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--zone-color, #06b6d4) 28%, transparent);
+}
+
+.zone-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.calibration-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  /* Variables que lee `app-metric-input` para adoptar el acento de la zona */
+  --metric-accent: var(--zone-color);
+  --metric-accent-ink: #a16207;
+  --metric-accent-ink-dark: #fde047;
+  --control-height: var(--zone-control-height, 2.125rem);
+}
+
+.zone-name-input-wrap {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: var(--zone-control-height, 2.125rem);
+  min-height: var(--zone-control-height, 2.125rem);
+  border-radius: 0.625rem;
+  background-color: rgba(15, 23, 42, 0.038);
+  border: 1px solid rgba(15, 23, 42, 0.075);
+  cursor: text;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.zone-name-input-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+}
+
+.zone-name-input-wrap:hover:not(:focus-within) {
+  background-color: rgba(15, 23, 42, 0.055);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.zone-name-input-wrap:focus-within {
+  background-color: var(--bg-surface, #ffffff);
+  border-color: color-mix(in srgb, var(--zone-color) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--zone-color) 15%, transparent);
+}
+
+.zone-item-card .zone-name-inline-input {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  line-height: 1.25;
+  border-radius: 0.625rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.zone-item-card .zone-name-inline-input {
+  padding: 0 0.6rem;
+}
+
+.zone-item-card .zone-name-inline-input::placeholder {
+  color: var(--text-muted);
+  font-weight: 500;
+  opacity: 0.68;
+}
+
+.zone-field-label {
+  display: block;
+  font-size: 0.63rem;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  opacity: 0.86;
+  margin-bottom: 0;
+  line-height: 1.1;
+}
+
+.zone-renamed-tag {
+  font-size: 0.63rem;
+  font-weight: 650;
+  padding: 0.14rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  letter-spacing: 0.01em;
+}
+
+.zone-item-errors,
+.zones-general-errors {
+  font-size: 0.71rem;
+  line-height: 1.35;
+  color: #b91c1c;
+  background: rgba(239, 68, 68, 0.09);
+  border: none;
+  border-radius: 0.6rem;
+  padding: 0.45rem 0.6rem;
+}
+
+.zones-empty-banner {
+  background-color: var(--color-primary-light-bg, rgba(var(--primary-rgb, 59, 130, 246), 0.03));
+  border: 1px dashed var(--border-color) !important;
+  border-radius: 0.85rem !important;
+  transition: all 0.2s ease;
+}
+
+.zones-empty-icon-bubble {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.08);
+  border: 1px solid rgba(var(--primary-rgb, 59, 130, 246), 0.18);
+  box-shadow: 0 0 12px rgba(var(--primary-rgb, 59, 130, 246), 0.08);
+}
+
+.zones-empty-icon-bubble .icon-svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.zones-empty-title {
+  font-size: 0.78rem;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.zones-empty-subtitle {
+  font-size: 0.7rem;
+  line-height: 1.35;
+  opacity: 0.82;
+}
+
+/* Primera tarjeta en la lista: Agregar / Editar Calibración */
+.calibration-add-card-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.85rem;
+  border: 1px dashed rgba(234, 179, 8, 0.52);
+  background: rgba(250, 204, 21, 0.06);
+  color: #a16207;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.calibration-add-card-btn:hover {
+  background: rgba(250, 204, 21, 0.14);
+  border-color: #eab308;
+  transform: translateY(-1px);
+}
+
+.calibration-add-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex-shrink: 0;
+}
+
+.calibration-card-title {
+  font-size: 0.84rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: var(--text-primary, #0f172a);
+}
+
+.calibration-card-pill {
+  font-family: var(--font-monospace, 'SF Mono', 'Fira Code', monospace);
+  font-size: 0.63rem;
+  font-weight: 700;
+  padding: 0.16rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(234, 179, 8, 0.14);
+  color: #a16207;
+  letter-spacing: 0.04em;
+}
+
+.btn-cal-fix-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: 0.71rem;
+  font-weight: 700;
+  text-decoration: underline;
+  color: inherit;
+  cursor: pointer;
+}
+
+:host-context([data-bs-theme="dark"]) .zone-item-card {
+  background: color-mix(in srgb, var(--bg-surface, #171717) 88%, rgba(255, 255, 255, 0.03));
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+:host-context([data-bs-theme="dark"]) .zone-item-card:hover,
+:host-context([data-bs-theme="dark"]) .zone-item-card.is-canvas-hovered {
+  background: color-mix(in srgb, var(--zone-color, #06b6d4) 7%, #1a202c);
+  border-color: color-mix(in srgb, var(--zone-color, #06b6d4) 42%, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.48);
+}
+
+:host-context([data-bs-theme="dark"]) .zone-item-card.selected {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--zone-color, #06b6d4) 16%, #181e2a) 0%,
+    color-mix(in srgb, var(--zone-color, #06b6d4) 6%, #141923) 100%
+  );
+  border-color: color-mix(in srgb, var(--zone-color, #06b6d4) 78%, transparent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--zone-color, #06b6d4) 18%, transparent),
+    0 10px 24px -10px rgba(0, 0, 0, 0.55);
+}
+
+:host-context([data-bs-theme="dark"]) .zone-item-card.has-error {
+  background: color-mix(in srgb, #ef4444 9%, #181e2a);
+  border-color: rgba(248, 113, 113, 0.72);
+}
+
+:host-context([data-bs-theme="dark"]) .zone-item-card.has-error.selected {
+  box-shadow:
+    0 0 0 3px rgba(248, 113, 113, 0.18),
+    0 8px 20px -8px rgba(0, 0, 0, 0.5);
+}
+
+:host-context([data-bs-theme="dark"]) .zone-name-input-wrap {
+  background-color: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+:host-context([data-bs-theme="dark"]) .zone-name-input-wrap:hover:not(:focus-within) {
+  background-color: rgba(255, 255, 255, 0.075);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+:host-context([data-bs-theme="dark"]) .zone-name-input-wrap:focus-within {
+  background-color: rgba(0, 0, 0, 0.3);
+}
+
+:host-context([data-bs-theme="dark"]) .zone-item-card .zone-name-inline-input {
+  color: #f8fafc;
+}
+
+:host-context([data-bs-theme="dark"]) .calibration-add-card-btn {
+  background: rgba(250, 204, 21, 0.08);
+  border-color: rgba(250, 204, 21, 0.42);
+  color: #facc15;
+}
+
+:host-context([data-bs-theme="dark"]) .calibration-add-card-btn:hover {
+  background: rgba(250, 204, 21, 0.16);
+}
+
+:host-context([data-bs-theme="dark"]) .calibration-card-title {
+  color: #f8fafc;
+}
+
+:host-context([data-bs-theme="dark"]) .calibration-card-pill {
+  background: rgba(250, 204, 21, 0.18);
+  color: #fde047;
+}
+
+:host-context([data-bs-theme="dark"]) .zone-renamed-tag {
+  color: #fbbf24;
+}
+
+:host-context([data-bs-theme="dark"]) .zone-item-errors,
+:host-context([data-bs-theme="dark"]) .zones-general-errors {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+}
+

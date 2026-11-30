@@ -1,3 +1,5 @@
+import { stripDiacritics } from '../../utils/analytic-display.util';
+
 export interface EventMatchDetail {
   detailId: string;
   confianza: number;
@@ -95,21 +97,13 @@ export function defaultEventFilterOptions(): EventFilterOptions {
 
 export function isTrafficAnalytic(analytic: string | null | undefined): boolean {
   if (!analytic) return false;
-  const normalized = analytic
-    .toLowerCase()
-    .trim()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+  const normalized = stripDiacritics(analytic.toLowerCase().trim());
   return normalized.includes('trafico') || normalized.includes('traffic');
 }
 
 export function isObjectPermanenceAnalytic(analytic: string | null | undefined): boolean {
   if (!analytic) return false;
-  const normalized = analytic
-    .toLowerCase()
-    .trim()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+  const normalized = stripDiacritics(analytic.toLowerCase().trim());
   return normalized.includes('permanencia') || normalized.includes('permanence');
 }
 

@@ -93,6 +93,17 @@
             </div>
           </button>
 
+          <!-- 4. Eliminar Nodo -->
+          @if (permissionsService.hasPermission('Hosts', 'eliminar')) {
+          <button type="button" class="dropdown-item d-flex align-items-start gap-3 py-2.5 px-3 cursor-pointer"
+            (click)="openDeleteHostModal(); showNodeOptionsDropdown.set(false)">
+            <span class="icon-svg icon-trash text-danger flex-shrink-0 mt-1" style="width: 15px; height: 15px;"></span>
+            <div class="d-flex flex-column">
+              <span class="fw-semibold text-danger" style="font-size: 0.84rem;">Eliminar Nodo</span>
+              <span class="text-muted small" style="font-size: 0.74rem;">Quitar el nodo y sus cámaras del sistema</span>
+            </div>
+          </button>
+          }
         </div>
         }
       </div>
@@ -166,6 +177,16 @@
     </div>
   </app-page-header>
   <!-- /view-header -->
+
+  @if (actionError(); as errMsg) {
+  <div class="app-alert is-danger mb-3" role="alert">
+    <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+    <span class="app-alert-text" [title]="errMsg">{{ errMsg }}</span>
+    <button type="button" class="app-alert-close" (click)="actionError.set(null)" aria-label="Cerrar aviso">
+      <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+    </button>
+  </div>
+  }
 
   <!-- Barra de Filtros Horizontal -->
   @if (showFilterPanel()) {
@@ -935,12 +956,6 @@
   <app-pagination-controls [currentPage]="currentPage()" [totalPages]="totalPages()" [totalRecords]="totalRecords()"
     [visiblePages]="visiblePages()" (pageChange)="setPage($event)">
   </app-pagination-controls>
-
-  <!-- Componente Compartido Reutilizable (DRY): Drawer Lateral de Configuración de Cámara -->
-  <app-camera-detail-drawer [show]="showAiPanel()" [camera]="activeCamera()" [hostId]="hostId()"
-    (close)="closeAiPanel()">
-  </app-camera-detail-drawer>
-
 
   <!-- ═══════════════════════════════════════════════════════════════════════
   Modal de Licencia y Cuotas Bento (Diseño Premium 2 Columnas)

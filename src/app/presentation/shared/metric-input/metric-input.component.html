@@ -1,0 +1,20 @@
+<div class="metric-input" [class.is-invalid]="invalid" [class.is-disabled]="disabled" (click)="focus()">
+  <input
+    #field
+    type="number"
+    class="metric-input-control"
+    [attr.id]="inputId"
+    [attr.aria-label]="ariaLabel"
+    [attr.min]="min"
+    [attr.max]="max"
+    [attr.step]="step"
+    [attr.placeholder]="placeholder"
+    [attr.aria-invalid]="invalid || null"
+    [disabled]="disabled"
+    [ngModel]="value"
+    (ngModelChange)="onFieldChange($event)"
+    (blur)="onFieldBlur()" />
+  @if (unit) {
+  <span class="metric-input-unit" aria-hidden="true">{{ unit }}</span>
+  }
+</div>

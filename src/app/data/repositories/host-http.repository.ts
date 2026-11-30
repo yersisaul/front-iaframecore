@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { LoggerService } from '../../core/services/logger.service';
 import { Observable, of, throwError } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import { Host, HostDTO, HostMapper, HostMetrics, ReliabilityHostStatusDTO } from '../../core/domain/entities/host.models';
@@ -11,6 +12,7 @@ import { parseUtcDate } from '../../core/utils/date-utils';
   providedIn: 'root'
 })
 export class HostHttpRepository implements IHostRepository {
+  private readonly logger = inject(LoggerService);
   private readonly apiUrl = `${AppEnvironment.apiUrl}/frontend/hosts/`;
 
   constructor(private http: HttpClient) {}
@@ -25,7 +27,7 @@ export class HostHttpRepository implements IHostRepository {
         return items.map(HostMapper.toDomain);
       }),
       catchError(err => {
-        console.error('Error in HostHttpRepository.getAll:', err);
+        this.logger.error('Error in HostHttpRepository.getAll:', err);
         return of([]);
       })
     );
@@ -62,7 +64,7 @@ export class HostHttpRepository implements IHostRepository {
         };
       }),
       catchError(err => {
-        console.error(`Error in HostHttpRepository.getHeartbeat for ${fingerprint}:`, err);
+        this.logger.error(`Error in HostHttpRepository.getHeartbeat for ${fingerprint}:`, err);
         return throwError(() => err);
       })
     );
@@ -87,7 +89,7 @@ export class HostHttpRepository implements IHostRepository {
   getInfoModels(fingerprint: string): Observable<any> {
     return this.http.get<any>(`${AppEnvironment.apiUrl}/frontend/hosts/info_models/${fingerprint}`).pipe(
       catchError(err => {
-        console.error(`Error in HostHttpRepository.getInfoModels for ${fingerprint}:`, err);
+        this.logger.error(`Error in HostHttpRepository.getInfoModels for ${fingerprint}:`, err);
         return of({});
       })
     );
@@ -100,7 +102,7 @@ export class HostHttpRepository implements IHostRepository {
   getReliabilityHosts(): Observable<ReliabilityHostStatusDTO[]> {
     return this.http.get<ReliabilityHostStatusDTO[]>(`${AppEnvironment.apiUrl}/frontend/reliability/hosts`).pipe(
       catchError(err => {
-        console.error('Error in HostHttpRepository.getReliabilityHosts:', err);
+        this.logger.error('Error in HostHttpRepository.getReliabilityHosts:', err);
         return of([]);
       })
     );

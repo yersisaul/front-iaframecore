@@ -43,6 +43,7 @@
 <div class="monitoring-pip-window position-fixed overflow-hidden select-none" [class.is-dragging]="isDragging()"
   [class.is-panning]="isPanning()" [class.is-resizing]="isResizing()" [class.controls-revealed]="showControls()"
   [class.has-event-pulse]="isEventPulsing()" [class.is-expanding-fullscreen]="isExpanding()"
+  [class.is-dock-shifting]="isDockShifting()" (transitionend)="onDockShiftEnd($event)"
   [style.left.px]="isExpanding() && expandingLeft() !== null ? expandingLeft() : stateService.pipPosition()?.x"
   [style.top.px]="isExpanding() && expandingTop() !== null ? expandingTop() : stateService.pipPosition()?.y"
   [style.width.px]="isExpanding() && expandingWidth() !== null ? expandingWidth() : stateService.pipSize().width"

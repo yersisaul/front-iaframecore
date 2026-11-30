@@ -1,0 +1,265 @@
+:host {
+  display: block;
+}
+
+/* autoGrow: el panel es una columna flex que puede encogerse; el editor crece con su contenido y, si el
+   contenedor no da más espacio, se encoge hasta su mínimo y usa su propio scroll interno. */
+:host(.is-fill) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:host(.is-fill) .json-code {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+:host(.is-fill) .json-code-toolbar,
+:host(.is-fill) .json-code-error {
+  flex: none;
+}
+
+:host(.is-fill) .json-code-editor {
+  flex: 0 1 auto;
+  min-height: 6rem;
+  max-height: none;
+  resize: none;
+}
+
+.json-code-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.6rem 0.6rem 0 0;
+  background-color: #1e293b;
+}
+
+.json-code-lang {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.json-code-spacer {
+  flex: 1 1 auto;
+}
+
+.json-code-modified {
+  padding: 0.05rem 0.4rem;
+  border-radius: 99px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #fbbf24;
+  background-color: rgba(251, 191, 36, 0.14);
+}
+
+.json-code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.5rem;
+  border: none;
+  border-radius: 0.4rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.json-code-copy:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
+.json-code-copy.is-copied {
+  color: #4ade80;
+}
+
+.json-code-copy-icon {
+  width: 0.75rem;
+  height: 0.75rem;
+  background-color: currentColor;
+}
+
+.json-code-body {
+  margin: 0;
+  max-height: 15rem;
+  overflow: auto;
+  padding: 0.7rem 0.75rem;
+  border-radius: 0 0 0.6rem 0.6rem;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.72rem;
+  line-height: 1.55;
+  color: #e2e8f0;
+  background-color: #0f172a;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
+}
+
+.json-code-editor {
+  display: block;
+  width: 100%;
+  min-height: 9rem;
+  max-height: 22rem;
+  resize: vertical;
+  border: 1px solid transparent;
+  border-top: 0;
+  white-space: pre;
+}
+
+.json-code-editor::placeholder {
+  color: #64748b;
+}
+
+.json-code-editor:focus {
+  outline: none;
+  border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.55);
+}
+
+.json-code-editor.is-invalid {
+  border-color: rgba(248, 113, 113, 0.7);
+  border-radius: 0;
+}
+
+.json-code-error {
+  padding: 0.35rem 0.75rem;
+  border-radius: 0 0 0.6rem 0.6rem;
+  font-size: 0.68rem;
+  color: #fecaca;
+  background-color: #450a0a;
+}
+
+/* ── Modo desplegable (`collapsible`): fila compacta con título que abre el panel de código ── */
+.json-code-disclosure {
+  border-radius: 0.8rem;
+  border: 1px solid var(--border-color, rgba(15, 23, 42, 0.1));
+  background-color: rgba(15, 23, 42, 0.03);
+  overflow: hidden;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.json-code-disclosure:hover:not(.is-open) {
+  background-color: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.json-code-disclosure.is-open {
+  border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.35);
+}
+
+.json-code-disclosure-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: none;
+  background: transparent;
+  color: var(--text-primary, #0f172a);
+  text-align: left;
+  cursor: pointer;
+}
+
+.json-code-disclosure-toggle:focus-visible {
+  outline: 2px solid rgba(var(--primary-rgb, 59, 130, 246), 0.5);
+  outline-offset: -2px;
+  border-radius: 0.8rem;
+}
+
+.json-code-disclosure-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 0.5rem;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted, #64748b);
+  background-color: rgba(15, 23, 42, 0.06);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.json-code-disclosure.is-open .json-code-disclosure-glyph {
+  color: var(--primary, #3b82f6);
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.14);
+}
+
+.json-code-disclosure-heading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.2;
+}
+
+.json-code-disclosure-title {
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.json-code-disclosure-caption {
+  font-size: 0.66rem;
+  color: var(--text-muted, #64748b);
+}
+
+.json-code-disclosure-chevron {
+  flex-shrink: 0;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  background-color: var(--text-muted, #64748b);
+  transition: transform 0.2s ease;
+}
+
+.json-code-disclosure-chevron.rotated {
+  transform: rotate(180deg);
+}
+
+.json-code-disclosure-panel {
+  padding: 0 0.6rem 0.6rem;
+  animation: jsonCodeDisclosureIn 0.18s ease both;
+}
+
+@keyframes jsonCodeDisclosureIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+:host-context([data-bs-theme="dark"]) .json-code-disclosure {
+  background-color: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+:host-context([data-bs-theme="dark"]) .json-code-disclosure:hover:not(.is-open) {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+:host-context([data-bs-theme="dark"]) .json-code-disclosure-toggle {
+  color: #f8fafc;
+}
+
+:host-context([data-bs-theme="dark"]) .json-code-disclosure-glyph {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+:host-context([data-bs-theme="dark"]) .json-code-disclosure.is-open .json-code-disclosure-glyph {
+  color: #93c5fd;
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.2);
+}

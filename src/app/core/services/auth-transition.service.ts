@@ -38,6 +38,8 @@ export class AuthTransitionService {
     this.transitionDurationMs.set(durationMs);
     this.isZoomTransitioning.set(true);
 
+    // El reloj de la transición es este servicio: el lienzo (app.ts) anima con requestAnimationFrame durante
+    // transitionDurationMs, y rAF se detiene con la pestaña en segundo plano; el temporizador garantiza el final.
     setTimeout(() => {
       this.isZoomTransitioning.set(false);
       if (onComplete) {

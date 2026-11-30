@@ -1,4 +1,9 @@
 :host {
+  /* Capas: el disparador sobre su fila y el menú sobre el contenido del formulario o del drawer */
+  --cs-z-trigger: 1;
+  --cs-z-menu: 1050;
+  --cs-z-menu-field: 1070;
+
   display: inline-block;
 }
 
@@ -18,7 +23,7 @@
   outline: none;
   transition: all 0.2s ease;
   position: relative;
-  z-index: 1;
+  z-index: var(--cs-z-trigger);
 }
 
 .custom-select-trigger.size-sm {
@@ -86,7 +91,7 @@
   background-color: var(--bg-filter-dropdown-menu, #1e293b) !important;
   border: 1px solid var(--border-filter-dropdown-menu, rgba(255, 255, 255, 0.1)) !important;
   border-radius: 12px;
-  z-index: 1050;
+  z-index: var(--cs-z-menu);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.2) !important;
   transform-origin: top right;
 }
@@ -158,4 +163,415 @@
   background-color: var(--primary-light, rgba(14, 165, 233, 0.2)) !important;
   color: var(--primary, #38bdf8) !important;
   font-weight: 700;
+}
+
+/* ── Punto de color de la opción (p. ej. tipo de zona) ──── */
+.custom-select-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.custom-select-dot + .custom-select-label,
+.custom-select-dot + .custom-select-option-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: 0.5rem;
+  text-align: left;
+}
+
+/* ── Encabezados de grupo y descripción por opción (todas las variantes) ──── */
+.custom-select-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.custom-select-option-text .option-label {
+  max-width: 100%;
+}
+
+.option-hint {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.68rem;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--text-muted, #94a3b8);
+  white-space: normal;
+}
+
+.dropdown-item.active .option-hint {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.custom-select-group-label {
+  padding: 0.5rem 0.7rem 0.25rem;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted, #94a3b8);
+}
+
+.custom-select-group-label:not(:first-child) {
+  margin-top: 0.35rem;
+  border-top: 1px solid var(--border-color, rgba(148, 163, 184, 0.25));
+}
+
+.custom-select-menu .dropdown-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.custom-select-menu .dropdown-item.is-kb-active:not(.active):not(:disabled) {
+  background-color: var(--bg-filter-dropdown-item-hover, rgba(255, 255, 255, 0.07)) !important;
+}
+
+/* ── Variante "field": campo de formulario a todo el ancho ───────────────── */
+:host(.is-field) {
+  display: block;
+  min-width: 0;
+}
+
+.cs-field {
+  display: block;
+  width: 100%;
+}
+
+.cs-field .custom-select-trigger {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
+  padding: 0 0.65rem;
+  border-radius: 0.625rem !important;
+  background-color: rgba(15, 23, 42, 0.038);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  color: var(--text-primary, #0f172a);
+  font-size: 0.78rem;
+  box-shadow: none !important;
+  text-align: left;
+}
+
+.cs-field .custom-select-trigger:hover:not(:disabled) {
+  background-color: rgba(15, 23, 42, 0.055);
+  border-color: rgba(15, 23, 42, 0.15);
+  color: var(--text-primary, #0f172a);
+}
+
+.cs-field.is-open .custom-select-trigger,
+.cs-field .custom-select-trigger:focus-visible {
+  background-color: var(--bg-surface, #ffffff);
+  border-color: var(--primary, #3b82f6);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 59, 130, 246), 0.15) !important;
+  color: var(--text-primary, #0f172a);
+}
+
+.cs-field .custom-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cs-field .custom-select-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cs-field .custom-select-label.is-placeholder {
+  color: var(--text-muted, #94a3b8);
+  font-weight: 500;
+}
+
+.cs-field .custom-select-arrow {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+.cs-field .custom-select-menu {
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: none;
+  padding: 0.4rem !important;
+  border-radius: 0.95rem;
+  background-color: var(--bg-surface, #ffffff) !important;
+  border: 0.0625rem solid var(--border-color) !important;
+  box-shadow: 0 16px 36px -6px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.04) !important;
+  z-index: var(--cs-z-menu-field);
+}
+
+.cs-field .custom-select-menu-inner {
+  max-height: min(45vh, 16rem);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.cs-field .custom-select-menu .dropdown-item {
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+}
+
+.cs-field .custom-select-menu .dropdown-item:hover:not(.active):not(:disabled),
+.cs-field .custom-select-menu .dropdown-item.is-kb-active:not(.active):not(:disabled) {
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.07) !important;
+  color: var(--text-primary, #0f172a) !important;
+}
+
+.cs-field .custom-select-menu .dropdown-item.active {
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.12) !important;
+  color: var(--primary, #3b82f6) !important;
+  font-weight: 700;
+}
+
+.custom-select-check {
+  flex-shrink: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+  background-color: currentColor;
+}
+
+:host-context([data-bs-theme="dark"]) .cs-field .custom-select-trigger {
+  background-color: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
+:host-context([data-bs-theme="dark"]) .cs-field .custom-select-trigger:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+}
+
+:host-context([data-bs-theme="dark"]) .cs-field.is-open .custom-select-trigger,
+:host-context([data-bs-theme="dark"]) .cs-field .custom-select-trigger:focus-visible {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+:host-context([data-bs-theme="dark"]) .cs-field .custom-select-menu {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 0 16px 36px -6px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04) !important;
+}
+
+:host-context([data-bs-theme="dark"]) .cs-field .custom-select-menu .dropdown-item {
+  color: #e2e8f0;
+}
+
+:host-context([data-bs-theme="dark"]) .cs-field .custom-select-menu .dropdown-item.active {
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.2) !important;
+  color: #93c5fd !important;
+}
+
+/* ── Pestañas de filtro en la cabecera del menú (Todas / por grupo) ──────── */
+/* Compactas: texto con subrayado, sin contenedor ni relleno extra. */
+.custom-select-tabs {
+  display: flex;
+  gap: 0.15rem;
+  margin: 0 0.1rem 0.25rem;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.custom-select-tab {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 1.5rem;
+  padding: 0 0.55rem;
+  border: none;
+  border-radius: 4px 4px 0 0;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.custom-select-tab::after {
+  content: '';
+  position: absolute;
+  left: 0.55rem;
+  right: 0.55rem;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.custom-select-tab:hover:not(.active) {
+  color: var(--text-primary, #0f172a);
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.custom-select-tab.active {
+  color: var(--primary, #3b82f6);
+  font-weight: 700;
+}
+
+.custom-select-tab.active::after {
+  background: var(--primary, #3b82f6);
+}
+
+.custom-select-tab:focus-visible {
+  outline: 2px solid rgba(var(--primary-rgb, 59, 130, 246), 0.5);
+  outline-offset: -2px;
+}
+
+.custom-select-empty {
+  padding: 0.85rem;
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--text-muted, #94a3b8);
+}
+
+:host-context([data-bs-theme="dark"]) .custom-select-tabs {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+}
+
+:host-context([data-bs-theme="dark"]) .custom-select-tab:hover:not(.active) {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+:host-context([data-bs-theme="dark"]) .custom-select-tab.active {
+  color: #93c5fd;
+}
+
+:host-context([data-bs-theme="dark"]) .custom-select-tab.active::after {
+  background: #93c5fd;
+}
+
+/* ── Icono y badge de cantidad en disparador/opciones ────────────────────── */
+.custom-select-trigger-icon,
+.custom-select-option-icon {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  flex-shrink: 0;
+  background-color: currentColor;
+  opacity: 0.72;
+}
+
+.custom-select-dot + .custom-select-label,
+.custom-select-dot + .custom-select-option-text,
+.custom-select-option-icon + .custom-select-option-text,
+.custom-select-trigger-icon + .custom-select-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+
+.custom-select-badge {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0.1rem 0.45rem;
+  border-radius: 9999px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.25;
+  background-color: rgba(100, 116, 139, 0.14);
+  color: var(--text-muted, #64748b);
+}
+
+.custom-select-badge.is-danger {
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+}
+
+.custom-select-badge.is-primary {
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.14);
+  color: var(--primary, #3b82f6);
+}
+
+.custom-select-badge.is-success {
+  background-color: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
+
+/* ── Buscador interno (searchable) ───────────────────────────────────────── */
+.custom-select-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.1rem 0.1rem 0.3rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 0.55rem;
+  background-color: rgba(15, 23, 42, 0.045);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.custom-select-search-icon {
+  width: 0.78rem;
+  height: 0.78rem;
+  flex-shrink: 0;
+  background-color: var(--text-muted, #64748b);
+  opacity: 0.7;
+}
+
+.custom-select-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 0.76rem;
+  color: var(--text-primary, #0f172a);
+}
+
+.custom-select-search-input::placeholder {
+  color: var(--text-muted, #94a3b8);
+}
+
+.custom-select-search-clear {
+  border: none;
+  background: transparent;
+  padding: 0 0.15rem;
+  line-height: 1;
+  font-size: 0.72rem;
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+}
+
+:host-context([data-bs-theme="dark"]) .custom-select-search {
+  background-color: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+:host-context([data-bs-theme="dark"]) .custom-select-search-input {
+  color: #f8fafc;
+}
+
+:host-context([data-bs-theme="dark"]) .custom-select-badge {
+  background-color: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+:host(.is-invalid-warning) .cs-field .custom-select-trigger {
+  border-color: #d97706 !important;
+  background-color: #fffbeb !important;
+}
+
+:host(.is-invalid-warning) .cs-field.is-open .custom-select-trigger,
+:host(.is-invalid-warning) .cs-field .custom-select-trigger:focus-visible {
+  border-color: #b45309 !important;
+  box-shadow: 0 0 0 0.1875rem rgba(217, 119, 6, 0.18) !important;
+}
+
+:host-context([data-bs-theme="dark"]):host(.is-invalid-warning) .cs-field .custom-select-trigger {
+  border-color: #f59e0b !important;
+  background-color: rgba(245, 158, 11, 0.08) !important;
 }

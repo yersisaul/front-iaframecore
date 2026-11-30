@@ -30,6 +30,8 @@ import { HostHttpRepository } from '../../../data/repositories/host-http.reposit
 import { HostService } from '../../../core/services/host.service';
 import { HostMapper } from '../../../core/domain/entities/host.models';
 import { ICameraRepository } from '../../../core/domain/repositories/camera.repository';
+import { ISceneRuleRepository } from '../../../core/domain/repositories/scene-rule.repository';
+import { SceneRuleHttpRepository } from '../../../data/repositories/scene-rule-http.repository';
 import { CameraHttpRepository } from '../../../data/repositories/camera-http.repository';
 import { CameraService } from '../../../core/services/camera.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
@@ -54,6 +56,7 @@ describe('Nodos', () => {
         provideRouter([]),
         { provide: IHostRepository, useClass: HostHttpRepository },
         { provide: ICameraRepository, useClass: CameraHttpRepository },
+        { provide: ISceneRuleRepository, useClass: SceneRuleHttpRepository },
         { provide: PermissionsService, useValue: mockPermissionsService }
       ]
     }).compileComponents();

@@ -62,7 +62,10 @@ EOF
 # 5. Reemplazar variables dinámicas en el template de Nginx
 echo "🔧 Generando configuración de Nginx de forma dinámica..."
 
-envsubst '$API_HOST $OPENSEARCH_HOST $OPENSEARCH_AUTH_HEADER $API_KEY_HEADER $AZOR_PROXY_AUTH_HEADER $NGINX_RESOLVER' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf
+# Espera del proxy en la compilación de reglas de escena (LLM en CPU); mayor que el timeout de cliente (16 min)
+export SCENE_RULE_PROXY_TIMEOUT="${SCENE_RULE_PROXY_TIMEOUT:-1200s}"
+
+envsubst '$API_HOST $OPENSEARCH_HOST $OPENSEARCH_AUTH_HEADER $API_KEY_HEADER $AZOR_PROXY_AUTH_HEADER $NGINX_RESOLVER $SCENE_RULE_PROXY_TIMEOUT' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf
 
 # 6. Continuar con la ejecución de Nginx
 echo "🚀 Iniciando Nginx..."

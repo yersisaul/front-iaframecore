@@ -240,8 +240,7 @@ app-monitoring-events-sidebar,
   margin: 0;
 }
 
-[data-bs-theme="dark"] .vms-analytic-chip__text,
-[data-theme="dark"] .vms-analytic-chip__text {
+[data-bs-theme="dark"] .vms-analytic-chip__text {
   color: #f1f5f9;
 }
 
@@ -557,65 +556,54 @@ app-monitoring-events-sidebar,
 /* =========================================================================
    TEMA OSCURO
    ========================================================================= */
-[data-bs-theme="dark"] .vms-evt-card,
-[data-theme="dark"] .vms-evt-card {
+[data-bs-theme="dark"] .vms-evt-card {
   background: var(--bg-surface, #1e293b);
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-[data-bs-theme="dark"] .vms-stamp,
-[data-theme="dark"] .vms-stamp {
+[data-bs-theme="dark"] .vms-stamp {
   background: rgba(255, 255, 255, 0.05);
   color: #94a3b8;
 }
 
-[data-bs-theme="dark"] .vms-stamp__icon,
-[data-theme="dark"] .vms-stamp__icon {
+[data-bs-theme="dark"] .vms-stamp__icon {
   color: #60a5fa;
 }
 
-[data-bs-theme="dark"] .vms-stamp__date,
-[data-theme="dark"] .vms-stamp__date {
+[data-bs-theme="dark"] .vms-stamp__date {
   color: #94a3b8;
 }
 
-[data-bs-theme="dark"] .vms-stamp__dot,
-[data-theme="dark"] .vms-stamp__dot {
+[data-bs-theme="dark"] .vms-stamp__dot {
   background-color: rgba(255, 255, 255, 0.2);
 }
 
-[data-bs-theme="dark"] .vms-stamp__time,
-[data-theme="dark"] .vms-stamp__time {
+[data-bs-theme="dark"] .vms-stamp__time {
   color: #f1f5f9;
 }
 
-[data-bs-theme="dark"] .vms-evt-card:hover,
-[data-theme="dark"] .vms-evt-card:hover {
+[data-bs-theme="dark"] .vms-evt-card:hover {
   border-color: var(--primary, #2b7fff);
   box-shadow: 0 0.25rem 0.85rem rgba(0, 0, 0, 0.25);
   background: rgba(255, 255, 255, 0.02);
 }
 
-[data-bs-theme="dark"] .vms-evt-card__time,
-[data-theme="dark"] .vms-evt-card__time {
+[data-bs-theme="dark"] .vms-evt-card__time {
   background: rgba(255, 255, 255, 0.06);
   color: #94a3b8;
   border-color: rgba(255, 255, 255, 0.12);
 }
 
-[data-bs-theme="dark"] .vms-evt-card__desc,
-[data-theme="dark"] .vms-evt-card__desc {
+[data-bs-theme="dark"] .vms-evt-card__desc {
   color: #cbd5e1;
 }
 
-[data-bs-theme="dark"] .vms-metric-tag,
-[data-theme="dark"] .vms-metric-tag {
+[data-bs-theme="dark"] .vms-metric-tag {
   background: rgba(255, 255, 255, 0.05);
   color: #e2e8f0;
   border-color: rgba(255, 255, 255, 0.1);
 }
 
-[data-bs-theme="dark"] .vms-metric-tag__lbl,
-[data-theme="dark"] .vms-metric-tag__lbl {
+[data-bs-theme="dark"] .vms-metric-tag__lbl {
   color: #94a3b8;
 }

@@ -5,8 +5,11 @@ import { SidebarService } from '../../../core/services/sidebar.service';
 import { MonitoringPipComponent } from '../../shared/monitoring-pip/monitoring-pip.component';
 import { ReliabilityAlertWidgetComponent } from '../../shared/reliability-alert-widget/reliability-alert-widget.component';
 import { ReliabilityAlertsModalComponent } from '../../shared/reliability-alerts-modal/reliability-alerts-modal.component';
+import { CameraDetailDrawerComponent } from '../../shared/camera-detail-drawer/camera-detail-drawer.component';
 import { ReliabilityAlertService } from '../../../core/services/reliability-alert.service';
 import { HostService } from '../../../core/services/host.service';
+import { CameraDetailDrawerService } from '../../../core/services/camera-detail-drawer.service';
+import { FLOATING_DOCK_METRICS, FloatingDockService } from '../../../core/services/floating-dock.service';
 
 @Component({
   selector: 'app-dashboard-layout',
@@ -15,7 +18,8 @@ import { HostService } from '../../../core/services/host.service';
     Sidebar,
     MonitoringPipComponent,
     ReliabilityAlertWidgetComponent,
-    ReliabilityAlertsModalComponent
+    ReliabilityAlertsModalComponent,
+    CameraDetailDrawerComponent
   ],
   templateUrl: './dashboard-layout.html',
   styleUrl: './dashboard-layout.css',
@@ -24,8 +28,15 @@ export class DashboardLayout implements OnInit {
   private sidebarService = inject(SidebarService);
   private reliabilityAlertService = inject(ReliabilityAlertService);
   private hostService = inject(HostService);
+  readonly drawer = inject(CameraDetailDrawerService);
+  private floatingDock = inject(FloatingDockService);
 
   readonly isSidebarCollapsed = this.sidebarService.isCollapsed;
+
+  /** La regla en generación está minimizada en la esquina: la campana sube encima de ella (por CSS). */
+  readonly isRulePipDocked = this.floatingDock.isRulePipDocked;
+  /** Medidas de la columna flotante publicadas como variables CSS para la campana y la ventana de la regla. */
+  readonly dock = FLOATING_DOCK_METRICS;
 
   ngOnInit(): void {
     // Carga inicial global de alertas de fiabilidad y hosts del sistema
@@ -37,4 +48,3 @@ export class DashboardLayout implements OnInit {
     this.sidebarService.toggleSidebar();
   }
 }
-

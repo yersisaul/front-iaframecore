@@ -1,4 +1,6 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, signal, inject } from '@angular/core';
+import { applyHostEntitySlice, createEntityStore } from '../utils/entity-store.util';
+import { LoggerService } from '../../core/services/logger.service';
 import { Observable, of } from 'rxjs';
 import { tap, catchError } from 'rxjs/operators';
 import { Analytic } from '../domain/entities/analytic.models';
@@ -8,50 +10,37 @@ import { IAnalyticRepository } from '../domain/repositories/analytic.repository'
   providedIn: 'root'
 })
 export class AnalyticService {
-  readonly analytics = signal<Analytic[]>([]);
+  private readonly logger = inject(LoggerService);
+  private readonly store = createEntityStore<Analytic>({ getId: a => a.id });
+  readonly analytics = this.store.items;
   readonly isLoading = signal(false);
   readonly activeHostFingerprint = signal<string | null>(null);
   readonly isViewActive = signal<boolean>(false);
 
-  readonly newRecordIds = signal<Set<string>>(new Set());
-  readonly updatedRecordIds = signal<Set<string>>(new Set());
-  readonly deletingRecordIds = signal<Set<string>>(new Set());
-  readonly activeStatusIds = signal<Set<string>>(new Set());
-  readonly inactiveStatusIds = signal<Set<string>>(new Set());
+  readonly newRecordIds = this.store.newIds;
+  readonly updatedRecordIds = this.store.updatedIds;
+  readonly deletingRecordIds = this.store.deletingIds;
+  readonly activeStatusIds = this.store.activeStatusIds;
+  readonly inactiveStatusIds = this.store.inactiveStatusIds;
 
   markAsNew(id: string): void {
-    this.newRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.newRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.store.markNew(id);
   }
 
   markAsUpdated(id: string): void {
-    this.updatedRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.updatedRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.store.markUpdated(id);
   }
 
   markAsDeleting(id: string): void {
-    this.deletingRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.deletingRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.store.markDeleting(id);
   }
 
   markAsStatusActive(id: string): void {
-    this.activeStatusIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.activeStatusIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1200);
+    this.store.markStatusActive(id);
   }
 
   markAsStatusInactive(id: string): void {
-    this.inactiveStatusIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.inactiveStatusIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1200);
+    this.store.markStatusInactive(id);
   }
 
   constructor(private analyticRepository: IAnalyticRepository) { }
@@ -59,31 +48,21 @@ export class AnalyticService {
   getAnalyticsByHost(hostFingerprint: string, animateNew = false): Observable<Analytic[]> {
     this.isLoading.set(true);
     const isHostMode = this.activeHostFingerprint() === hostFingerprint;
-    const oldIds = new Set(this.analytics().map(a => a.id));
     return this.analyticRepository.getByHost(hostFingerprint).pipe(
       tap(hostAnalytics => {
-        if (isHostMode) {
-          this.analytics.set(hostAnalytics);
-        } else if (this.activeHostFingerprint() === null) {
-          // Modo global: reemplazamos únicamente las analíticas de este host, manteniendo intactas las de los demás hosts
-          this.analytics.update(current => {
-            const otherHostsAnalytics = current.filter(a => a.hostFingerprint !== hostFingerprint);
-            return [...otherHostsAnalytics, ...hostAnalytics];
-          });
-        } else {
-          this.activeHostFingerprint.set(hostFingerprint);
-          this.analytics.set(hostAnalytics);
-        }
+        applyHostEntitySlice(
+          this.store,
+          hostAnalytics,
+          this.activeHostFingerprint,
+          hostFingerprint,
+          a => a.hostFingerprint,
+          a => a.id,
+          animateNew
+        );
         this.isLoading.set(false);
-        if (animateNew) {
-          hostAnalytics.forEach(a => {
-            if (!oldIds.has(a.id)) {
-              this.markAsNew(a.id);
-            }
-          });
-        }
       }),
-      catchError(() => {
+      catchError(err => {
+        this.logger.warn('AnalyticService.getAnalyticsByHost', err);
         if (isHostMode) {
           this.analytics.set([]);
         }
@@ -101,7 +80,8 @@ export class AnalyticService {
         this.analytics.set(analytics);
         this.isLoading.set(false);
       }),
-      catchError(() => {
+      catchError(err => {
+        this.logger.warn('AnalyticService.getAllAnalytics', err);
         this.analytics.set([]);
         this.isLoading.set(false);
         return of([]);
@@ -126,19 +106,22 @@ export class AnalyticService {
   }
 
   updateAnalyticStatusLocal(analyticId: string, status: 'active' | 'inactive'): void {
-    this.analytics.update(list => list.map(a => a.id === analyticId ? { ...a, status } : a));
+    this.store.patch(analyticId, { status });
+  }
+
+  /** Añade la analítica al store o la reemplaza si ya estaba (p. ej. la respuesta de crearla). */
+  upsertAnalyticLocal(analytic: Analytic): void {
+    this.store.upsert(analytic);
   }
 
   deleteAnalyticLocal(analyticId: string): void {
-    this.analytics.update(list => list.filter(a => a.id !== analyticId));
+    this.store.remove(analyticId);
   }
 
   migrateHostLocal(oldFingerprint: string, newFingerprint: string): void {
     if (this.activeHostFingerprint() === oldFingerprint) {
       this.activeHostFingerprint.set(newFingerprint);
     }
-    this.analytics.update(list =>
-      list.map(a => a.hostFingerprint === oldFingerprint ? { ...a, hostFingerprint: newFingerprint } : a)
-    );
+    this.store.patchWhere(a => a.hostFingerprint === oldFingerprint, a => ({ ...a, hostFingerprint: newFingerprint }));
   }
 }

@@ -1,0 +1,53 @@
+@if (collapsible()) {
+<section class="json-code-disclosure" [class.is-open]="open()">
+  <button type="button" class="json-code-disclosure-toggle" [attr.aria-expanded]="open()"
+    [attr.aria-controls]="panelId" (click)="toggleOpen()">
+    <span class="json-code-disclosure-glyph" aria-hidden="true">{{ '{ }' }}</span>
+    <span class="json-code-disclosure-heading">
+      <span class="json-code-disclosure-title">{{ title() }}</span>
+      <span class="json-code-disclosure-caption">{{ caption() }}</span>
+    </span>
+    <span class="icon-svg icon-chevron-down json-code-disclosure-chevron" [class.rotated]="open()"
+      aria-hidden="true"></span>
+  </button>
+
+  @if (open()) {
+  <div class="json-code-disclosure-panel" [id]="panelId">
+    <ng-container [ngTemplateOutlet]="code"></ng-container>
+  </div>
+  }
+</section>
+} @else {
+<ng-container [ngTemplateOutlet]="code"></ng-container>
+}
+
+<ng-template #code>
+  <div class="json-code">
+    <div class="json-code-toolbar">
+      <span class="json-code-lang">JSON</span>
+      @if (!readonly() && modified()) {
+      <span class="json-code-modified">Editado</span>
+      }
+      <span class="json-code-spacer"></span>
+      @if (!readonly() && modified()) {
+      <button type="button" class="json-code-copy" (click)="restore.emit()">Restablecer</button>
+      }
+      <button type="button" class="json-code-copy" [class.is-copied]="copied()" (click)="copy($event)">
+        <span class="icon-svg json-code-copy-icon" [class.icon-copy]="!copied()" [class.icon-check]="copied()"
+          aria-hidden="true"></span>
+        {{ copied() ? 'Copiado' : 'Copiar' }}
+      </button>
+    </div>
+    @if (readonly()) {
+    <pre class="json-code-body" tabindex="0">{{ value() }}</pre>
+    } @else {
+    <textarea #editor class="json-code-body json-code-editor" spellcheck="false" [attr.id]="inputId()"
+      [attr.rows]="rows()" [attr.placeholder]="placeholder() || null" [class.is-invalid]="error()"
+      [attr.aria-label]="ariaLabel()" [attr.aria-invalid]="error() ? 'true' : null" [value]="value()"
+      (input)="valueChange.emit($any($event.target).value)" (blur)="commit.emit()"></textarea>
+    @if (error()) {
+    <div class="json-code-error" role="alert">{{ error() }}</div>
+    }
+    }
+  </div>
+</ng-template>

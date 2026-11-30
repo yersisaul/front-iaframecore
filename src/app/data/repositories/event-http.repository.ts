@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { LoggerService } from '../../core/services/logger.service';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, EMPTY } from 'rxjs';
 import { map, catchError, expand, reduce, switchMap } from 'rxjs/operators';
@@ -6,6 +7,7 @@ import { AppEnvironment } from '../../core/config/app-environment';
 import { EventFilters, EventFilterOptions, defaultEventFilterOptions, EventRecord, EventSubjectItem, isExcludedEventAnalytic } from '../../core/domain/entities/event.models';
 import { IEventRepository, EventSearchResult } from '../../core/domain/repositories/event.repository';
 import { EventMapper } from '../mappers/event.mapper';
+import { stripDiacritics } from '../../core/utils/analytic-display.util';
 import { OsResponse } from './dtos/opensearch-response.dto';
 
 interface InternalEventSearchResult extends EventSearchResult {
@@ -16,6 +18,7 @@ interface InternalEventSearchResult extends EventSearchResult {
   providedIn: 'root'
 })
 export class EventHttpRepository implements IEventRepository {
+  private readonly logger = inject(LoggerService);
   constructor(private http: HttpClient) { }
 
   private getExcludedAnalyticClauses(): any[] {
@@ -138,7 +141,7 @@ export class EventHttpRepository implements IEventRepository {
         };
       }),
       catchError(err => {
-        console.error('Error fetching events chunk from OpenSearch:', err);
+        this.logger.error('Error fetching events chunk from OpenSearch:', err);
         return of({
           records: [],
           total: 0,
@@ -202,11 +205,11 @@ export class EventHttpRepository implements IEventRepository {
     return this.http.post<OsResponse<any>>(`${AppEnvironment.openSearchBaseUrl}/eventos/_search`, queryBody).pipe(
       map(res => parseResult(res)),
       catchError(err => {
-        console.warn(`[OpenSearch] Eventos query falló (${err?.status || err?.message}). Intentando consulta simplificada sin agregaciones...`);
+        this.logger.warn(`[OpenSearch] Eventos query falló (${err?.status || err?.message}). Intentando consulta simplificada sin agregaciones...`);
         return this.http.post<OsResponse<any>>(`${AppEnvironment.openSearchBaseUrl}/eventos/_search`, fallbackQuery).pipe(
           map(res => ({ ...parseResult(res), filterOptions: defaultEventFilterOptions() })),
           catchError(err2 => {
-            console.error('[OpenSearch] Consulta de eventos falló:', err2?.error || err2);
+            this.logger.error('[OpenSearch] Consulta de eventos falló:', err2?.error || err2);
             return of<EventSearchResult>({ records: [], total: 0, filterOptions: defaultEventFilterOptions() });
           })
         );
@@ -242,7 +245,7 @@ export class EventHttpRepository implements IEventRepository {
       ];
       filters.analiticas.forEach(a => {
         anaQueries.push({ match_phrase: { analitica: a } });
-        const normalized = a.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const normalized = stripDiacritics(a);
         if (normalized !== a) {
           anaQueries.push({ match_phrase: { analitica: normalized } });
         }
@@ -606,11 +609,11 @@ export class EventHttpRepository implements IEventRepository {
 
             return result;
           }),
-          catchError(() => of(legacyItems))
+          this.logger.recover('EventHttpRepository.getAvailableSubjects', of(legacyItems))
         );
       }),
       catchError(err => {
-        console.warn('[EventHttpRepo] Error obteniendo sujetos con eventos:', err);
+        this.logger.warn('[EventHttpRepo] Error obteniendo sujetos con eventos:', err);
         return of([]);
       })
     );

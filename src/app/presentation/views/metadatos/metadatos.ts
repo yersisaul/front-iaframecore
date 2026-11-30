@@ -1,8 +1,9 @@
 import { Component, OnInit, OnDestroy, AfterViewInit, inject, DestroyRef, signal, computed, HostListener, ViewChild, ElementRef } from '@angular/core';
+import { LoggerService } from '../../../core/services/logger.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, Subscription, combineLatest } from 'rxjs';
-import { debounceTime, skip } from 'rxjs/operators';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime } from 'rxjs/operators';
 import { MetadataService } from '../../../core/services/metadata.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
 import { MetaIndexName, MetaColor, MetaRecord, MetaPostura } from '../../../core/domain/entities/metadata.models';
@@ -18,11 +19,11 @@ import { CameraService } from '../../../core/services/camera.service';
 import { NxWitnessApiService } from '../../../core/services/nx-witness-api.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
-import { PaginationControlsComponent } from '../../shared/pagination-controls/pagination-controls.component';
+import { PaginationControlsComponent, computeVisiblePages } from '../../shared/pagination-controls/pagination-controls.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { SearchInputComponent } from '../../shared/search-input/search-input.component';
 import { FilterActionsComponent } from '../../shared/filter-actions/filter-actions.component';
-import { CustomSelectComponent } from '../../shared/custom-select/custom-select.component';
+import { CustomSelectComponent, SelectOption } from '../../shared/custom-select/custom-select.component';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 export type VehicleImageVariant = 'vehicle' | 'plate';
@@ -35,6 +36,9 @@ export type VehicleImageVariant = 'vehicle' | 'plate';
   styleUrl: './metadatos.css'
 })
 export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
+  private readonly logger = inject(LoggerService);
+  readonly viewWarning = signal<string | null>(null);
+  readonly watchlistModalError = signal<string | null>(null);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private metadataService = inject(MetadataService);
@@ -70,6 +74,14 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     const type = category === 'vehiculos' ? 'plate_recognition' : 'face_recognition';
     return this.watchlists().filter(w => w.list_type === type);
   });
+
+  readonly watchlistSelectOptions = computed<SelectOption[]>(() =>
+    this.compatibleWatchlists().map(lst => ({
+      value: lst.list_id,
+      label: lst.name,
+      hint: lst.description || undefined
+    }))
+  );
 
   @ViewChild('metadataContainer', { static: false }) metadataContainer!: ElementRef<HTMLDivElement>;
   @ViewChild('imageInput') imageInput!: ElementRef<HTMLInputElement>;
@@ -915,29 +927,9 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     return Array.from({ length: total }, (_, i) => i + 1);
   });
 
-  readonly visiblePages = computed(() => {
-    const current = this.currentPage();
-    const total = this.totalPages();
-    const pagesToShow = 5;
-
-    let start = Math.max(1, current - 2);
-    let end = Math.min(total, current + 2);
-
-    if (current <= 3) {
-      end = Math.min(total, pagesToShow);
-    }
-    if (current >= total - 2) {
-      start = Math.max(1, total - pagesToShow + 1);
-    }
-
-    const pageArr: number[] = [];
-    for (let i = start; i <= end; i++) {
-      if (i >= 1 && i <= total) {
-        pageArr.push(i);
-      }
-    }
-    return pageArr;
-  });
+  readonly visiblePages = computed(() =>
+    computeVisiblePages(this.currentPage(), this.totalPages())
+  );
 
   onPageInput(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -1140,7 +1132,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
           input.value = '';
         },
         error: (err) => {
-          console.error('Error performing face search by image:', err);
+          this.logger.error('Error performing face search by image:', err);
           input.value = '';
         }
       });
@@ -1187,6 +1179,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     if (!this.canAddToList(record)) {
       return;
     }
+    this.watchlistModalError.set(null);
     this.selectedRecordForWatchlist.set(record);
     this.selectedWatchlistId.set('');
     // Prefill name if available
@@ -1196,6 +1189,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   }
 
   closeAddToListModal(): void {
+    this.watchlistModalError.set(null);
     this.showAddToWatchlistModal.set(false);
     this.selectedRecordForWatchlist.set(null);
     this.selectedWatchlistId.set('');
@@ -1210,24 +1204,26 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
     if (!listId || !record) return;
 
+    this.watchlistModalError.set(null);
     const listType = category === 'vehiculos' ? 'plate_recognition' : 'face_recognition';
     this.listService.registerSubjectFromRecord(listId, name, record, listType).subscribe({
       next: () => {
         this.closeAddToListModal();
       },
       error: (err) => {
-        console.error('Error registering subject to list:', err);
+        this.logger.error('Error registering subject to list:', err);
         const classified = classifyFaceUploadError(err);
-        alert(classified.userMessage);
+        this.watchlistModalError.set(classified.userMessage);
       }
     });
   }
 
   filtrarPorCoincidencia(record: any): void {
     if (!record || !record.embedding || record.embedding.length === 0) {
-      alert('Este registro no contiene un vector de características (embedding) disponible para filtrar.');
+      this.viewWarning.set('Este registro no contiene un vector de características (embedding) disponible para filtrar.');
       return;
     }
+    this.viewWarning.set(null);
 
     this.metadataService.updateFilters({
       imageEmbedding: record.embedding,
@@ -1283,17 +1279,17 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     }
     const nxId = record.camaraIdNx || this.resolveCameraNxId(record.camara_id || '', record.camara);
     if (!nxId) {
-      console.warn('[Metadatos] No se encontró identificador de cámara en Nx para el registro:', record);
+      this.logger.warn('[Metadatos] No se encontró identificador de cámara en Nx para el registro:', record);
       return;
     }
     const tsMs = this.getRecordTimestampMs(record);
     if (tsMs === undefined) {
-      console.warn('[Metadatos] No se puede abrir en Nx: el registro no cuenta con un timestamp_real válido.');
+      this.logger.warn('[Metadatos] No se puede abrir en Nx: el registro no cuenta con un timestamp_real válido.');
       return;
     }
     const result = await this.nxWitnessService.openCamera(nxId, record.camara, tsMs);
     if (!result.ok && result.message) {
-      console.warn('[Metadatos] Error al abrir cámara en Nx Witness:', result.message);
+      this.logger.warn('[Metadatos] Error al abrir cámara en Nx Witness:', result.message);
     }
   }
 

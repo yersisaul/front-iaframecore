@@ -8,16 +8,18 @@ import {
   signal,
   computed,
   effect,
+  untracked,
   HostListener,
   ChangeDetectorRef,
   ChangeDetectionStrategy
 } from '@angular/core';
+import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { MonitoringStateService, GridSlot } from '../../../core/services/monitoring-state.service';
+import { FloatingDockService } from '../../../core/services/floating-dock.service';
 import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilterLabel } from '../../../core/utils/camera-status.utils';
 import { parseUtcDate } from '../../../core/utils/date-utils';
 import { Camera } from '../../../core/domain/entities/camera.models';
-import { MediaUrlPipe } from '../pipes/media-url.pipe';
 import { CameraGridCanvasComponent } from '../camera-grid-canvas/camera-grid-canvas.component';
 
 @Component({
@@ -29,6 +31,7 @@ import { CameraGridCanvasComponent } from '../camera-grid-canvas/camera-grid-can
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit {
+  private readonly logger = inject(LoggerService);
   public stateService = inject(MonitoringStateService);
   private cdr = inject(ChangeDetectorRef);
   private elementRef = inject(ElementRef);
@@ -49,6 +52,25 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
   readonly expandingTop = signal<number | null>(null);
   readonly expandingWidth = signal<number | null>(null);
   readonly expandingHeight = signal<number | null>(null);
+  /** Animación breve al reacomodarse junto a la columna flotante de la derecha (campana / regla en generación). */
+  readonly isDockShifting = signal<boolean>(false);
+  private dockShiftTimer: ReturnType<typeof setTimeout> | null = null;
+  private floatingDock = inject(FloatingDockService);
+
+  /** Fin del desplazamiento animado hacia el dock (la propiedad `left` es la que se mueve). */
+  onDockShiftEnd(event: TransitionEvent): void {
+    if (event.propertyName === 'left') {
+      this.clearDockShift();
+    }
+  }
+
+  private clearDockShift(): void {
+    if (this.dockShiftTimer) {
+      clearTimeout(this.dockShiftTimer);
+      this.dockShiftTimer = null;
+    }
+    this.isDockShifting.set(false);
+  }
   private activeResizeEdge: string | null = null;
 
   private dragStartMouseX = 0;
@@ -145,6 +167,29 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
         }, 120);
       }
     });
+
+    // Mientras el usuario no lo haya movido, el PiP se mantiene a la izquierda de la columna flotante de la
+    // derecha: solo la campana, o la campana sobre la ventana de la regla en generación
+    effect(() => {
+      // Solo el ancho del dock dispara el reacomodo; posición y tamaño se leen sin suscribirse (se escriben aquí)
+      this.floatingDock.occupiedRightPx();
+      untracked(() => {
+        const prevPos = this.stateService.pipPosition();
+        if (this.stateService.isPipPositionUserSet() || !prevPos) {
+          return;
+        }
+        const nextPos = this.getDefaultPosition();
+        if (nextPos.x !== prevPos.x) {
+          this.clearDockShift();
+          this.isDockShifting.set(true);
+          this.dockShiftTimer = setTimeout(() => {
+            this.dockShiftTimer = null;
+            this.isDockShifting.set(false);
+          }, 350);
+        }
+        this.stateService.pipPosition.set(nextPos);
+      });
+    });
   }
 
   ngOnInit(): void {
@@ -160,6 +205,7 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
   }
 
   ngOnDestroy(): void {
+    this.clearDockShift();
     if (this.inactivityTimer) {
       clearTimeout(this.inactivityTimer);
     }
@@ -278,7 +324,7 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
     }
 
     this.inactivityTimer = setTimeout(() => {
-      console.log('[MonitoringPip] 10 minutos de inactividad alcanzados. Pausando y difuminando PiP.');
+      this.logger.debug('[MonitoringPip] 10 minutos de inactividad alcanzados. Pausando y difuminando PiP.');
       this.stateService.pauseAllStreams(true);
       this.cdr.markForCheck();
     }, this.INACTIVITY_LIMIT_MS);
@@ -543,6 +589,7 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
     // 2. CLIC IZQUIERDO: Mover / Arrastrar la ventana flotante PiP
     if (event.button === 0) {
       event.preventDefault();
+      this.clearDockShift();
       this.isDragging.set(true);
       this.hasMovedDuringDrag = false;
       this.dragStartMouseX = event.clientX;
@@ -559,6 +606,7 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
 
         if (Math.abs(deltaX) > 4 || Math.abs(deltaY) > 4) {
           this.hasMovedDuringDrag = true;
+          this.stateService.isPipPositionUserSet.set(true);
         }
 
         const size = this.stateService.pipSize();
@@ -695,6 +743,7 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
 
       this.stateService.pipSize.set({ width: finalWidth, height: finalHeight });
       this.stateService.pipPosition.set({ x: newPosX, y: newPosY });
+      this.stateService.isPipPositionUserSet.set(true);
 
       // Escalar zoom y pan del lienzo proporcionalmente con la ventana
       const scaleRatio = finalWidth / this.resizeStartWidth;
@@ -724,9 +773,10 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
 
   // --- Dimensiones y Posicionamiento de la Cuadrícula ---
 
+  /** Abajo a la derecha, a la izquierda de la columna flotante (campana, y la regla en generación si existe). */
   private getDefaultPosition(): { x: number; y: number } {
     const size = this.stateService.pipSize();
-    const x = Math.max(16, window.innerWidth - size.width - 24);
+    const x = Math.max(16, window.innerWidth - size.width - this.floatingDock.occupiedRightPx());
     const y = Math.max(16, window.innerHeight - size.height - 24);
     return { x, y };
   }

@@ -1,0 +1,763 @@
+@if (isLoadingCatalog()) {
+<div class="d-flex flex-column align-items-center justify-content-center py-5 text-muted gap-3 h-100">
+  <div class="spinner-border text-primary" role="status">
+    <span class="visually-hidden">Cargando catálogo...</span>
+  </div>
+  <span class="small font-monospace">Cargando catálogo de reglas…</span>
+</div>
+} @else if (catalogError(); as catErr) {
+<div class="form-section-card card p-3 border shadow-sm">
+  <p class="small fw-semibold mb-2 text-danger">{{ catErr }}</p>
+  <button type="button" class="btn-reintentar-catalog align-self-start" (click)="loadCatalog(true)">
+    Reintentar carga
+  </button>
+</div>
+} @else {
+
+<!-- Avisos de la regla editada (host / zonas) o del compilador deshabilitado al crear -->
+@if (isEditMode()) {
+@if (hostError(); as hErr) {
+<div class="app-alert is-danger" role="alert">
+  <span class="app-alert-text"><strong>Rechazada por el host:</strong> {{ hErr.detail || hErr.error || 'Error de validación en host' }}</span>
+</div>
+}
+@if (missingZones().length > 0) {
+<div class="app-alert is-warning">
+  <span class="alert-body small">
+    Zonas faltantes en la cámara: <strong>{{ missingZones().join(', ') }}</strong>
+  </span>
+  @if (permissionsService.hasPermission('Cámaras', 'editar')) {
+  <button type="button" class="btn-zones-redirect" (click)="openZonesEditor.emit()">
+    Ir a Zonas de Escena
+  </button>
+  }
+</div>
+}
+} @else if (!compilerEnabled()) {
+<div class="compiler-disabled-banner" role="status">
+  El compilador por lenguaje natural está deshabilitado
+  (<code>compiler_enabled: false</code>). Usa plantillas o JSON.
+</div>
+}
+
+<!-- Pestañas: mismas opciones, orden y formato al crear y al editar (Prompt IA | Plantillas | JSON) -->
+<div class="flow-mode-tabs flex-shrink-0" [class.flow-mode-tabs--3]="compilerEnabled()" role="tablist"
+  [attr.aria-label]="isEditMode() ? 'Modo de edición de la regla' : 'Modo de creación de la regla'"
+  [attr.data-active]="activeTab()">
+  <span class="flow-mode-indicator" aria-hidden="true"></span>
+  @if (compilerEnabled()) {
+  <button type="button" role="tab" class="flow-mode-tab" [disabled]="!isEditMode() && isGenerating()"
+    [class.active]="activeTab() === 'prompt'" [attr.aria-selected]="activeTab() === 'prompt'"
+    (click)="selectTab('prompt')">
+    Prompt IA
+  </button>
+  }
+  <button type="button" role="tab" class="flow-mode-tab" [disabled]="!isEditMode() && isGenerating()"
+    [class.active]="activeTab() === 'catalog'" [attr.aria-selected]="activeTab() === 'catalog'"
+    (click)="selectTab('catalog')">
+    Plantillas
+  </button>
+  <button type="button" role="tab" class="flow-mode-tab" [disabled]="!isEditMode() && isGenerating()"
+    [class.active]="activeTab() === 'json'" [attr.aria-selected]="activeTab() === 'json'"
+    (click)="selectTab('json')">
+    JSON
+  </button>
+</div>
+
+<!-- «Ver detalle técnico»: desplegable propio antes de la sección 1 (uno por contexto) -->
+@if (techDetail(); as td) {
+@switch (td.kind) {
+@case ('proposal') {
+<app-json-code class="tech-detail" [collapsible]="true" [value]="techText()" [error]="techError()"
+  [modified]="td.modified" [rows]="12" ariaLabel="Ver detalle técnico (editable)"
+  (valueChange)="onTechDetailEdit($event)" (restore)="restoreTechDetail()">
+</app-json-code>
+}
+@case ('catalog') {
+<app-json-code class="tech-detail" [collapsible]="true" [value]="techText()" [error]="techError()"
+  [modified]="td.modified" [rows]="12" ariaLabel="Ver detalle técnico (editable)"
+  (valueChange)="onTechDetailEdit($event)" (restore)="restoreTechDetail()">
+</app-json-code>
+}
+@default {
+<app-json-code class="tech-detail" [collapsible]="true" [value]="techText()" [error]="techError()"
+  [rows]="12" ariaLabel="Ver detalle técnico (editable)" (valueChange)="onTechDetailEdit($event)">
+</app-json-code>
+}
+}
+}
+
+@switch (activeTab()) {
+
+<!-- ═══════════════════════════════ PROMPT IA ═══════════════════════════════ -->
+@case ('prompt') {
+<div class="prompt-flow-container d-flex flex-column gap-3">
+  <!-- SECCIÓN 1: DEFINICIÓN DE LA REGLA POR PROMPT IA (SIN SELECTOR DE MODELO PRD §9) -->
+  <div class="form-section-card card p-3 border shadow-sm d-flex flex-column gap-2">
+    <ng-container [ngTemplateOutlet]="sectionOneHeader"
+      [ngTemplateOutletContext]="{ $implicit: isEditMode() ? null : 'sceneRulePromptTextarea' }"></ng-container>
+
+    <div class="rule-field-group">
+      @if (isEditMode()) {
+      <label class="rule-field-label" for="edit-recompile-prompt">
+        Nuevo prompt o ajuste en lenguaje natural
+      </label>
+      }
+      <div class="prompt-composer" [class.is-disabled]="isCompiling()">
+        <textarea [id]="isEditMode() ? 'edit-recompile-prompt' : 'sceneRulePromptTextarea'" rows="1"
+          class="prompt-composer-input" [maxlength]="limits.promptMax" [disabled]="isCompiling()" [ngModel]="promptText()"
+          (ngModelChange)="onPromptInput($event)" (keydown.enter)="onPromptEnter($any($event))"
+          [placeholder]="isEditMode() ? 'Describe la regla actualizada…' : 'Ej: Avísame si se juntan más de 3 personas en la acera durante 10 segundos'">
+        </textarea>
+        <button type="button" class="btn-compile-prompt prompt-composer-send" [disabled]="!canCompile()"
+          (click)="compilePrompt()" [attr.aria-label]="isEditMode() ? 'Recompilar reglas' : 'Generar reglas'"
+          [title]="isEditMode() ? 'Recompilar reglas (Enter)' : 'Generar reglas (Enter)'">
+          @if (isCompiling()) {
+          <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+          } @else {
+          <span class="icon-svg icon-arrow-up" aria-hidden="true"></span>
+          }
+        </button>
+      </div>
+      <div class="prompt-composer-meta">
+        <span class="rule-helper-caption">El core elige el modelo óptimo.</span>
+        <span class="prompt-char-counter font-monospace" [class.text-danger]="promptLength() > limits.promptMax">
+          {{ promptLength() }} / {{ limits.promptMax }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Al editar: lo que la IA asumió al generar la regla (origen.supuestos), siempre visible bajo la consulta -->
+    @if (isEditMode() && originInfo()?.['prompt'] && originSupuestos().length > 0) {
+    <div class="ai-response">
+      <span class="ai-response-title">
+        <span class="ai-response-glyph" aria-hidden="true">IA</span>
+        Respuesta de la IA
+      </span>
+      <ul class="ai-response-list">
+        @for (sup of originSupuestos(); track $index) {
+        <li>{{ sup }}</li>
+        }
+      </ul>
+    </div>
+    }
+
+    @if (isCompiling()) {
+    <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+      <div class="compiling-status-pill">
+        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+        <span>Generando reglas… {{ formattedElapsedTime() }}</span>
+      </div>
+      <button type="button" class="btn btn-outline-danger btn-sm rule-cancel-compile-btn"
+        (click)="requestCancelCompile()">
+        Cancelar
+      </button>
+    </div>
+    }
+
+    @if (compileError(); as err) {
+    <!-- Texto a la izquierda y acciones en una columna fija a la derecha, centrada -->
+    <div class="app-alert is-danger" role="alert">
+      <div class="alert-body fw-semibold small">{{ err.message }}</div>
+      @if (err.canRetry || err.offerFallback) {
+      <div class="app-alert-actions is-stacked">
+        @if (err.canRetry) {
+        <button type="button" class="btn-inline-action" (click)="compilePrompt()">Reintentar</button>
+        }
+        @if (err.offerFallback) {
+        <button type="button" class="btn-inline-action is-secondary" (click)="useFallbackTab()">
+          {{ isEditMode() ? 'Editar manualmente' : 'Usar plantilla sin prompt' }}
+        </button>
+        }
+      </div>
+      }
+    </div>
+    }
+
+    @if (compileResult(); as res) {
+    @if (res.estado === 'aclaracion' && res.propuestas.length === 0) {
+    <!-- Tarjeta de aclaración: texto a la izquierda y acción en una columna fija a la derecha, centrada -->
+    <div class="app-alert is-info">
+      <div class="alert-body">
+        <strong class="d-block small mb-1">Se requiere aclaración o zonas en la cámara</strong>
+        <p class="small mb-0">{{ res.pregunta }}</p>
+      </div>
+      @if (permissionsService.hasPermission('Cámaras', 'editar')) {
+      <div class="app-alert-actions is-stacked">
+        <button type="button" class="btn-zones-redirect" (click)="openZonesEditor.emit()">
+          Ir a Zonas de Escena
+        </button>
+      </div>
+      }
+    </div>
+    } @else if (res.estado === 'no_soportado') {
+    <div class="app-alert is-warning">
+      <div class="alert-body">
+        <strong class="d-block small mb-1">Petición no soportada</strong>
+        <p class="small mb-0">{{ res.motivo || 'No se pudo representar la petición con los modelos del host.' }}</p>
+      </div>
+      <div class="app-alert-actions is-stacked">
+        <button type="button" class="btn-inline-action is-secondary" (click)="useFallbackTab()">
+          {{ isEditMode() ? 'Editar manualmente' : 'Usar flujo sin prompt' }}
+        </button>
+      </div>
+    </div>
+    } @else if (res.estado === 'rechazado') {
+    <div class="app-alert is-warning">
+      <div class="alert-body">
+        <strong class="d-block small mb-1">Petición rechazada</strong>
+        <p class="small mb-0">El modelo no atendió la petición.</p>
+      </div>
+    </div>
+    } @else if (res.estado === 'error') {
+    <div class="app-alert is-danger">
+      <div class="alert-body">
+        <strong class="d-block small" [class.mb-1]="res.errores && res.errores.length > 0">
+          No se obtuvo una regla válida
+        </strong>
+        @if (res.errores && res.errores.length > 0) {
+        <details>
+          <summary class="small" style="cursor: pointer;">Ver detalles técnicos ({{ res.errores.length }})</summary>
+          <ul class="small mb-0 mt-1 ps-3">
+            @for (e of res.errores; track $index) {
+            <li>{{ e }}</li>
+            }
+          </ul>
+        </details>
+        }
+      </div>
+      <div class="app-alert-actions is-stacked">
+        <button type="button" class="btn-inline-action is-secondary" (click)="useFallbackTab()">
+          {{ isEditMode() ? 'Editar manualmente' : 'Usar flujo sin prompt' }}
+        </button>
+      </div>
+    </div>
+    }
+    }
+  </div>
+
+  <!-- SECCIÓN 2: la regla actual (editar, antes de generar) o las propuestas de la IA -->
+  @if (workingRuleActive()) {
+  <ng-container [ngTemplateOutlet]="paramsCard" [ngTemplateOutletContext]="{ $implicit: 'edit' }"></ng-container>
+  } @else if (compileResult(); as res) {
+  @if (res.estado === 'ok' || (res.estado === 'aclaracion' && res.propuestas.length > 0)) {
+  <div class="form-section-card card p-3 border shadow-sm d-flex flex-column gap-3">
+    <div class="d-flex align-items-center justify-content-between gap-2">
+      <div class="d-flex align-items-center gap-2 min-w-0">
+        <span class="section-badge-dot bg-info"></span>
+        <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0 text-truncate">
+          Parámetros y Modelo
+        </label>
+      </div>
+      @if (visibleDraftsCount() > 0) {
+      <span class="badge font-monospace text-micro px-2 py-1 rounded-pill bg-secondary-subtle text-secondary">
+        {{ visibleDraftsCount() }} {{ visibleDraftsCount() === 1 ? 'Propuesta' : 'Propuestas' }}
+      </span>
+      }
+    </div>
+
+    @if (res.estado === 'aclaracion' && res.propuestas.length > 0) {
+    <div class="app-alert is-warning">
+      <div class="alert-body">
+        <strong class="d-block small mb-1">Se proponen alternativas parciales</strong>
+        <p class="small mb-0">{{ res.pregunta }}</p>
+      </div>
+    </div>
+    }
+
+    @if (visibleDraftsCount() === 0 && proposalDrafts().length > 0) {
+    <div class="app-alert is-info">
+      <p class="alert-body small mb-0">Todas las propuestas fueron descartadas.</p>
+    </div>
+    }
+
+    @for (draft of proposalDrafts(); track draft.index) {
+    @if (!draft.discarded) {
+    @let idPrefix = isEditMode() ? 'rec' : 'prop';
+    <div class="proposal-card d-flex flex-column gap-2" [class.is-selected]="selectedDraft()?.index === draft.index"
+      (click)="selectProposal(draft.index)">
+      <div class="d-flex align-items-center justify-content-between gap-2">
+        @if (selectedDraft()?.index === draft.index) {
+        <span class="proposal-selected-pill">Propuesta activa</span>
+        } @else {
+        <span class="proposal-option-pill">Propuesta #{{ draft.index + 1 }}</span>
+        }
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          @if (permissionsService.hasPermission('Analíticas', 'crear')) {
+          <button type="button" class="btn-section-action" [disabled]="draft.isSavingTemplate || draft.reglaInvalida"
+            title="Guarda esta propuesta como plantilla reutilizable"
+            (click)="$event.stopPropagation(); saveProposalAsTemplate(draft.index)">
+            <span class="icon-svg icon-save" aria-hidden="true"></span>
+            <span>{{ draft.isSavingTemplate ? 'Guardando…' : 'Guardar plantilla' }}</span>
+          </button>
+          }
+          <button type="button" class="btn-discard-proposal"
+            (click)="$event.stopPropagation(); discardProposal(draft.index)" title="Descartar esta propuesta">
+            Descartar
+          </button>
+        </div>
+      </div>
+
+      <!-- Resultado de «Guardar plantilla»: justo bajo el botón que lo origina -->
+      @if (draft.templateError) {
+      <div class="proposal-feedback is-error" [title]="draft.templateError">{{ draft.templateError }}</div>
+      }
+      @if (draft.templateSavedMessage) {
+      <div class="proposal-feedback is-success">{{ draft.templateSavedMessage }}</div>
+      }
+
+      <div class="rule-field-group">
+        <label class="rule-field-label" [attr.for]="idPrefix + '-name-' + draft.index">Nombre de la regla</label>
+        <div class="rule-input-wrap">
+          <input type="text" [maxlength]="limits.nameMax" class="rule-inline-input fw-semibold" [id]="idPrefix + '-name-' + draft.index"
+            [ngModel]="draft.editableNombre" (ngModelChange)="updateDraftNombre(draft.index, $event)" />
+        </div>
+      </div>
+
+      <p class="proposal-description small mb-0">{{ draft.proposal.descripcion }}</p>
+
+      @if (draft.proposal.perdida) {
+      <details class="proposal-loss-alert">
+        <summary>Qué se pierde</summary>
+        <p class="mb-0 mt-1">{{ draft.proposal.perdida }}</p>
+      </details>
+      }
+
+      @if (draft.proposal.supuestos && draft.proposal.supuestos.length > 0) {
+      <div class="ai-response">
+        <span class="ai-response-title">
+          <span class="ai-response-glyph" aria-hidden="true">IA</span>
+          Respuesta de la IA
+        </span>
+        <ul class="ai-response-list">
+          @for (s of draft.proposal.supuestos; track $index) {
+          <li>{{ s }}</li>
+          }
+        </ul>
+      </div>
+      }
+
+      <div class="rule-field-group">
+        <label class="rule-field-label" [attr.for]="idPrefix + '-react-' + draft.index">Reactivación</label>
+        <app-metric-input unit="min" [min]="limits.reactivationMin" [max]="limits.reactivationMax" [step]="1" [inputId]="idPrefix + '-react-' + draft.index"
+          [value]="draft.editableReactivationMin" (valueChange)="updateDraftReactivation(draft.index, $event)">
+        </app-metric-input>
+      </div>
+
+      <div class="d-flex flex-wrap gap-1">
+        <span class="readonly-model-pill" title="Modelo de detección (solo lectura)">
+          Detección: {{ formatModelName(draft.proposal.modelo) }}
+        </span>
+        @if (draft.proposal.modelo_accion) {
+        <span class="readonly-model-pill is-action" title="Modelo de acción corporal (solo lectura)">
+          Acción: {{ formatModelName(draft.proposal.modelo_accion) }}
+        </span>
+        }
+      </div>
+
+      @if (draft.submitError) {
+      <div class="proposal-feedback is-error" [title]="draft.submitError">{{ draft.submitError }}</div>
+      }
+    </div>
+    }
+    }
+
+    @if (res.descartadas && res.descartadas.length > 0) {
+    <details class="discarded-ideas-details">
+      <summary class="small">Ideas descartadas ({{ res.descartadas.length }})</summary>
+      <ul class="small mb-0 mt-1 ps-3">
+        @for (item of res.descartadas; track $index) {
+        <li>{{ item }}</li>
+        }
+      </ul>
+    </details>
+    }
+  </div>
+  }
+  }
+</div>
+}
+
+<!-- ═══════════════════════════════ PLANTILLAS ═══════════════════════════════ -->
+@case ('catalog') {
+<div class="catalog-flow-container d-flex flex-column gap-3">
+  @if (isEditMode()) {
+  <!-- Editar: reemplazar la regla desde una plantilla del catálogo; se genera sola y se edita en «Ver detalle técnico» -->
+  <div class="form-section-card card p-3 border shadow-sm d-flex flex-column gap-2">
+    <ng-container [ngTemplateOutlet]="sectionOneHeader" [ngTemplateOutletContext]="{ $implicit: null }"></ng-container>
+    <div class="d-flex flex-column gap-2">
+      <div class="rule-field-group">
+        <app-custom-select variant="field" ariaLabel="Plantilla del catálogo" placeholder="Selecciona una plantilla…"
+          [options]="editTemplateSelectOptions()" [value]="selectedTemplateKey()" (valueChange)="onTemplateSelect($event)">
+        </app-custom-select>
+      </div>
+
+      <ng-container [ngTemplateOutlet]="templateParams"></ng-container>
+
+      @if (isLoadingPreview()) {
+      <div class="preview-loading-banner">
+        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+        <span>Generando regla desde plantilla…</span>
+      </div>
+      }
+      @if (previewError(); as pErr) {
+      <div class="app-alert is-danger" [title]="pErr"><span class="app-alert-text">{{ pErr }}</span></div>
+      }
+      @if (preview()?.zonas_faltantes?.length) {
+      <div class="app-alert is-warning">
+        <span class="app-alert-text">Zonas faltantes en la cámara: {{ preview()!.zonas_faltantes.join(', ') }}</span>
+      </div>
+      }
+    </div>
+  </div>
+
+  <ng-container [ngTemplateOutlet]="paramsCard" [ngTemplateOutletContext]="{ $implicit: 'edit' }"></ng-container>
+  } @else if (isEditingTemplateForm()) {
+  <!-- Editando una plantilla guardada: solo queda el formulario de edición, en una única tarjeta -->
+  <div class="form-section-card edit-template-card card p-3 border shadow-sm">
+    <div class="template-edit-form d-flex flex-column gap-2">
+      <div class="d-flex align-items-center justify-content-between gap-2">
+        <h6 class="fw-bold mb-0" style="font-size: 0.88rem;">Editar plantilla</h6>
+        @if (isLoadingTemplateDetail()) {
+        <span class="small text-muted">Sincronizando…</span>
+        }
+      </div>
+
+      <p class="tpl-info-note mb-0">
+        Los cambios en esta plantilla no alteran las reglas que ya fueron creadas anteriormente.
+      </p>
+
+      <div class="rule-field-group">
+        <label class="rule-field-label" for="tpl-edit-name">Nombre de plantilla (máx. 80)</label>
+        <div class="rule-input-wrap">
+          <input id="tpl-edit-name" type="text" [maxlength]="limits.nameMax" class="rule-inline-input fw-semibold"
+            [ngModel]="formNombre()" (ngModelChange)="formNombre.set($event)" />
+        </div>
+      </div>
+
+      <div class="rule-field-group">
+        <label class="rule-field-label" for="tpl-edit-desc">Descripción</label>
+        <textarea id="tpl-edit-desc" rows="2" [maxlength]="limits.descriptionMax" class="form-control tpl-textarea"
+          [ngModel]="formDescripcion()" (ngModelChange)="formDescripcion.set($event)">
+        </textarea>
+      </div>
+
+      <div class="rule-field-group is-fill">
+        <label class="rule-field-label" for="tpl-edit-json">Regla DSL v1 (JSON)</label>
+        <app-json-code inputId="tpl-edit-json" [autoGrow]="true" [rows]="7" [value]="formReglaJson()"
+          (valueChange)="formReglaJson.set($event)">
+        </app-json-code>
+      </div>
+
+      @if (templateFormError()) {
+      <div class="app-alert is-danger" role="alert" [title]="templateFormError()"><span class="app-alert-text">{{ templateFormError() }}</span></div>
+      }
+
+      <div class="template-actions pt-1">
+        <button type="button" class="btn-inline-action is-secondary" (click)="cancelTemplateEdit()">Cancelar</button>
+        <button type="button" class="btn-inline-action" [disabled]="isSavingTemplateForm()" (click)="saveTemplateForm()">
+          {{ isSavingTemplateForm() ? 'Guardando…' : 'Guardar plantilla' }}
+        </button>
+      </div>
+    </div>
+  </div>
+  } @else {
+  <!-- SECCIÓN 1: PLANTILLA (catálogo o guardada) + PARÁMETROS, todo en la misma tarjeta -->
+  <div class="form-section-card card p-3 border shadow-sm d-flex flex-column gap-2">
+    <div class="d-flex align-items-center justify-content-between gap-2">
+      <div class="d-flex align-items-center gap-2 min-w-0">
+        <span class="section-badge-dot bg-primary"></span>
+        <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0 text-truncate"
+          for="cat-template-select">
+          Definición de la Regla
+        </label>
+      </div>
+      <span class="badge font-monospace text-micro px-2 py-1 rounded-pill bg-secondary-subtle text-secondary">
+        {{ templateSelectOptions().length }}
+      </span>
+    </div>
+
+    <div class="rule-field-group">
+      <label class="rule-field-label" for="cat-template-select">Plantilla</label>
+      <app-custom-select variant="field" [groupTabs]="true" inputId="cat-template-select"
+        ariaLabel="Plantilla del catálogo o guardada" placeholder="Selecciona una plantilla…"
+        [options]="templateSelectOptions()" [value]="selectedTemplateKey()" (valueChange)="onTemplateSelect($event)">
+      </app-custom-select>
+    </div>
+
+    @if (userTemplatesError(); as uErr) {
+    <div class="app-alert is-danger" role="alert" [title]="uErr"><span class="app-alert-text">{{ uErr }}</span></div>
+    }
+
+    @if (displayParams().length > 0) {
+    <ng-container [ngTemplateOutlet]="templateParams"></ng-container>
+
+    @if (isLoadingPreview()) {
+    <div class="preview-loading-banner mt-1">
+      <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+      <span>Generando regla desde plantilla…</span>
+    </div>
+    }
+
+    @if (previewError(); as pErr) {
+    <div class="app-alert is-danger mt-1" role="alert" [title]="pErr"><span class="app-alert-text">{{ pErr }}</span></div>
+    }
+
+    @if (preview()?.zonas_faltantes?.length) {
+    <div class="app-alert is-warning mt-1">
+      <span class="alert-body small">
+        La regla usa zonas que esta cámara no tiene:
+        <strong>{{ preview()!.zonas_faltantes.join(', ') }}</strong>. No avisará hasta crearlas.
+      </span>
+      @if (permissionsService.hasPermission('Cámaras', 'editar')) {
+      <button type="button" class="btn-zones-redirect" (click)="openZonesEditor.emit()">Ir a Zonas de Escena</button>
+      }
+    </div>
+    }
+    } @else if (selectedUserTemplate(); as utpl) {
+    @if (utpl.creado_por) {
+    <div class="text-muted" style="font-size: 0.7rem;">
+      Creada por: <span class="font-monospace">{{ utpl.creado_por }}</span>
+    </div>
+    }
+
+    @if (utpl.zonas_faltantes && utpl.zonas_faltantes.length > 0) {
+    <div class="app-alert is-warning">
+      <span class="alert-body small">
+        Esta plantilla usa zonas que la cámara no tiene: <strong>{{ utpl.zonas_faltantes.join(', ') }}</strong>.
+        No avisará hasta crearlas.
+      </span>
+      @if (permissionsService.hasPermission('Cámaras', 'editar')) {
+      <button type="button" class="btn-zones-redirect" (click)="openZonesEditor.emit()">Ir a Zonas de Escena</button>
+      }
+    </div>
+    }
+
+    @if (permissionsService.hasPermission('Analíticas', 'editar') || permissionsService.hasPermission('Analíticas', 'eliminar')) {
+    <div class="template-actions">
+      @if (permissionsService.hasPermission('Analíticas', 'eliminar')) {
+      <button type="button" class="btn-inline-action is-danger" (click)="openDeleteTemplate()">Eliminar plantilla</button>
+      }
+      @if (permissionsService.hasPermission('Analíticas', 'editar')) {
+      <button type="button" class="btn-inline-action is-secondary" (click)="editSelectedUserTemplate()">
+        Editar plantilla
+      </button>
+      }
+    </div>
+    }
+    }
+  </div>
+
+  <!-- SECCIÓN 2: PARÁMETROS Y MODELO (plantilla del catálogo o plantilla guardada) -->
+  @if (preview()) {
+  <ng-container [ngTemplateOutlet]="paramsCard" [ngTemplateOutletContext]="{ $implicit: 'catalog' }"></ng-container>
+  } @else if (selectedUserTemplate()) {
+  <ng-container [ngTemplateOutlet]="paramsCard" [ngTemplateOutletContext]="{ $implicit: 'user' }"></ng-container>
+  }
+  }
+</div>
+}
+
+<!-- ═══════════════════════════════ JSON ═══════════════════════════════ -->
+@default {
+<div class="json-flow-container d-flex flex-column gap-3">
+  <!-- SECCIÓN 1: DEFINICIÓN JSON DSL V1 -->
+  <div class="form-section-card card p-3 border shadow-sm d-flex flex-column gap-2">
+    <ng-container [ngTemplateOutlet]="sectionOneHeader"
+      [ngTemplateOutletContext]="{ $implicit: isEditMode() ? null : 'sceneRuleRawJsonInput' }"></ng-container>
+
+    <div class="rule-field-group">
+      <label class="rule-field-label" [attr.for]="isEditMode() ? 'edit-manual-json' : 'sceneRuleRawJsonInput'">
+        Regla DSL v1 en JSON (validación semántica en backend)
+      </label>
+      <app-json-code [inputId]="isEditMode() ? 'edit-manual-json' : 'sceneRuleRawJsonInput'"
+        [placeholder]="isEditMode() ? '' : '{&quot;version&quot;: 1, &quot;modo&quot;: &quot;track&quot;, ...}'"
+        [value]="ruleJsonText()" [error]="ruleJsonError()" (valueChange)="onRuleJsonInput($event)"
+        (commit)="formatRuleJson()">
+      </app-json-code>
+    </div>
+  </div>
+
+  <!-- SECCIÓN 2: PARÁMETROS Y MODELO -->
+  <ng-container [ngTemplateOutlet]="paramsCard"
+    [ngTemplateOutletContext]="{ $implicit: isEditMode() ? 'edit' : 'json' }"></ng-container>
+</div>
+}
+}
+
+<!-- SECCIONES COMPARTIDAS: HORARIOS PROGRAMADOS Y ACCIONES PROGRAMADAS (ocultas al editar una plantilla guardada) -->
+<div class="d-flex flex-column gap-3" [class.d-none]="!showScheduleAndActions()">
+  <div class="form-section-card card p-3 border shadow-sm">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <div class="d-flex align-items-center gap-2">
+        <span class="section-badge-dot bg-warning"></span>
+        <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0">
+          Horarios Programados
+        </label>
+      </div>
+      <span class="badge font-monospace text-micro px-2.5 py-1 rounded-pill bg-secondary-subtle text-secondary">
+        {{ schedules.length + ' Disponibles' }}
+      </span>
+    </div>
+
+    <app-schedule-picker [schedules]="schedules" subject="La regla" [selectedId]="selectedScheduleId()"
+      (selectedIdChange)="onScheduleSelected($event)" />
+  </div>
+
+  <app-analytic-actions-builder #actionsBuilder [cameraId]="camera?.id || ''" [initialActions]="sharedInitialActions()"
+    [highlightErrors]="hasAttemptedSubmit()" (actionsChanged)="onActionsChanged($event)">
+  </app-analytic-actions-builder>
+</div>
+}
+
+<app-confirm-delete-modal [show]="!!deleteTarget()" title="Eliminar plantilla" [itemName]="deleteTarget()?.nombre || ''"
+  messagePrefix="¿Deseas eliminar la plantilla "
+  messageSuffix="? Las reglas ya creadas desde ella seguirán funcionando sin cambios."
+  [isDeleting]="isDeletingTemplate()" (confirm)="confirmDeleteTemplate()" (cancel)="closeDeleteTemplate()">
+</app-confirm-delete-modal>
+
+<!-- ═══════════════════════════ PIEZAS REUTILIZADAS EN LA PLANTILLA ═══════════════════════════ -->
+
+<!-- Cabecera de la sección 1; al editar indica si la regla se editó a mano desde que se generó -->
+<ng-template #sectionOneHeader let-labelFor>
+  <div class="d-flex align-items-center justify-content-between gap-2">
+    <div class="d-flex align-items-center gap-2 min-w-0">
+      <span class="section-badge-dot bg-primary"></span>
+      <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0 text-truncate"
+        [attr.for]="labelFor">
+        Definición de la Regla
+      </label>
+    </div>
+    @if (isEditMode() && isEditedByHand()) {
+    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+      <span class="edited-hand-badge" role="status">Editada a mano</span>
+    </div>
+    }
+  </div>
+</ng-template>
+
+<!-- Parámetros de la plantilla del catálogo: comparten fila cuando hay espacio y se apilan cuando no -->
+<ng-template #templateParams>
+  @if (displayParams().length > 0) {
+  <div class="rule-params" [class.mt-1]="!isEditMode()">
+    @for (item of displayParams(); track item.param.clave) {
+    <div class="rule-field-group rule-param-field" [class.is-wide]="item.view.kind === 'select'">
+      <label class="rule-field-label" [attr.for]="'cat-param-' + item.param.clave">{{ item.view.label }}</label>
+      @if (item.view.kind === 'select') {
+      <app-custom-select variant="field" [inputId]="'cat-param-' + item.param.clave" [ariaLabel]="item.view.label"
+        [options]="item.options" [value]="paramValues()[item.param.clave]"
+        (valueChange)="onParamChange(item.param, $event)">
+      </app-custom-select>
+      } @else if (item.view.unit) {
+      <app-metric-input [unit]="item.view.unit" [inputId]="'cat-param-' + item.param.clave"
+        [step]="item.param.tipo === 'entero' ? '1' : 'any'" [min]="item.param.minimo ?? null"
+        [max]="item.param.maximo ?? null" [value]="paramValues()[item.param.clave]"
+        (valueChange)="onParamChange(item.param, $event)">
+      </app-metric-input>
+      } @else {
+      <div class="rule-input-wrap">
+        <input type="number" class="rule-inline-input" [attr.id]="'cat-param-' + item.param.clave"
+          [attr.step]="item.param.tipo === 'entero' ? '1' : 'any'" [attr.min]="item.param.minimo ?? null"
+          [attr.max]="item.param.maximo ?? null" [ngModel]="paramValues()[item.param.clave]"
+          (ngModelChange)="onParamChange(item.param, $event)" />
+      </div>
+      }
+    </div>
+    }
+  </div>
+  }
+</ng-template>
+
+<!--
+  «Parámetros y Modelo»: nombre, modelo de detección (preseleccionado por el core) y reactivación. Variantes:
+  `edit` regla de trabajo al editar · `catalog` plantilla del catálogo · `user` plantilla guardada · `json` JSON.
+-->
+<ng-template #paramsCard let-variant>
+  @let ids = variant === 'edit' ? 'edit-rule' : variant === 'catalog' ? 'cat-rule' : variant === 'user' ? 'tpl-apply' : 'json-rule';
+  <div class="form-section-card card p-3 border shadow-sm d-flex flex-column gap-2">
+    <div class="d-flex align-items-center gap-2 mb-1" [class.justify-content-between]="variant !== 'user'">
+      <div class="d-flex align-items-center gap-2 min-w-0">
+        <span class="section-badge-dot bg-info"></span>
+        <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0 text-truncate">
+          Parámetros y Modelo
+        </label>
+      </div>
+      @if (variant !== 'user' && permissionsService.hasPermission('Analíticas', 'crear')) {
+      <button type="button" class="btn-section-action"
+        [disabled]="isSavingTemplate() || (variant !== 'catalog' && (!ruleJson() || !!ruleJsonError()))"
+        title="Guarda esta regla como plantilla reutilizable" (click)="saveRuleAsTemplate()">
+        <span class="icon-svg icon-save" aria-hidden="true"></span>
+        <span>{{ isSavingTemplate() ? 'Guardando…' : 'Guardar plantilla' }}</span>
+      </button>
+      }
+    </div>
+
+    <!-- Resultado de «Guardar plantilla»: justo bajo el botón que lo origina -->
+    @if (templateError(); as tplErr) {
+    <div class="app-alert is-danger" role="alert" [title]="tplErr"><span class="app-alert-text">{{ tplErr }}</span></div>
+    }
+    @if (templateSavedMessage(); as tplOk) {
+    <div class="app-alert is-success" role="status"><span class="app-alert-text">{{ tplOk }}</span></div>
+    }
+
+    <div class="rule-field-group">
+      <label class="rule-field-label" [attr.for]="ids + '-name'">Nombre de la regla</label>
+      <div class="rule-input-wrap">
+        <input [id]="ids + '-name'" type="text" [maxlength]="limits.nameMax" class="rule-inline-input fw-semibold"
+          [placeholder]="variant === 'json' ? 'Ej: Control manual de acceso' : ''" [ngModel]="editableNombre()"
+          (ngModelChange)="variant === 'catalog' ? onNombreInput($event) : editableNombre.set($event)" />
+      </div>
+    </div>
+
+    <!-- Modelo de detección (2/3) y Reactivación (1/3) comparten fila; el aviso del modelo ocupa la fila completa -->
+    <div class="rule-model-row">
+      <div class="resolver-field">
+        <div class="resolver-head">
+          <span class="resolver-label rule-field-label" title="Preseleccionado por el core">Modelo de detección</span>
+          @if (isResolvingModel()) {
+          <span class="resolver-loading-pill">
+            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+            <span>Resolviendo…</span>
+          </span>
+          }
+        </div>
+        <!-- Siempre visible: sin opciones queda deshabilitado con un texto que explica el estado -->
+        <app-custom-select variant="field" ariaLabel="Modelo de detección para la regla"
+          [placeholder]="modelPlaceholder()" [options]="modelSelectOptions()" [value]="selectedModelo()"
+          [disabled]="isResolvingModel() || !selectedModelo()" (valueChange)="onModelSelect($event)">
+        </app-custom-select>
+        @if (modeloAccion(); as actionPath) {
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="readonly-model-pill is-action" title="Modelo de acción corporal en solo lectura">
+            Acción (solo lectura): {{ formatModelName(actionPath) }}
+          </span>
+        </div>
+        }
+      </div>
+
+      <div class="rule-field-group">
+        <label class="rule-field-label" [attr.for]="ids + '-react'">Reactivación</label>
+        <app-metric-input unit="min" [inputId]="ids + '-react'" [min]="limits.reactivationMin" [max]="limits.reactivationMax" [step]="1"
+          [value]="editableReactivationMin()" (valueChange)="editableReactivationMin.set($event)">
+        </app-metric-input>
+      </div>
+
+      @if (modelResolveError(); as resolveErr) {
+      <div class="app-alert is-danger" role="alert" [title]="resolveErr"><span class="app-alert-text">{{ resolveErr }}</span></div>
+      } @else if (!isResolvingModel() && lastModelResponse() && !selectedModelo()) {
+      <div class="app-alert is-warning" role="alert" [title]="modelMotivo()">
+        <span class="app-alert-text"><strong>Sin modelo compatible:</strong> {{ modelMotivo() }}</span>
+      </div>
+      }
+    </div>
+
+    @if (variant === 'user' && deleteError(); as delErr) {
+    <div class="app-alert is-danger" role="alert" [title]="delErr"><span class="app-alert-text">{{ delErr }}</span></div>
+    }
+    @if (submitError(); as saveErr) {
+    <div class="app-alert is-danger" [attr.role]="variant === 'edit' ? 'alert' : null" [title]="saveErr">
+      <span class="app-alert-text">{{ saveErr }}</span>
+    </div>
+    }
+  </div>
+</ng-template>

@@ -1,4 +1,6 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { LoggerService } from './logger.service';
+import { createHighlightIds } from '../utils/highlight-ids.util';
 import { Observable, of, Subscription, share } from 'rxjs';
 import { tap, catchError } from 'rxjs/operators';
 import { MetaIndexName, MetaRecord, MetaIndexInfo, MetaRostro } from '../domain/entities/metadata.models';
@@ -46,6 +48,7 @@ function getInitialIndices(): MetaIndexInfo[] {
   providedIn: 'root'
 })
 export class MetadataService {
+  private readonly logger = inject(LoggerService);
   readonly availableIndices = signal<MetaIndexInfo[]>(getInitialIndices());
   readonly activeIndex = signal<MetaIndexName | null>(null);
   readonly isViewActive = signal<boolean>(false);
@@ -56,7 +59,8 @@ export class MetadataService {
   readonly isLoading = signal<boolean>(false);
   readonly currentPage = signal<number>(1);
   readonly pageSize = signal<number>(60);
-  readonly newRecordIds = signal<Set<string>>(new Set());
+  private readonly newRecordIdsHighlight = createHighlightIds(900);
+  readonly newRecordIds = this.newRecordIdsHighlight.ids;
   readonly bufferedEvents = signal<MetaRecord[]>([]);
   /**
    * Estado de pausa para la llegada de nuevos metadatos en tiempo real.
@@ -117,10 +121,7 @@ export class MetadataService {
   }
 
   markAsNew(id: string): void {
-    this.newRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.newRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 900);
+    this.newRecordIdsHighlight.mark(id);
   }
 
   hasActiveFilters(f: MetaFilterState): boolean {
@@ -291,7 +292,7 @@ export class MetadataService {
         }
       }),
       catchError(err => {
-        console.error('Error loading available indices:', err);
+        this.logger.error('Error loading available indices:', err);
         return of(this.availableIndices());
       })
     );
@@ -329,15 +330,6 @@ export class MetadataService {
       }
       return nextList;
     });
-  }
-
-  setActiveIndex(index: MetaIndexName): void {
-    this.bufferedEvents.set([]);
-    this.snapshotCutoff.set(null);
-    this.allImageSearchResults.set([]);
-    this.activeIndex.set(index);
-    this.currentPage.set(1);
-    this.resetFilters();
   }
 
   updateFilters(newFilters: Partial<MetaFilterState>): void {
@@ -487,7 +479,7 @@ export class MetadataService {
           this.isLoading.set(false);
         },
         error: err => {
-          console.error('Error searching faces by image in loadCurrentPage:', err);
+          this.logger.error('Error searching faces by image in loadCurrentPage:', err);
           this.allImageSearchResults.set([]);
           this.records.set([]);
           this.totalRecords.set(0);
@@ -586,7 +578,7 @@ export class MetadataService {
         this.isLoading.set(false);
       },
       error: err => {
-        console.error('Error loading metadata page:', err);
+        this.logger.error('Error loading metadata page:', err);
         this.records.set([]);
         this.totalRecords.set(0);
         this.isLoading.set(false);
@@ -614,7 +606,7 @@ export class MetadataService {
         this.isLoading.set(false);
       }),
       catchError(err => {
-        console.error('Error searching faces by image in service:', err);
+        this.logger.error('Error searching faces by image in service:', err);
         this.allImageSearchResults.set([]);
         this.records.set([]);
         this.totalRecords.set(0);

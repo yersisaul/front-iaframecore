@@ -34,11 +34,12 @@
         <div class="modal-search-wrapper d-flex align-items-center flex-grow-1">
           <span class="icon-svg icon-search me-2 text-muted" style="width: 14px; height: 14px; opacity: 0.5;"></span>
           <input #modalSearchInput type="text" placeholder="Buscar por cámara, nodo o tipo..."
-            class="modal-search-input" [value]="modalSearchQuery()" (input)="modalSearchQuery.set(modalSearchInput.value)" />
+            class="modal-search-input" [value]="modalSearchQuery()"
+            (input)="modalSearchQuery.set(modalSearchInput.value)" />
         </div>
         <!-- Filtro por Tipo de Analítica -->
         <div class="filter-dropdown-wrapper position-relative flex-shrink-0">
-          <button type="button" class="modal-filter-pill d-flex align-items-center gap-2"
+          <button type="button" class="btn btn-filter-dropdown d-flex align-items-center gap-2"
             [class.active]="modalTypeFilter() !== 'all'" (click)="toggleModalTypeDropdown($event)">
             <span class="icon-svg icon-activity filter-icon" style="width: 14px; height: 14px;"></span>
             <span>Tipo: {{ modalTypeFilter() === 'all' ? 'Todos' : modalTypeFilter() }}</span>
@@ -46,8 +47,8 @@
               [class.rotated]="showModalTypeDropdown()" style="width: 10px; height: 10px;"></span>
           </button>
           @if (showModalTypeDropdown()) {
-          <div class="modal-filter-dropdown-menu p-2 show position-absolute end-0 mt-1 shadow-sm"
-            style="z-index: 1060; min-width: 190px;" (click)="$event.stopPropagation()">
+          <div class="filter-dropdown-menu p-2 scrollable-menu"
+            style="z-index: 1060; min-width: 190px; left: auto; right: 0;" (click)="$event.stopPropagation()">
             <button type="button" class="dropdown-item py-1.5 px-3 rounded" [class.active]="modalTypeFilter() === 'all'"
               (click)="selectModalType('all', $event)">
               Todos los Tipos
@@ -63,9 +64,9 @@
           }
         </div>
 
-        <!-- Dropdown con Chevrón en formato Pill Redonda de Estado de Cámara -->
+        <!-- Dropdown estándar de Estado de Cámara -->
         <div class="filter-dropdown-wrapper position-relative flex-shrink-0">
-          <button type="button" class="modal-filter-pill d-flex align-items-center gap-2"
+          <button type="button" class="btn btn-filter-dropdown d-flex align-items-center gap-2"
             [class.active]="modalStatusFilter() !== 'all'" (click)="toggleModalStatusDropdown($event)">
             <span class="modal-camera-status-dot" [class]="getStatusCssClass(modalStatusFilter())"></span>
             <span>
@@ -75,8 +76,8 @@
               [class.rotated]="showModalStatusDropdown()" style="width: 10px; height: 10px;"></span>
           </button>
           @if (showModalStatusDropdown()) {
-          <div class="modal-filter-dropdown-menu p-2 show position-absolute end-0 mt-1 shadow-sm"
-            style="z-index: 1060; min-width: 190px;" (click)="$event.stopPropagation()">
+          <div class="filter-dropdown-menu p-2 scrollable-menu"
+            style="z-index: 1060; min-width: 190px; left: auto; right: 0;" (click)="$event.stopPropagation()">
             <button type="button" class="dropdown-item py-1.5 px-3 rounded d-flex align-items-center gap-2"
               [class.active]="modalStatusFilter() === 'all'" (click)="selectModalStatus('all', $event)">
               <span class="status-dot all"></span>
@@ -100,7 +101,8 @@
           (click)="toggleModalSortDirection()"
           [title]="modalSortDirection() === 'asc' ? 'Orden actual: (A → Z) · Clic para cambiar a (Z → A)' : 'Orden actual: (Z → A) · Clic para cambiar a (A → Z)'"
           aria-label="Alternar orden alfabético">
-          <span class="sort-icon-letters font-monospace fw-bold">{{ modalSortDirection() === 'asc' ? 'A→Z' : 'Z→A' }}</span>
+          <span class="sort-icon-letters font-monospace fw-bold">{{ modalSortDirection() === 'asc' ? 'A→Z' : 'Z→A'
+            }}</span>
           <span class="icon-svg sort-arrow-icon" [class.icon-arrow-up]="modalSortDirection() === 'asc'"
             [class.icon-arrow-down]="modalSortDirection() === 'desc'"></span>
         </button>
@@ -156,7 +158,8 @@
           <div class="node-group-body p-3 border-top d-flex flex-column gap-2 bg-light-translucent"
             style="animation: slideDown 0.2s ease-out;">
             @if (nodeGroup.cameras.length === 0) {
-            <span class="text-muted small font-italic py-2 d-block text-center">Este nodo no posee cámaras en este filtro.</span>
+            <span class="text-muted small font-italic py-2 d-block text-center">Este nodo no posee cámaras en este
+              filtro.</span>
             } @else {
             @for (cam of nodeGroup.cameras; track cam.id; let cIdx = $index) {
             <div class="camera-list-item d-flex justify-content-between align-items-center cursor-pointer select-none"
@@ -201,7 +204,8 @@
       <div class="d-flex flex-column gap-2">
         @if (filteredCamerasForModal().length > 0) {
         <div class="d-flex justify-content-between align-items-center mb-3">
-          <span class="text-body fw-bold" style="font-size: 0.85rem;">{{ filteredCamerasForModal().length }} cámaras en total</span>
+          <span class="text-body fw-bold" style="font-size: 0.85rem;">{{ filteredCamerasForModal().length }} cámaras en
+            total</span>
           <button class="btn-premium-toggle-all" (click)="toggleAllSystemCameras()">
             {{ areAllSystemCamerasSelected() ? 'Deseleccionar Todas' : 'Seleccionar Todas' }}
           </button>

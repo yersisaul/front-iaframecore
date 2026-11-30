@@ -1,9 +1,11 @@
-import { Injectable, signal, effect } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Injectable, effect, inject, signal } from '@angular/core';
 
 @Injectable({
   providedIn: 'root'
 })
 export class ThemeService {
+  private readonly document = inject(DOCUMENT);
   readonly darkMode = signal(this.getInitialTheme());
 
   constructor() {
@@ -11,17 +13,19 @@ export class ThemeService {
       const isDark = this.darkMode();
       if (typeof window !== 'undefined') {
         const theme = isDark ? 'dark' : 'light';
-        document.documentElement.setAttribute('data-bs-theme', theme);
-        if (document.body) {
-          document.body.setAttribute('data-bs-theme', theme);
+        const root = this.document.documentElement;
+        const body = this.document.body;
+        root.setAttribute('data-bs-theme', theme);
+        if (body) {
+          body.setAttribute('data-bs-theme', theme);
         }
 
         if (isDark) {
-          document.documentElement.classList.add('dark');
-          document.body?.classList.add('dark');
+          root.classList.add('dark');
+          body?.classList.add('dark');
         } else {
-          document.documentElement.classList.remove('dark');
-          document.body?.classList.remove('dark');
+          root.classList.remove('dark');
+          body?.classList.remove('dark');
         }
         localStorage.setItem('theme', theme);
       }

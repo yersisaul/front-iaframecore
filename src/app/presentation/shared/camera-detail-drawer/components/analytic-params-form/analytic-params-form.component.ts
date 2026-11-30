@@ -1,14 +1,29 @@
-import { Component, Input, Output, EventEmitter, signal, computed, effect, inject, HostListener, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, Output, EventEmitter, signal, computed, effect, inject, HostListener, OnChanges, SimpleChanges, ElementRef, Injector, afterNextRender, type WritableSignal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ListService } from '../../../../../core/services/list.service';
-import { List } from '../../../../../core/domain/entities/list.models';
+import { stripDiacritics } from '../../../../../core/utils/analytic-display.util';
+import { MetricInputComponent } from '../../../metric-input/metric-input.component';
+import { CustomSelectComponent, SelectOption } from '../../../custom-select/custom-select.component';
+import {
+  ANALYTIC_GEOMETRY_DEFAULTS,
+  ANALYTIC_PARAM_SPECS,
+  FACE_SIMILARITY_DEFAULT_PCT,
+  FACE_SIMILARITY_MAX_RAW,
+  analyticParamDefault,
+  analyticParamHint,
+  analyticParamRangeError,
+  analyticParamValidationMessage,
+  isAnalyticParamOutOfRange,
+  type AnalyticGeometryType,
+  type AnalyticParamSpec
+} from '../../../../../core/domain/entities/analytic.models';
 
 export interface AnalyticTypeOption {
   id: string;
   name: string;
   backendType: string;
-  geometryType: 'polygon' | 'speed_quad' | 'line';
+  geometryType: AnalyticGeometryType;
   icon: string;
   defaultModel: string;
   fixedModel?: string;
@@ -28,21 +43,97 @@ export interface NodeModelItem {
   classes: ModelClassOption[];
 }
 
-// Escala interna del backend para Reconocimiento Facial: [0.0, 0.57], estándar operativo 0.49 (86%)
-const FACE_SIMILARITY_MAX_RAW = 0.57;
-const FACE_SIMILARITY_STANDARD_RAW = 0.49;
-const FACE_SIMILARITY_DEFAULT_PCT = Math.round(
-  (FACE_SIMILARITY_STANDARD_RAW / FACE_SIMILARITY_MAX_RAW) * 100
-);
+export interface NumericParamFieldDescriptor {
+  readonly key: string;
+  readonly label: string;
+  readonly unit?: string;
+  readonly step?: number;
+}
+
+const NUMERIC_PARAM_FIELDS_BY_TYPE: Readonly<Record<string, readonly NumericParamFieldDescriptor[]>> = {
+  object_in_area: [
+    { key: 'tiempo_permanencia', label: 'Tiempo de Permanencia', unit: 'seg' },
+    { key: 'prueba_movimiento', label: 'Sensibilidad de Movimiento', unit: 'px' }
+  ],
+  parking_management: [
+    { key: 'n_validaciones', label: 'Fotogramas de Validación', unit: 'frames' }
+  ],
+  object_surveillance: [
+    { key: 'prueba_movimiento', label: 'Sensibilidad de Movimiento', unit: 'px' }
+  ],
+  persons_with_objects: [
+    { key: 'escala_orbita', label: 'Radio / Órbita de Proximidad', step: 0.05 },
+    { key: 'n_detecciones', label: 'Detecciones Continuas', unit: 'hits' }
+  ],
+  object_permanence: [
+    { key: 'humbral_maximo', label: 'Tiempo Máximo de Permanencia', unit: 'seg' },
+    { key: 'humbral_minimo', label: 'Tiempo Mínimo para Métricas', unit: 'seg' }
+  ],
+  object_proximity: [
+    { key: 'n_objetos', label: 'Cantidad Mínima de Objetos', unit: 'objetos' },
+    { key: 'escala_orbita', label: 'Radio / Órbita de Proximidad', step: 0.05 },
+    { key: 'consecutive_frames_matched', label: 'Fotogramas Consecutivos', unit: 'frames', step: 1 }
+  ],
+  vehicle_surveillance: [
+    { key: 'tiempo_vigilancia', label: 'Tiempo Cercano a Vehículo', unit: 'seg' },
+    { key: 'tiempo_descenso', label: 'Tiempo Máximo de Descenso', unit: 'seg' },
+    { key: 'similitud', label: 'Porcentaje de Similitud', unit: '%' },
+    { key: 'n_embeddings', label: 'Muestras de Silueta (Embeddings)', unit: 'muestras' }
+  ],
+  crowd_gathering: [
+    { key: 'minimo_personas', label: 'Mínimo de Personas', unit: 'personas' },
+    { key: 'densidad', label: 'Densidad Poblacional', unit: 'm', step: 0.0005 }
+  ],
+  object_out_of_area: [
+    { key: 'tiempo_abandono', label: 'Tiempo de Abandono', unit: 'seg' }
+  ],
+  speed_measurement: [
+    { key: 'max_speed', label: 'Velocidad Máxima Permitida', unit: 'km/h' },
+    { key: 'min_points_for_speed', label: 'Puntos Mínimos de Calibración', unit: 'puntos' },
+    { key: 'distancia_a_b', label: 'Distancia Superior (A -> B)', unit: 'm' },
+    { key: 'distancia_b_c', label: 'Distancia Lateral (B -> C)', unit: 'm' }
+  ],
+  human_behavior: [
+    { key: 'tiempo_comportamiento', label: 'Tiempo de Secuencia', unit: 'seg' },
+    { key: 'confianza_postura', label: 'Confianza Mínima de Postura', step: 0.05 }
+  ],
+  face_recognition: [
+    { key: 'n_detecciones_rf', label: 'Filtro de Detecciones Previas' },
+    { key: 'n_reconocimientos_rf', label: 'Confirmaciones de Coincidencia' }
+  ],
+  capacity_control: [
+    { key: 'aforo_maximo', label: 'Aforo Máximo Permitido', unit: 'personas' },
+    { key: 'aforo_actual', label: 'Conteo de Aforo Inicial', unit: 'personas' }
+  ]
+};
+
+const FRAMES_MATCHED_DEFAULT = analyticParamDefault('object_proximity', 'consecutive_frames_matched');
+
+/** Respaldo de `paramSpec` para una clave que el tipo elegido no tiene (sin límites). */
+const NO_PARAM_SPEC: AnalyticParamSpec = { label: '', hint: '', min: -Infinity, max: Infinity, default: 0 };
 
 @Component({
   selector: 'app-analytic-params-form',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [MetricInputComponent, CustomSelectComponent, CommonModule, FormsModule],
   templateUrl: './analytic-params-form.component.html',
   styleUrls: ['./analytic-params-form.component.css']
 })
 export class AnalyticParamsFormComponent implements OnChanges {
+  private readonly hostEl = inject(ElementRef<HTMLElement>);
+  private readonly injector = inject(Injector);
+
+  /** Lleva a la vista el campo resaltado por un error, en cuanto se pinta el resaltado. */
+  scrollToHighlightedField(): void {
+    afterNextRender(
+      () =>
+        this.hostEl.nativeElement
+          .querySelector('.element-highlight-amber-pulse')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+      { injector: this.injector }
+    );
+  }
+
   private readonly listService = inject(ListService);
   private restoredInitialRef: any = null;
 
@@ -50,6 +141,15 @@ export class AnalyticParamsFormComponent implements OnChanges {
   @Input() initialValues: any = null;
   @Input() highlightError: boolean = false;
   @Input() highlightErrorTarget: string | null = null;
+
+  /** Error devuelto por el servidor para un campo concreto: se muestra bajo ese control. */
+  private readonly serverFieldErrorSignal = signal<{ target: string; message: string } | null>(null);
+  @Input() set serverFieldError(value: { target: string; message: string } | null) {
+    this.serverFieldErrorSignal.set(value ?? null);
+  }
+  get serverFieldError(): { target: string; message: string } | null {
+    return this.serverFieldErrorSignal();
+  }
 
   @Output() formChanged = new EventEmitter<any>();
   @Output() geometryTypeChanged = new EventEmitter<'polygon' | 'speed_quad' | 'line'>();
@@ -85,7 +185,7 @@ export class AnalyticParamsFormComponent implements OnChanges {
   // Sub-modelos Específicos Adicionales
   readonly poseEstimationModel = signal<string>('dependencias/weights/pose_estimation/generic_stgcn_model.pth');
   readonly featureExtractorModel = signal<string>('reid_osnet.pth');
-  readonly nDeteccionesPersonasObjetos = signal<number>(5);
+  readonly nDeteccionesPersonasObjetos = signal<number>(analyticParamDefault('persons_with_objects', 'n_detecciones'));
 
   // Desplegable de selección múltiple de clases
   readonly isClassesDropdownOpen = signal<boolean>(false);
@@ -102,42 +202,73 @@ export class AnalyticParamsFormComponent implements OnChanges {
   readonly iouTrackerThreshold = signal<number>(0.15);
   readonly tiempoReactivacion = signal<number>(5.0);
   readonly metadatos = signal<boolean>(false);
-  readonly scaleFactor = signal<number>(1.2);
+  readonly scaleFactor = signal<number>(ANALYTIC_GEOMETRY_DEFAULTS.scaleFactor);
   readonly zonaLinea = signal<number>(20);
 
   // Campos Específicos por Tipo de Analítica (README_ANALYTICS.md)
-  readonly tiempoPermanencia = signal<number>(30);
-  readonly pruebaMovimiento = signal<number>(5);
+  readonly tiempoPermanencia = signal<number>(analyticParamDefault('object_in_area', 'tiempo_permanencia'));
+  readonly pruebaMovimiento = signal<number>(analyticParamDefault('object_in_area', 'prueba_movimiento'));
   readonly colorFiltro = signal<string>('Sin color');
-  readonly nValidacionesEstacionamiento = signal<number>(90);
+  readonly nValidacionesEstacionamiento = signal<number>(analyticParamDefault('parking_management', 'n_validaciones'));
   readonly parteDeCuerpo = signal<string>('Cabeza');
   readonly pertenenciaObjeto = signal<string>('Con objeto');
-  readonly escalaOrbita = signal<number>(1.15);
-  readonly humbralMaximo = signal<number>(60);
-  readonly humbralMinimo = signal<number>(10);
-  readonly nObjetosCercanos = signal<number>(1);
-  readonly consecutiveFramesMatched = signal<number>(10);
-  readonly tiempoVigilanciaVehicular = signal<number>(5);
-  readonly tiempoDescenso = signal<number>(60);
-  readonly similitudProp = signal<number>(85);
-  readonly nEmbeddings = signal<number>(3);
-  readonly minimoPersonas = signal<number>(6);
-  readonly densidadAglomeracion = signal<number>(0.0025);
-  readonly tiempoAbandono = signal<number>(60);
-  readonly maxSpeed = signal<number>(40);
-  readonly distanciaAB = signal<number>(14);
-  readonly distanciaBC = signal<number>(60);
-  readonly minPointsForSpeed = signal<number>(10);
-  readonly tiempoComportamiento = signal<number>(3);
+  readonly escalaOrbita = signal<number>(analyticParamDefault('object_proximity', 'escala_orbita'));
+  readonly humbralMaximo = signal<number>(analyticParamDefault('object_permanence', 'humbral_maximo'));
+  readonly humbralMinimo = signal<number>(analyticParamDefault('object_permanence', 'humbral_minimo'));
+  readonly nObjetosCercanos = signal<number>(analyticParamDefault('object_proximity', 'n_objetos'));
+  readonly consecutiveFramesMatched = signal<number>(analyticParamDefault('object_proximity', 'consecutive_frames_matched'));
+  readonly tiempoVigilanciaVehicular = signal<number>(analyticParamDefault('vehicle_surveillance', 'tiempo_vigilancia'));
+  readonly tiempoDescenso = signal<number>(analyticParamDefault('vehicle_surveillance', 'tiempo_descenso'));
+  readonly similitudProp = signal<number>(analyticParamDefault('vehicle_surveillance', 'similitud'));
+  readonly nEmbeddings = signal<number>(analyticParamDefault('vehicle_surveillance', 'n_embeddings'));
+  readonly minimoPersonas = signal<number>(analyticParamDefault('crowd_gathering', 'minimo_personas'));
+  readonly densidadAglomeracion = signal<number>(analyticParamDefault('crowd_gathering', 'densidad'));
+  readonly tiempoAbandono = signal<number>(analyticParamDefault('object_out_of_area', 'tiempo_abandono'));
+  readonly maxSpeed = signal<number>(analyticParamDefault('speed_measurement', 'max_speed'));
+  readonly distanciaAB = signal<number>(analyticParamDefault('speed_measurement', 'distancia_a_b'));
+  readonly distanciaBC = signal<number>(analyticParamDefault('speed_measurement', 'distancia_b_c'));
+  readonly minPointsForSpeed = signal<number>(analyticParamDefault('speed_measurement', 'min_points_for_speed'));
+  readonly tiempoComportamiento = signal<number>(analyticParamDefault('human_behavior', 'tiempo_comportamiento'));
   readonly condicionEventoComportamiento = signal<string>('Cumple');
-  readonly confianzaPostura = signal<number>(0.6);
-  readonly confianzaRF = signal<number>(FACE_SIMILARITY_DEFAULT_PCT);
-  readonly nDeteccionesRF = signal<number>(3);
-  readonly nReconocimientosRF = signal<number>(1);
-  readonly aforoMaximo = signal<number>(20);
-  readonly aforoActual = signal<number>(0);
+  readonly confianzaPostura = signal<number>(analyticParamDefault('human_behavior', 'confianza_postura'));
+  readonly confianzaRF = signal<number>(analyticParamDefault('face_recognition', 'confianza_rf'));
+  readonly nDeteccionesRF = signal<number>(analyticParamDefault('face_recognition', 'n_detecciones_rf'));
+  readonly nReconocimientosRF = signal<number>(analyticParamDefault('face_recognition', 'n_reconocimientos_rf'));
+  readonly aforoMaximo = signal<number>(analyticParamDefault('capacity_control', 'aforo_maximo'));
+  readonly aforoActual = signal<number>(analyticParamDefault('capacity_control', 'aforo_actual'));
   readonly strDirection = signal<string>('Bidireccional');
   readonly selectedListIds = signal<string[]>([]);
+
+  /** Señal de cada parámetro numérico de ANALYTIC_PARAM_SPECS, por clave. */
+  private readonly paramSignals: Readonly<Record<string, WritableSignal<number>>> = {
+    tiempo_permanencia: this.tiempoPermanencia,
+    prueba_movimiento: this.pruebaMovimiento,
+    n_validaciones: this.nValidacionesEstacionamiento,
+    escala_orbita: this.escalaOrbita,
+    n_detecciones: this.nDeteccionesPersonasObjetos,
+    humbral_maximo: this.humbralMaximo,
+    humbral_minimo: this.humbralMinimo,
+    n_objetos: this.nObjetosCercanos,
+    consecutive_frames_matched: this.consecutiveFramesMatched,
+    tiempo_vigilancia: this.tiempoVigilanciaVehicular,
+    tiempo_descenso: this.tiempoDescenso,
+    similitud: this.similitudProp,
+    n_embeddings: this.nEmbeddings,
+    minimo_personas: this.minimoPersonas,
+    densidad: this.densidadAglomeracion,
+    tiempo_abandono: this.tiempoAbandono,
+    max_speed: this.maxSpeed,
+    min_points_for_speed: this.minPointsForSpeed,
+    distancia_a_b: this.distanciaAB,
+    distancia_b_c: this.distanciaBC,
+    tiempo_comportamiento: this.tiempoComportamiento,
+    confianza_postura: this.confianzaPostura,
+    confianza_rf: this.confianzaRF,
+    n_detecciones_rf: this.nDeteccionesRF,
+    n_reconocimientos_rf: this.nReconocimientosRF,
+    aforo_maximo: this.aforoMaximo,
+    aforo_actual: this.aforoActual
+  };
   readonly selectedListId = computed<string>(() => this.selectedListIds()[0] || '');
   readonly isFixedModelAnalytic = computed<boolean>(() => {
     const selId = this.selectedType();
@@ -508,225 +639,121 @@ export class AnalyticParamsFormComponent implements OnChanges {
     return count >= 1;
   }
 
-  isParamInvalid(paramKey: string): boolean {
-    const sel = this.selectedType();
-    switch (paramKey) {
-      case 'conf_thres':
-        return this.confThres() < 0.15 || this.confThres() > 1.0;
-      case 'iou_thres':
-        return this.iouThres() < 0.3 || this.iouThres() > 1.0;
-      case 'max_age':
-        return this.maxAge() < 15 || this.maxAge() > 120;
-      case 'min_hits':
-        return this.minHits() < 2 || this.minHits() > 10;
-      case 'iou_threshold':
-        return this.iouTrackerThreshold() < 0.1 || this.iouTrackerThreshold() > 1.0;
-      case 'tiempo_reactivacion':
-        return this.tiempoReactivacion() < 5.0 || this.tiempoReactivacion() > 200.0;
-      case 'scale_factor':
-        return this.scaleFactor() < 1.1 || this.scaleFactor() > 1.9;
-      case 'zona_linea':
-        return this.zonaLinea() < 5 || this.zonaLinea() > 200;
+  /** Descriptores de campos numéricos (`app-metric-input`) para el tipo de analítica seleccionado. */
+  readonly numericParamFields = computed<readonly NumericParamFieldDescriptor[]>(() => {
+    return NUMERIC_PARAM_FIELDS_BY_TYPE[this.selectedType()] ?? [];
+  });
 
-      // Específicos
-      case 'tiempo_permanencia':
-        return sel === 'object_in_area' && (this.tiempoPermanencia() < 0.01 || this.tiempoPermanencia() > 72000);
-      case 'prueba_movimiento':
-        return (sel === 'object_in_area' || sel === 'object_surveillance') && (this.pruebaMovimiento() < 2 || this.pruebaMovimiento() > 300);
-      case 'n_validaciones':
-        return sel === 'parking_management' && (this.nValidacionesEstacionamiento() < 30 || this.nValidacionesEstacionamiento() > 600);
-      case 'escala_orbita':
-        if (sel === 'persons_with_objects') return this.escalaOrbita() < 0.1 || this.escalaOrbita() > 0.9;
-        if (sel === 'object_proximity') return this.escalaOrbita() < 1.0 || this.escalaOrbita() > 1.9;
-        return false;
-      case 'n_detecciones':
-        return sel === 'persons_with_objects' && (this.nDeteccionesPersonasObjetos() < 5 || this.nDeteccionesPersonasObjetos() > 300);
-      case 'humbral_maximo':
-        return sel === 'object_permanence' && (this.humbralMaximo() < 60 || this.humbralMaximo() > 72000);
-      case 'humbral_minimo':
-        return sel === 'object_permanence' && (this.humbralMinimo() < 3 || this.humbralMinimo() > 600 || this.humbralMinimo() > this.humbralMaximo());
-      case 'n_objetos':
-        return sel === 'object_proximity' && (this.nObjetosCercanos() < 1 || this.nObjetosCercanos() > 10);
-      case 'consecutive_frames_matched': {
-        const val = this.consecutiveFramesMatched();
-        return sel === 'object_proximity' && (
-          val === null || val === undefined || (val as any) === '' || isNaN(Number(val)) ||
-          Number(val) < 2 || Number(val) > 30 || !Number.isInteger(Number(val))
-        );
-      }
-      case 'tiempo_vigilancia':
-        return sel === 'vehicle_surveillance' && (this.tiempoVigilanciaVehicular() < 5 || this.tiempoVigilanciaVehicular() > 60);
-      case 'tiempo_descenso':
-        return sel === 'vehicle_surveillance' && (this.tiempoDescenso() < 45 || this.tiempoDescenso() > 300);
-      case 'similitud':
-        return sel === 'vehicle_surveillance' && (this.similitudProp() < 60 || this.similitudProp() > 100);
-      case 'n_embeddings':
-        return sel === 'vehicle_surveillance' && (this.nEmbeddings() < 2 || this.nEmbeddings() > 30);
-      case 'minimo_personas':
-        return sel === 'crowd_gathering' && (this.minimoPersonas() < 3 || this.minimoPersonas() > 20);
-      case 'densidad':
-        return sel === 'crowd_gathering' && (this.densidadAglomeracion() < 0.0015 || this.densidadAglomeracion() > 0.0065);
-      case 'tiempo_abandono':
-        return sel === 'object_out_of_area' && (this.tiempoAbandono() < 30 || this.tiempoAbandono() > 600);
-      case 'max_speed':
-        return sel === 'speed_measurement' && (this.maxSpeed() < 3 || this.maxSpeed() > 200);
-      case 'min_points_for_speed':
-        return sel === 'speed_measurement' && (this.minPointsForSpeed() < 3 || this.minPointsForSpeed() > 60);
-      case 'distancia_a_b':
-        return sel === 'speed_measurement' && (this.distanciaAB() < 1 || this.distanciaAB() > 200);
-      case 'distancia_b_c':
-        return sel === 'speed_measurement' && (this.distanciaBC() < 1 || this.distanciaBC() > 400);
-      case 'tiempo_comportamiento':
-        return sel === 'human_behavior' && (this.tiempoComportamiento() < 1 || this.tiempoComportamiento() > 300);
-      case 'confianza_postura':
-        return sel === 'human_behavior' && (this.confianzaPostura() < 0.25 || this.confianzaPostura() > 0.99);
-      case 'list_id':
-        return (sel === 'face_recognition' || sel === 'license_plate_recognition') && this.selectedListIds().length === 0;
-      case 'confianza_rf':
-        return sel === 'face_recognition' && (this.confianzaRF() < 0 || this.confianzaRF() > 100);
-      case 'n_detecciones_rf':
-        return sel === 'face_recognition' && (this.nDeteccionesRF() < 1 || this.nDeteccionesRF() > 5);
-      case 'n_reconocimientos_rf':
-        return sel === 'face_recognition' && (this.nReconocimientosRF() < 1 || this.nReconocimientosRF() > 5);
-      case 'aforo_maximo':
-        return sel === 'capacity_control' && (this.aforoMaximo() < 1 || this.aforoMaximo() > 10000);
-      case 'aforo_actual':
-        return sel === 'capacity_control' && (this.aforoActual() < 0 || this.aforoActual() > 10000);
-      default:
-        return false;
+  /** Valor actual del parámetro numérico por clave. */
+  paramValue(paramKey: string): number {
+    return this.paramSignals[paramKey]?.() ?? 0;
+  }
+
+  /** Actualiza el parámetro numérico por clave. */
+  setParamValue(paramKey: string, value: number): void {
+    this.paramSignals[paramKey]?.set(value);
+  }
+
+  /** Límites del parámetro para el tipo elegido (sin límites si el tipo no lo tiene). */
+  paramSpec(paramKey: string): AnalyticParamSpec {
+    return ANALYTIC_PARAM_SPECS[this.selectedType()]?.[paramKey] ?? NO_PARAM_SPEC;
+  }
+
+  /** Tooltip del parámetro: descripción y rango. */
+  paramHint(paramKey: string): string {
+    return analyticParamHint(this.paramSpec(paramKey));
+  }
+
+  /** Error bajo el campo del parámetro. */
+  paramError(paramKey: string): string {
+    const suffix = paramKey === 'humbral_minimo' ? ' (<= máx)' : '';
+    return analyticParamRangeError(this.paramSpec(paramKey)) + suffix;
+  }
+
+  /** Tiempo mínimo mayor que el máximo (Permanencia de objeto). */
+  private isMinAboveMax(paramKey: string): boolean {
+    return paramKey === 'humbral_minimo' && this.humbralMinimo() > this.humbralMaximo();
+  }
+
+  /** Reconocimiento facial y de placas exigen al menos una lista de control. */
+  private isListMissing(): boolean {
+    const sel = this.selectedType();
+    return (sel === 'face_recognition' || sel === 'license_plate_recognition') && this.selectedListIds().length === 0;
+  }
+
+  isParamInvalid(paramKey: string): boolean {
+    if (paramKey === 'list_id') {
+      return this.isListMissing();
     }
+    const spec = ANALYTIC_PARAM_SPECS[this.selectedType()]?.[paramKey];
+    const param = this.paramSignals[paramKey];
+    return !!spec && !!param && (isAnalyticParamOutOfRange(spec, param()) || this.isMinAboveMax(paramKey));
+  }
+
+  /**
+   * Al elegir un tipo, los parámetros que quedan fuera de su rango vuelven a su valor inicial: p. ej. escala_orbita,
+   * que comparten Personas con objetos (0.1-0.9) y Cercanía entre objetos (1.0-1.9).
+   */
+  private applyParamDefaultsForType(typeId: string): void {
+    for (const [key, spec] of Object.entries(ANALYTIC_PARAM_SPECS[typeId] ?? {})) {
+      const param = this.paramSignals[key];
+      if (param && isAnalyticParamOutOfRange(spec, param())) {
+        param.set(spec.default);
+      }
+    }
+  }
+
+  /** Se intentó guardar con la selección de clases inválida: el mensaje se muestra bajo el selector. */
+  readonly classSelectionAttempted = signal<boolean>(false);
+
+  private classSelectionMessage(): string {
+    return this.selectedType() === 'object_proximity'
+      ? 'Para la analítica "Cercanía entre objetos" debes seleccionar exactamente 2 objetos (1º Núcleo, 2º Órbita) antes de guardar.'
+      : 'Por favor, selecciona al menos un objeto o clase a monitorear antes de guardar.';
+  }
+
+  /** Mensaje bajo el selector de clases; desaparece solo en cuanto la selección es válida. */
+  readonly classSelectionError = computed<string | null>(() => {
+    if (this.classSelectionAttempted() && !this.isClassSelectionValid()) {
+      return this.classSelectionMessage();
+    }
+    const server = this.serverFieldErrorSignal();
+    return server?.target === 'classes' ? server.message : null;
+  });
+
+  /** Mensaje del servidor para un campo concreto (null si el error no es de ese campo). */
+  serverErrorFor(target: string): string | null {
+    const server = this.serverFieldErrorSignal();
+    return server?.target === target ? server.message : null;
   }
 
   validateAllParams(): { valid: boolean; target?: string; message?: string } {
     if (!this.isClassSelectionValid()) {
+      this.classSelectionAttempted.set(true);
       return {
         valid: false,
         target: 'classes',
-        message: this.selectedType() === 'object_proximity'
-          ? 'Para la analítica "Cercanía entre objetos" debes seleccionar exactamente 2 objetos (1º Núcleo, 2º Órbita) antes de guardar.'
-          : 'Por favor, selecciona al menos un objeto o clase a monitorear antes de guardar.'
+        message: this.classSelectionMessage()
       };
     }
+    this.classSelectionAttempted.set(false);
 
     const sel = this.selectedType();
-
-    if (sel === 'object_in_area') {
-      if (this.tiempoPermanencia() < 0.01 || this.tiempoPermanencia() > 72000) {
-        return { valid: false, target: 'tiempo_permanencia', message: 'Tiempo de Permanencia debe estar entre 0.01 y 72000 segundos.' };
+    if (this.isListMissing()) {
+      const listKind = sel === 'face_recognition' ? 'Facial' : 'LPR';
+      return {
+        valid: false,
+        target: 'list_id',
+        message: `Debes seleccionar al menos una Lista de Control ${listKind} para continuar.`
+      };
+    }
+    for (const [key, spec] of Object.entries(ANALYTIC_PARAM_SPECS[sel] ?? {})) {
+      const param = this.paramSignals[key];
+      if (param && isAnalyticParamOutOfRange(spec, param())) {
+        return { valid: false, target: key, message: analyticParamValidationMessage(spec) };
       }
-      if (this.pruebaMovimiento() < 2 || this.pruebaMovimiento() > 300) {
-        return { valid: false, target: 'prueba_movimiento', message: 'Sensibilidad de Movimiento debe estar entre 2 y 300 píxeles.' };
-      }
-    } else if (sel === 'parking_management') {
-      if (this.nValidacionesEstacionamiento() < 30 || this.nValidacionesEstacionamiento() > 600) {
-        return { valid: false, target: 'n_validaciones', message: 'Fotogramas de Validación debe estar entre 30 y 600 frames.' };
-      }
-    } else if (sel === 'object_surveillance') {
-      if (this.pruebaMovimiento() < 2 || this.pruebaMovimiento() > 300) {
-        return { valid: false, target: 'prueba_movimiento', message: 'Sensibilidad de Movimiento debe estar entre 2 y 300 píxeles.' };
-      }
-    } else if (sel === 'persons_with_objects') {
-      if (this.escalaOrbita() < 0.1 || this.escalaOrbita() > 0.9) {
-        return { valid: false, target: 'escala_orbita', message: 'Radio de Órbita de Proximidad debe estar entre 0.1 y 0.9.' };
-      }
-      if (this.nDeteccionesPersonasObjetos() < 5 || this.nDeteccionesPersonasObjetos() > 300) {
-        return { valid: false, target: 'n_detecciones', message: 'Detecciones Continuas debe estar entre 5 y 300 hits.' };
-      }
-    } else if (sel === 'object_permanence') {
-      if (this.humbralMaximo() < 60 || this.humbralMaximo() > 72000) {
-        return { valid: false, target: 'humbral_maximo', message: 'Tiempo Máximo de Permanencia debe estar entre 60 y 72000 segundos.' };
-      }
-      if (this.humbralMinimo() < 3 || this.humbralMinimo() > 600) {
-        return { valid: false, target: 'humbral_minimo', message: 'Tiempo Mínimo para Métricas debe estar entre 3 y 600 segundos.' };
-      }
-      if (this.humbralMinimo() > this.humbralMaximo()) {
-        return { valid: false, target: 'humbral_minimo', message: 'El Tiempo Mínimo no puede ser superior al Tiempo Máximo.' };
-      }
-    } else if (sel === 'object_proximity') {
-      if (this.nObjetosCercanos() < 1 || this.nObjetosCercanos() > 10) {
-        return { valid: false, target: 'n_objetos', message: 'Cantidad Mínima de Objetos debe estar entre 1 y 10.' };
-      }
-      if (this.escalaOrbita() < 1.0 || this.escalaOrbita() > 1.9) {
-        return { valid: false, target: 'escala_orbita', message: 'Radio de Órbita de Proximidad debe estar entre 1.0 y 1.9.' };
-      }
-      const cfm = this.consecutiveFramesMatched();
-      if (
-        cfm === null || cfm === undefined || (cfm as any) === '' || isNaN(Number(cfm)) ||
-        Number(cfm) < 2 || Number(cfm) > 30 || !Number.isInteger(Number(cfm))
-      ) {
-        return {
-          valid: false,
-          target: 'consecutive_frames_matched',
-          message: 'Fotogramas Consecutivos debe ser un número entero entre 2 y 30.'
-        };
-      }
-    } else if (sel === 'vehicle_surveillance') {
-      if (this.tiempoVigilanciaVehicular() < 5 || this.tiempoVigilanciaVehicular() > 60) {
-        return { valid: false, target: 'tiempo_vigilancia', message: 'Tiempo Cercano a Vehículo debe estar entre 5 y 60 segundos.' };
-      }
-      if (this.tiempoDescenso() < 45 || this.tiempoDescenso() > 300) {
-        return { valid: false, target: 'tiempo_descenso', message: 'Tiempo Máximo de Descenso debe estar entre 45 y 300 segundos.' };
-      }
-      if (this.similitudProp() < 60 || this.similitudProp() > 100) {
-        return { valid: false, target: 'similitud', message: 'Porcentaje de Similitud debe estar entre 60% y 100%.' };
-      }
-      if (this.nEmbeddings() < 2 || this.nEmbeddings() > 30) {
-        return { valid: false, target: 'n_embeddings', message: 'Muestras de Silueta debe estar entre 2 y 30.' };
-      }
-    } else if (sel === 'crowd_gathering') {
-      if (this.minimoPersonas() < 3 || this.minimoPersonas() > 20) {
-        return { valid: false, target: 'minimo_personas', message: 'Mínimo de Personas debe estar entre 3 y 20.' };
-      }
-      if (this.densidadAglomeracion() < 0.0015 || this.densidadAglomeracion() > 0.0065) {
-        return { valid: false, target: 'densidad', message: 'Densidad Poblacional debe estar entre 0.0015 y 0.0065 m.' };
-      }
-    } else if (sel === 'object_out_of_area') {
-      if (this.tiempoAbandono() < 30 || this.tiempoAbandono() > 600) {
-        return { valid: false, target: 'tiempo_abandono', message: 'Tiempo de Abandono debe estar entre 30 y 600 segundos.' };
-      }
-    } else if (sel === 'speed_measurement') {
-      if (this.maxSpeed() < 3 || this.maxSpeed() > 200) {
-        return { valid: false, target: 'max_speed', message: 'Velocidad Máxima Permitida debe estar entre 3 y 200 km/h.' };
-      }
-      if (this.minPointsForSpeed() < 3 || this.minPointsForSpeed() > 60) {
-        return { valid: false, target: 'min_points_for_speed', message: 'Puntos Mínimos de Calibración debe estar entre 3 y 60.' };
-      }
-      if (this.distanciaAB() < 1 || this.distanciaAB() > 200) {
-        return { valid: false, target: 'distancia_a_b', message: 'Distancia Superior (A -> B) debe estar entre 1 y 200 metros.' };
-      }
-      if (this.distanciaBC() < 1 || this.distanciaBC() > 400) {
-        return { valid: false, target: 'distancia_b_c', message: 'Distancia Lateral (B -> C) debe estar entre 1 y 400 metros.' };
-      }
-    } else if (sel === 'human_behavior') {
-      if (this.tiempoComportamiento() < 1 || this.tiempoComportamiento() > 300) {
-        return { valid: false, target: 'tiempo_comportamiento', message: 'Tiempo de Secuencia debe estar entre 1 y 300 segundos.' };
-      }
-      if (this.confianzaPostura() < 0.25 || this.confianzaPostura() > 0.99) {
-        return { valid: false, target: 'confianza_postura', message: 'Confianza Mínima de Postura debe estar entre 0.25 y 0.99.' };
-      }
-    } else if (sel === 'face_recognition') {
-      if (this.selectedListIds().length === 0) {
-        return { valid: false, target: 'list_id', message: 'Debes seleccionar al menos una Lista de Control Facial para continuar.' };
-      }
-      if (this.confianzaRF() < 0 || this.confianzaRF() > 100) {
-        return { valid: false, target: 'confianza_rf', message: 'Umbral de Similitud Facial debe estar entre 0 y 100.' };
-      }
-      if (this.nDeteccionesRF() < 1 || this.nDeteccionesRF() > 5) {
-        return { valid: false, target: 'n_detecciones_rf', message: 'Filtro de Detecciones Previas debe estar entre 1 y 5.' };
-      }
-      if (this.nReconocimientosRF() < 1 || this.nReconocimientosRF() > 5) {
-        return { valid: false, target: 'n_reconocimientos_rf', message: 'Confirmaciones de Coincidencia debe estar entre 1 y 5.' };
-      }
-    } else if (sel === 'license_plate_recognition') {
-      if (this.selectedListIds().length === 0) {
-        return { valid: false, target: 'list_id', message: 'Debes seleccionar al menos una Lista de Control LPR para continuar.' };
-      }
-    } else if (sel === 'capacity_control') {
-      if (this.aforoMaximo() < 1 || this.aforoMaximo() > 10000) {
-        return { valid: false, target: 'aforo_maximo', message: 'Aforo Máximo Permitido debe estar entre 1 y 10000 personas.' };
-      }
-      if (this.aforoActual() < 0 || this.aforoActual() > 10000) {
-        return { valid: false, target: 'aforo_actual', message: 'Conteo de Aforo Inicial debe estar entre 0 y 10000 personas.' };
+      if (this.isMinAboveMax(key)) {
+        return { valid: false, target: key, message: 'El Tiempo Mínimo no puede ser superior al Tiempo Máximo.' };
       }
     }
 
@@ -804,9 +831,8 @@ export class AnalyticParamsFormComponent implements OnChanges {
     return this.classTimes()[rowIdx] ?? 1;
   }
 
-  updateClassTime(rowIdx: number, event: Event): void {
-    const target = event.target as HTMLInputElement;
-    const val = Math.max(1, Number(target.value) || 1);
+  updateClassTime(rowIdx: number, rawValue: number | string | null): void {
+    const val = Math.max(1, Number(rawValue) || 1);
     this.classTimes.update(times => {
       const next = [...times];
       while (next.length <= rowIdx) {
@@ -818,29 +844,20 @@ export class AnalyticParamsFormComponent implements OnChanges {
     this.emitFormValues();
   }
 
-  readonly isTypeDropdownOpen = signal<boolean>(false);
-  readonly isModelDropdownOpen = signal<boolean>(false);
-  readonly isTrackerDropdownOpen = signal<boolean>(false);
-  readonly isColorFiltroDropdownOpen = signal<boolean>(false);
-  readonly isParteCuerpoDropdownOpen = signal<boolean>(false);
-  readonly isPertenenciaDropdownOpen = signal<boolean>(false);
-  readonly isCondicionDropdownOpen = signal<boolean>(false);
-  readonly isDirectionDropdownOpen = signal<boolean>(false);
-
   readonly colorFiltroOptions = [
     { value: 'Sin color', label: 'Sin filtro de color' },
-    { value: 'rojo', label: 'Rojo' },
-    { value: 'rosado', label: 'Rosado' },
-    { value: 'azul', label: 'Azul' },
-    { value: 'celeste', label: 'Celeste' },
-    { value: 'verde', label: 'Verde' },
-    { value: 'amarillo', label: 'Amarillo' },
-    { value: 'anaranjado', label: 'Anaranjado' },
-    { value: 'negro', label: 'Negro' },
-    { value: 'blanco', label: 'Blanco' },
-    { value: 'gris claro', label: 'Gris Claro' },
-    { value: 'gris oscuro', label: 'Gris Oscuro' },
-    { value: 'marron', label: 'Marrón' }
+    { value: 'rojo', label: 'Rojo', color: '#ef4444' },
+    { value: 'rosado', label: 'Rosado', color: '#ec4899' },
+    { value: 'azul', label: 'Azul', color: '#3b82f6' },
+    { value: 'celeste', label: 'Celeste', color: '#38bdf8' },
+    { value: 'verde', label: 'Verde', color: '#22c55e' },
+    { value: 'amarillo', label: 'Amarillo', color: '#eab308' },
+    { value: 'anaranjado', label: 'Anaranjado', color: '#f97316' },
+    { value: 'negro', label: 'Negro', color: '#111827' },
+    { value: 'blanco', label: 'Blanco', color: '#e2e8f0' },
+    { value: 'gris claro', label: 'Gris Claro', color: '#94a3b8' },
+    { value: 'gris oscuro', label: 'Gris Oscuro', color: '#475569' },
+    { value: 'marron', label: 'Marrón', color: '#92400e' }
   ];
 
   readonly trackerOptions = [
@@ -875,11 +892,93 @@ export class AnalyticParamsFormComponent implements OnChanges {
     { value: 'De B a A', label: 'De B a A' }
   ];
 
-  toggleTypeDropdown(event: Event): void {
-    event.stopPropagation();
-    const next = !this.isTypeDropdownOpen();
-    this.closeDropdowns();
-    this.isTypeDropdownOpen.set(next);
+  readonly selectedModelClean = computed<string>(
+    () => this.selectedModel().split(/[/\\]/).pop() || this.selectedModel()
+  );
+
+  readonly analyticTypeSelectOptions = computed<SelectOption[]>(() => {
+    const groups: { geom: AnalyticGeometryType; label: string; color: string }[] = [
+      { geom: 'polygon', label: 'Área (Polígono)', color: '#3b82f6' },
+      { geom: 'speed_quad', label: 'Tramo (Cuadrilátero)', color: '#f59e0b' },
+      { geom: 'line', label: 'Línea (Cruce / Conteo)', color: '#10b981' }
+    ];
+    const options: SelectOption[] = [];
+    for (const grp of groups) {
+      for (const t of this.analyticTypes) {
+        if (t.geometryType !== grp.geom) continue;
+        const supported = this.isAnalyticTypeSupported(t);
+        options.push({
+          value: t.id,
+          label: supported ? t.name : `${t.name} (No instalado)`,
+          group: grp.label,
+          color: grp.color,
+          disabled: !supported,
+          hint: t.fixedModel ? `Modelo fijo: ${t.fixedModel.split(/[/\\]/).pop()}` : undefined
+        });
+      }
+    }
+    return options;
+  });
+
+  readonly modelSelectOptions = computed<SelectOption[]>(() => {
+    const catalog = this.nodeModelCatalog();
+    if (catalog.length === 0) {
+      return [{ value: 'yolo26m.pt', label: 'yolo26m.pt' }];
+    }
+    const fixed = !!this.getSelectedAnalyticTypeObj()?.fixedModel;
+    const options: SelectOption[] = [];
+    for (const cat of this.modelCategories()) {
+      for (const m of cat.models) {
+        const disabled = this.isModelOptionDisabled(m);
+        options.push({
+          value: m.cleanName,
+          label: m.cleanName,
+          group: cat.label,
+          badge: `${m.classes.length} clases`,
+          badgeTone: 'neutral',
+          disabled,
+          hint: disabled ? (fixed ? 'Modelo fijo' : 'No compatible') : undefined
+        });
+      }
+    }
+    return options;
+  });
+
+  readonly trackerSelectOptions: SelectOption[] = this.trackerOptions.map(o => ({
+    value: o.value,
+    label: o.label
+  }));
+
+  readonly colorFiltroSelectOptions: SelectOption[] = this.colorFiltroOptions.map(o => ({
+    value: o.value,
+    label: o.label,
+    color: o.color
+  }));
+
+  readonly parteCuerpoSelectOptions: SelectOption[] = this.parteCuerpoOptions.map(o => ({
+    value: o.value,
+    label: o.label
+  }));
+
+  readonly pertenenciaSelectOptions: SelectOption[] = this.pertenenciaOptions.map(o => ({
+    value: o.value,
+    label: o.label
+  }));
+
+  readonly condicionSelectOptions: SelectOption[] = this.condicionOptions.map(o => ({
+    value: o.value,
+    label: o.label
+  }));
+
+  readonly directionSelectOptions: SelectOption[] = this.directionOptions.map(o => ({
+    value: o.value,
+    label: o.label
+  }));
+
+  canonicalOptionValue(options: readonly { value: string }[], raw: string | null | undefined): string {
+    const val = raw || '';
+    const match = options.find(o => o.value.toLowerCase() === val.toLowerCase());
+    return match ? match.value : val;
   }
 
   toggleClassesDropdown(event: Event): void {
@@ -889,13 +988,6 @@ export class AnalyticParamsFormComponent implements OnChanges {
     this.isClassesDropdownOpen.set(next);
   }
 
-  toggleModelDropdown(event: Event): void {
-    event.stopPropagation();
-    const next = !this.isModelDropdownOpen();
-    this.closeDropdowns();
-    this.isModelDropdownOpen.set(next);
-  }
-
   toggleListsDropdown(event: Event): void {
     event.stopPropagation();
     const next = !this.isListsDropdownOpen();
@@ -903,112 +995,40 @@ export class AnalyticParamsFormComponent implements OnChanges {
     this.isListsDropdownOpen.set(next);
   }
 
-  toggleTrackerDropdown(event: Event): void {
-    event.stopPropagation();
-    const next = !this.isTrackerDropdownOpen();
-    this.closeDropdowns();
-    this.isTrackerDropdownOpen.set(next);
-  }
-
   selectTracker(val: string, event?: Event): void {
     if (event) event.stopPropagation();
     this.selectedTracker.set(val);
-    this.isTrackerDropdownOpen.set(false);
     this.emitFormValues();
-  }
-
-  getTrackerLabel(): string {
-    return this.trackerOptions.find(o => o.value === this.selectedTracker())?.label || this.selectedTracker();
-  }
-
-  toggleColorFiltroDropdown(event: Event): void {
-    event.stopPropagation();
-    const next = !this.isColorFiltroDropdownOpen();
-    this.closeDropdowns();
-    this.isColorFiltroDropdownOpen.set(next);
   }
 
   selectColorFiltro(val: string, event?: Event): void {
     if (event) event.stopPropagation();
     this.colorFiltro.set(val);
-    this.isColorFiltroDropdownOpen.set(false);
     this.emitFormValues();
-  }
-
-  getColorFiltroLabel(): string {
-    return this.colorFiltroOptions.find(o => o.value.toLowerCase() === (this.colorFiltro() || '').toLowerCase())?.label || this.colorFiltro() || 'Sin filtro de color';
-  }
-
-  toggleParteCuerpoDropdown(event: Event): void {
-    event.stopPropagation();
-    const next = !this.isParteCuerpoDropdownOpen();
-    this.closeDropdowns();
-    this.isParteCuerpoDropdownOpen.set(next);
   }
 
   selectParteCuerpo(val: string, event?: Event): void {
     if (event) event.stopPropagation();
     this.parteDeCuerpo.set(val);
-    this.isParteCuerpoDropdownOpen.set(false);
     this.emitFormValues();
-  }
-
-  getParteCuerpoLabel(): string {
-    return this.parteCuerpoOptions.find(o => o.value.toLowerCase() === (this.parteDeCuerpo() || '').toLowerCase())?.label || this.parteDeCuerpo();
-  }
-
-  togglePertenenciaDropdown(event: Event): void {
-    event.stopPropagation();
-    const next = !this.isPertenenciaDropdownOpen();
-    this.closeDropdowns();
-    this.isPertenenciaDropdownOpen.set(next);
   }
 
   selectPertenencia(val: string, event?: Event): void {
     if (event) event.stopPropagation();
     this.pertenenciaObjeto.set(val);
-    this.isPertenenciaDropdownOpen.set(false);
     this.emitFormValues();
-  }
-
-  getPertenenciaLabel(): string {
-    return this.pertenenciaOptions.find(o => o.value.toLowerCase() === (this.pertenenciaObjeto() || '').toLowerCase())?.label || this.pertenenciaObjeto();
-  }
-
-  toggleCondicionDropdown(event: Event): void {
-    event.stopPropagation();
-    const next = !this.isCondicionDropdownOpen();
-    this.closeDropdowns();
-    this.isCondicionDropdownOpen.set(next);
   }
 
   selectCondicion(val: string, event?: Event): void {
     if (event) event.stopPropagation();
     this.condicionEventoComportamiento.set(val);
-    this.isCondicionDropdownOpen.set(false);
     this.emitFormValues();
-  }
-
-  getCondicionLabel(): string {
-    return this.condicionOptions.find(o => o.value.toLowerCase() === (this.condicionEventoComportamiento() || '').toLowerCase())?.label || this.condicionEventoComportamiento();
-  }
-
-  toggleDirectionDropdown(event: Event): void {
-    event.stopPropagation();
-    const next = !this.isDirectionDropdownOpen();
-    this.closeDropdowns();
-    this.isDirectionDropdownOpen.set(next);
   }
 
   selectDirection(val: string, event?: Event): void {
     if (event) event.stopPropagation();
     this.strDirection.set(val);
-    this.isDirectionDropdownOpen.set(false);
     this.emitFormValues();
-  }
-
-  getDirectionLabel(): string {
-    return this.directionOptions.find(o => o.value.toLowerCase() === (this.strDirection() || '').toLowerCase())?.label || this.strDirection();
   }
 
   isListSelectionValid(): boolean {
@@ -1034,18 +1054,6 @@ export class AnalyticParamsFormComponent implements OnChanges {
     return names.join(', ');
   }
 
-  selectAnalyticTypeAndClose(typeId: string, event?: Event): void {
-    if (event) event.stopPropagation();
-    this.selectAnalyticType(typeId);
-    this.isTypeDropdownOpen.set(false);
-  }
-
-  selectModelAndClose(modelName: string, event?: Event): void {
-    if (event) event.stopPropagation();
-    this.selectModel(modelName);
-    this.isModelDropdownOpen.set(false);
-  }
-
   isModelOptionDisabled(m: NodeModelItem): boolean {
     if (this.getSelectedAnalyticTypeObj()?.fixedModel) {
       const cleanSel = this.selectedModel().split(/[/\\]/).pop() || this.selectedModel();
@@ -1057,52 +1065,7 @@ export class AnalyticParamsFormComponent implements OnChanges {
   @HostListener('document:click')
   closeDropdowns(): void {
     this.isClassesDropdownOpen.set(false);
-    this.isTypeDropdownOpen.set(false);
-    this.isModelDropdownOpen.set(false);
     this.isListsDropdownOpen.set(false);
-    this.isTrackerDropdownOpen.set(false);
-    this.isColorFiltroDropdownOpen.set(false);
-    this.isParteCuerpoDropdownOpen.set(false);
-    this.isPertenenciaDropdownOpen.set(false);
-    this.isCondicionDropdownOpen.set(false);
-    this.isDirectionDropdownOpen.set(false);
-  }
-
-  getSelectedAnalyticTypeLabel(): string {
-    const selId = this.selectedType();
-    const typeObj = this.analyticTypes.find(t => t.id === selId);
-    if (!typeObj) return 'Seleccionar analítica';
-
-    let label = typeObj.name;
-
-    if (selId === 'human_behavior') {
-      label += ' (yolo26m-pose.pt)';
-    } else if (selId === 'face_recognition') {
-      label += ' (yolov8n-face-5keypoints.pt)';
-    } else if (selId === 'license_plate_recognition') {
-      label += ' (placas.pt)';
-    }
-
-    return label;
-  }
-
-  getAnalyticOptionLabel(type: AnalyticTypeOption): string {
-    const isSelected = this.selectedType() === type.id;
-    let label = type.name;
-
-    if (!this.isAnalyticTypeSupported(type)) {
-      label += ' (No instalado)';
-    } else if (isSelected) {
-      if (type.id === 'human_behavior') {
-        label += ' (yolo26m-pose.pt)';
-      } else if (type.id === 'face_recognition') {
-        label += ' (yolov8n-face-5keypoints.pt)';
-      } else if (type.id === 'license_plate_recognition') {
-        label += ' (placas.pt)';
-      }
-    }
-
-    return label;
   }
 
   isAnalyticTypeSupported(type: AnalyticTypeOption): boolean {
@@ -1215,38 +1178,15 @@ export class AnalyticParamsFormComponent implements OnChanges {
       this.metadatos();
       this.scaleFactor();
       this.zonaLinea();
-      this.tiempoPermanencia();
-      this.pruebaMovimiento();
       this.colorFiltro();
-      this.nValidacionesEstacionamiento();
       this.parteDeCuerpo();
       this.pertenenciaObjeto();
-      this.escalaOrbita();
-      this.humbralMaximo();
-      this.humbralMinimo();
-      this.nObjetosCercanos();
-      this.consecutiveFramesMatched();
-      this.tiempoVigilanciaVehicular();
-      this.tiempoDescenso();
-      this.similitudProp();
-      this.nEmbeddings();
-      this.minimoPersonas();
-      this.densidadAglomeracion();
-      this.tiempoAbandono();
-      this.maxSpeed();
-      this.distanciaAB();
-      this.distanciaBC();
-      this.minPointsForSpeed();
-      this.tiempoComportamiento();
       this.condicionEventoComportamiento();
-      this.confianzaPostura();
-      this.confianzaRF();
-      this.nDeteccionesRF();
-      this.nReconocimientosRF();
-      this.aforoMaximo();
-      this.aforoActual();
       this.strDirection();
       this.selectedListIds();
+      for (const sig of Object.values(this.paramSignals)) {
+        sig();
+      }
 
       this.emitFormValues();
     });
@@ -1307,17 +1247,15 @@ export class AnalyticParamsFormComponent implements OnChanges {
   findAnalyticType(rawType: string): AnalyticTypeOption {
     if (!rawType) return this.analyticTypes[0];
 
-    const clean = String(rawType)
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
+    const clean = stripDiacritics(String(rawType))
       .toLowerCase()
       .replace(/[-_]/g, ' ')
       .trim();
 
     const found = this.analyticTypes.find(t => {
       const cleanId = t.id.replace(/[-_]/g, ' ').toLowerCase();
-      const cleanBackend = t.backendType.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-_]/g, ' ').trim();
-      const cleanName = t.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[-_]/g, ' ').trim();
+      const cleanBackend = stripDiacritics(t.backendType).toLowerCase().replace(/[-_]/g, ' ').trim();
+      const cleanName = stripDiacritics(t.name).toLowerCase().replace(/[-_]/g, ' ').trim();
 
       return clean === cleanId || clean === cleanBackend || clean === cleanName;
     });
@@ -1469,7 +1407,8 @@ export class AnalyticParamsFormComponent implements OnChanges {
     }
     if (params['prueba_movimiento'] !== undefined) {
       const pm = Number(params['prueba_movimiento']);
-      this.pruebaMovimiento.set(Math.max(2, Math.min(300, isNaN(pm) ? 5 : pm)));
+      const spec = ANALYTIC_PARAM_SPECS['object_in_area']['prueba_movimiento'];
+      this.pruebaMovimiento.set(Math.max(spec.min, Math.min(spec.max, isNaN(pm) ? spec.default : pm)));
     }
     if (params['Color'] !== undefined || params['color'] !== undefined) this.colorFiltro.set(params['Color'] ?? params['color']);
     if (params['N_validaciones'] !== undefined) this.nValidacionesEstacionamiento.set(Number(params['N_validaciones']));
@@ -1486,9 +1425,9 @@ export class AnalyticParamsFormComponent implements OnChanges {
     if (params['N_objetos'] !== undefined) this.nObjetosCercanos.set(Number(params['N_objetos']));
     if (params['consecutive_frames_matched'] !== undefined) {
       const parsedVal = Number(params['consecutive_frames_matched']);
-      this.consecutiveFramesMatched.set(isNaN(parsedVal) ? 10 : Math.round(parsedVal));
+      this.consecutiveFramesMatched.set(isNaN(parsedVal) ? FRAMES_MATCHED_DEFAULT : Math.round(parsedVal));
     } else {
-      this.consecutiveFramesMatched.set(10);
+      this.consecutiveFramesMatched.set(FRAMES_MATCHED_DEFAULT);
     }
     if (params['tiempo_descenso'] !== undefined) this.tiempoDescenso.set(Number(params['tiempo_descenso']));
     if (params['similitud'] !== undefined) this.similitudProp.set(Number(params['similitud']));
@@ -1526,6 +1465,7 @@ export class AnalyticParamsFormComponent implements OnChanges {
 
   selectAnalyticType(typeId: string): void {
     this.selectedType.set(typeId);
+    this.applyParamDefaultsForType(typeId);
     this.selectedClassIndexes.set([]); // Deseleccionar todas las clases al cambiar de tipo de analítica para evitar despasamientos u homónimos obsoletos
 
     const typeObj = this.analyticTypes.find(t => t.id === typeId);
@@ -1707,7 +1647,7 @@ export class AnalyticParamsFormComponent implements OnChanges {
       specificParams['N_objetos'] = this.nObjetosCercanos();
       specificParams['escala_orbita'] = this.escalaOrbita();
       const cfm = this.consecutiveFramesMatched();
-      specificParams['consecutive_frames_matched'] = Number.isInteger(Number(cfm)) ? Number(cfm) : Math.round(Number(cfm) || 10);
+      specificParams['consecutive_frames_matched'] = Number.isInteger(Number(cfm)) ? Number(cfm) : Math.round(Number(cfm) || FRAMES_MATCHED_DEFAULT);
     } else if (selType === 'vehicle_surveillance') {
       specificParams['Tiempo'] = this.tiempoVigilanciaVehicular();
       specificParams['tiempo_descenso'] = this.tiempoDescenso();

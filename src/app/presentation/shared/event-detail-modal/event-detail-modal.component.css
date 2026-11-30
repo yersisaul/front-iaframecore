@@ -580,7 +580,6 @@
   transition: border-color 0.2s ease;
 }
 
-[data-bs-theme="dark"] .event-description-box,
 :host-context([data-bs-theme="dark"]) .event-description-box {
   background: rgba(255, 255, 255, 0.03);
   border-color: rgba(255, 255, 255, 0.08);
@@ -1304,7 +1303,6 @@
   transition: border-color 0.2s ease;
 }
 
-[data-bs-theme="dark"] .facial-identity-card,
 :host-context([data-bs-theme="dark"]) .facial-identity-card {
   background: rgba(255, 255, 255, 0.025);
   border-color: rgba(255, 255, 255, 0.09);
@@ -1339,7 +1337,6 @@
   box-shadow: none !important;
 }
 
-[data-bs-theme="dark"] .identity-photo-col,
 :host-context([data-bs-theme="dark"]) .identity-photo-col {
   background: rgba(15, 23, 42, 0.8);
 }
@@ -1407,7 +1404,6 @@
   position: relative;
 }
 
-[data-bs-theme="dark"] .identity-progress-track,
 :host-context([data-bs-theme="dark"]) .identity-progress-track {
   background: rgba(255, 255, 255, 0.08);
 }

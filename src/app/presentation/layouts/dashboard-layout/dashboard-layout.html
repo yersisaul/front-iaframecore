@@ -1,4 +1,6 @@
-<div class="dashboard-wrapper">
+<div class="dashboard-wrapper" [class.has-rule-pip]="isRulePipDocked()" [style.--dock-edge]="dock.edgeRem + 'rem'"
+  [style.--dock-gap]="dock.gapRem + 'rem'" [style.--alert-bell-size]="dock.alertBellPx + 'px'"
+  [style.--rule-pip-width]="dock.rulePipWidthRem + 'rem'" [style.--rule-pip-height]="dock.rulePipHeightRem + 'rem'">
   <!-- Sidebar de navegación (Full height en el extremo izquierdo) -->
   <app-sidebar></app-sidebar>
 
@@ -15,10 +17,16 @@
     </main>
   </div>
 
+  <!-- Panel Global Compartido de Detalle de Cámara: las vistas lo abren vía CameraDetailDrawerService y sobrevive a
+       la navegación (una regla generándose minimizada sigue viva en cualquier página) -->
+  <app-camera-detail-drawer [show]="drawer.isOpen()" [camera]="drawer.camera()" [hostId]="drawer.hostId()"
+    (close)="drawer.close()" (reopenRequest)="drawer.open($event.camera, $event.hostId)">
+  </app-camera-detail-drawer>
+
   <!-- Componente Flotante Picture-in-Picture (PiP) de Monitoreo -->
   <app-monitoring-pip></app-monitoring-pip>
 
-  <!-- Widget Flotante de Alertas de Fiabilidad (Abajo a la derecha) -->
+  <!-- Widget Flotante de Alertas de Fiabilidad (Abajo a la derecha; sube sobre la regla minimizada) -->
   <app-reliability-alert-widget></app-reliability-alert-widget>
 
   <!-- Modal Global Compartido de Alertas de Fiabilidad -->

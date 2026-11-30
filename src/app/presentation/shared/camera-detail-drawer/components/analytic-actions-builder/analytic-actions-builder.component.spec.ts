@@ -256,4 +256,85 @@ describe('AnalyticActionsBuilderComponent – Enviar a API', () => {
     component.activeOpenDropdown.set({ actionIndex: 0, field: 'preset', placement: 'down' });
     expect(component.isFieldDropdownUp(0, 'preset')).toBe(false);
   });
+
+  describe('diseño de las tarjetas', () => {
+    const host = () => fixture.nativeElement as HTMLElement;
+
+    it('muestra un estado vacío con guía y sin contador cuando no hay acciones', () => {
+      fixture.detectChanges();
+      expect(host().querySelector('.actions-empty-title')?.textContent?.trim()).toBe('Sin acciones programadas');
+      expect(host().querySelector('.actions-empty-hint')?.textContent).toContain('Añadir acción');
+      expect(host().querySelector('.actions-count')).toBeNull();
+      expect(host().querySelector('.action-rule-card')).toBeNull();
+      expect(host().querySelector('.btn-action-add-trigger')?.textContent).toContain('Añadir acción');
+    });
+
+    it('conserva el nombre con su secuencia (-00, -01…), muestra el icono por tipo y elimina con el icono de papelera', () => {
+      loadActions({
+        '0': { tipo: 'Tiempo de espera', accion: { tiempo: '30' } },
+        '1': { tipo: 'Tiempo de espera', accion: { tiempo: '10' } },
+        '2': { tipo: 'Ir a Preset', accion: { preset: '' } }
+      });
+      expect(host().querySelector('.actions-empty')).toBeNull();
+      // Sin contador ni número de paso añadidos: la secuencia va en el nombre, como antes
+      expect(host().querySelector('.actions-count')).toBeNull();
+      expect(host().querySelector('.action-step')).toBeNull();
+
+      const cards = Array.from(host().querySelectorAll('.action-rule-card')) as HTMLElement[];
+      expect(cards.map(c => c.querySelector('.action-card-header')?.textContent?.trim())).toEqual([
+        'Tiempo de espera-00',
+        'Tiempo de espera-01',
+        'Ir a Preset-0'
+      ]);
+      expect(cards[0].querySelector('.action-type-icon.icon-clock')).not.toBeNull();
+      expect(cards[2].querySelector('.action-type-icon.icon-location-pin')).not.toBeNull();
+      // Agarrador: solo el icono, sin franja ni contenedor propio
+      const grip = cards[0].querySelector('.drag-grip-standalone') as HTMLElement;
+      expect(grip.children.length).toBe(1);
+      expect(grip.firstElementChild?.classList.contains('icon-drag-reorder')).toBe(true);
+
+      // La papelera es el propio icono (sin contenedor)
+      const remove = cards[0].querySelector('.remove-action-btn') as HTMLButtonElement;
+      expect(remove.classList.contains('icon-trash')).toBe(true);
+      expect(remove.children.length).toBe(0);
+      expect(remove.getAttribute('aria-label')).toBe('Eliminar acción');
+      remove.click();
+      fixture.detectChanges();
+      // Al eliminar se recalcula la secuencia, igual que antes
+      expect(
+        Array.from(host().querySelectorAll('.action-card-header')).map(h => h.textContent?.trim())
+      ).toEqual(['Tiempo de espera-00', 'Ir a Preset-0']);
+      // Lo que se envía al backend no cambia: mismas claves y el mismo `tipo` con su sufijo
+      const sent = lastEmitted();
+      expect(Object.keys(sent)).toEqual(['0', '1']);
+      expect(sent['0'].tipo).toBe('Tiempo de espera-00');
+      expect(sent['1'].tipo).toBe('Ir a Preset-0');
+    });
+
+    it('indica «Sin configuración adicional» en las acciones que no tienen formulario', () => {
+      loadActions({ '0': { tipo: 'Grabar video (Clip Evidencia)', accion: {} } });
+      expect(host().querySelector('.action-no-config')?.textContent?.trim()).toBe('Sin configuración adicional.');
+    });
+
+    it('abre el menú de tipos con un icono por opción', () => {
+      fixture.detectChanges();
+      (host().querySelector('.btn-action-add-trigger') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      const items = Array.from(host().querySelectorAll('.actions-dropdown-menu .dropdown-menu-item')) as HTMLElement[];
+      expect(items.length).toBe(component.actionTypes.length);
+      expect(items.every(i => i.querySelector('.menu-item-icon .icon-svg') !== null)).toBe(true);
+      expect(items[0].querySelector('.icon-play-simple')).not.toBeNull();
+    });
+
+    it('«Ir a Preset» usa el icono vigente icon-location-pin (icon-map-pin ya no existe en styles.css)', () => {
+      expect(component.actionIcon('Ir a Preset-0')).toBe('icon-location-pin');
+      expect(component.actionTypes.map(t => component.actionIcon(t.type))).not.toContain('icon-map-pin');
+    });
+
+    it('resuelve el icono por prefijo del tipo y usa uno genérico para tipos desconocidos', () => {
+      expect(component.actionIcon('Voz de sistema (TTS)')).toBe('icon-message-square');
+      expect(component.actionIcon('Autotracking PTZ')).toBe('icon-target');
+      expect(component.actionIcon('Algo nuevo')).toBe('icon-activity');
+    });
+  });
 });

@@ -1,13 +1,15 @@
+@let singular = isAnalytic() ? (isLine() ? 'línea' : 'área') : 'zona';
+@let plural = isAnalytic() ? (isLine() ? 'líneas' : 'áreas') : 'zonas';
 <div class="analytic-canvas-container">
   <div class="canvas-wrapper position-relative rounded-3 overflow-hidden select-none" #canvasContainer
-    [class.canvas-locked]="isCanvasLocked()"
-    [style.aspect-ratio]="imageAspectRatio() ? imageAspectRatio() : (naturalImageWidth() && naturalImageHeight() ? (naturalImageWidth() / naturalImageHeight()) : '1.7778')"
-    [style.--aspect-ratio]="imageAspectRatio() ? imageAspectRatio() : (naturalImageWidth() && naturalImageHeight() ? (naturalImageWidth() / naturalImageHeight()) : '1.7778')"
-    [class.drawing-active]="activeOpenShape() !== null" [class.canvas-highlight-error]="highlightError"
-    (mousedown)="onCanvasMouseDown($event)" (dblclick)="onCanvasDblClick($event)"
-    (contextmenu)="onCanvasContextMenu($event)">
+    [class.canvas-locked]="isCanvasLocked()" [class.view-only]="currentMode() === 'view'"
+    [class.drawing-active]="currentMode() !== 'view' && activeOpenZone() !== null"
+    [class.canvas-highlight-error]="highlightError"
+    [style.aspect-ratio]="wrapperAspectRatio()" [style.--aspect-ratio]="wrapperAspectRatio()"
+    (mousedown)="onCanvasMouseDown($event)" (mousemove)="onPointerMove($event)" (mouseleave)="onPointerLeave()"
+    (dblclick)="onCanvasDblClick($event)" (contextmenu)="onCanvasContextMenu($event)">
 
-    <!-- Superposición de Alerta de Lienzo: Elementos Flotantes de Alta Definición directamente sobre la imagen (Sin Recuadro) -->
+    <!-- Alerta de geometría requerida (analítica): flota directamente sobre la imagen -->
     @if (highlightError) {
     <div class="canvas-caution-overlay d-flex flex-column align-items-center justify-content-center p-4">
       <div class="caution-floating-content d-flex flex-column align-items-center justify-content-center text-center">
@@ -24,12 +26,11 @@
     </div>
     }
 
-    <!-- Imagen del Último Evento o Placeholder Sleek Bloqueado -->
-    @if (effectiveImageUrl()) {
-    <img [src]="effectiveImageUrl()" alt="" class="camera-snapshot-img select-none" (load)="onImageLoad($event)"
-      (error)="onImageError($event)" draggable="false" [style.display]="imageFailed() ? 'none' : 'block'" />
-    }
-    @if (!effectiveImageUrl() || imageFailed()) {
+    <!-- Captura de la cámara o, sin ella, la rejilla (o el aviso de solo lectura si la analítica se bloquea) -->
+    @if (effectiveImageUrl() && !imageFailed()) {
+    <img [src]="effectiveImageUrl()" alt="" class="camera-snapshot-img select-none" draggable="false"
+      (load)="onImageLoad($event)" (error)="onImageError()" />
+    } @else if (isCanvasLocked()) {
     <div
       class="camera-snapshot-placeholder d-flex flex-column align-items-center justify-content-center w-100 h-100 select-none gap-2">
       <div class="placeholder-icon-ring mb-2.5 d-flex align-items-center justify-content-center">
@@ -38,320 +39,438 @@
       <span class="placeholder-title text-uppercase font-monospace fw-bold text-white-50 mb-1">Captura no
         disponible</span>
       <p class="placeholder-subtitle text-white-50 small opacity-60 text-center px-4 mb-0" style="max-width: 440px;">
-        @if (shapes().length > 0) {
+        @if (zones().length > 0) {
         Geometría en modo solo lectura. Puedes editar los parámetros en el panel lateral.
         } @else {
         Se requiere una transmisión activa para trazar nuevas áreas en el lienzo.
         }
       </p>
     </div>
+    } @else {
+    <div
+      class="zones-empty-grid-bg d-flex flex-column align-items-center justify-content-center w-100 h-100 select-none gap-2">
+      <div class="placeholder-icon-ring d-flex align-items-center justify-content-center">
+        <span class="icon-svg icon-map text-white opacity-40 placeholder-icon"></span>
+      </div>
+      <span class="placeholder-title text-uppercase font-monospace fw-bold text-white-50">
+        Vista previa sin captura en vivo
+      </span>
+      <p class="placeholder-subtitle text-white-50 small opacity-60 text-center px-4 mb-0">
+        {{ currentMode() === 'view'
+          ? 'Vista ilustrativa de zonas de la cámara'
+          : 'Puedes trazar ' + plural + ' directamente sobre la rejilla' }}
+      </p>
+    </div>
     }
 
-    <!-- Capa Vectorial SVG (Pixel-perfect 1:1, 0 deformación de aspecto) -->
+    <!-- Capa vectorial SVG (1:1 con el contenedor, sin deformación). Capas: rellenos → aristas → vértices -->
     <svg class="canvas-svg-layer" [attr.viewBox]="'0 0 ' + containerWidth() + ' ' + containerHeight()">
-
+      @if (isAnalytic()) {
       <defs>
         <marker id="arrow-head-single" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7"
           orient="auto-start-reverse">
-          <path d="M 0 1 L 9 5 L 0 9 L 2.5 5 Z" fill="#f59e0b" />
+          <path d="M 0 1 L 9 5 L 0 9 L 2.5 5 Z" [attr.fill]="directionColor" />
         </marker>
         <marker id="arrow-head-double-start" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="7" markerHeight="7"
           orient="auto">
-          <path d="M 9 1 L 0 5 L 9 9 L 6.5 5 Z" fill="#f59e0b" />
+          <path d="M 9 1 L 0 5 L 9 9 L 6.5 5 Z" [attr.fill]="directionColor" />
         </marker>
         <marker id="arrow-head-double-end" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7"
           orient="auto">
-          <path d="M 0 1 L 9 5 L 0 9 L 2.5 5 Z" fill="#f59e0b" />
+          <path d="M 0 1 L 9 5 L 0 9 L 2.5 5 Z" [attr.fill]="directionColor" />
         </marker>
       </defs>
 
-      @for (shape of shapes(); track shape.id; let sIdx = $index) {
-      @if (shape.points.length > 0) {
-      @if (geometryType === 'polygon' || geometryType === 'speed_quad') {
-      @if (shape.isClosed) {
-      <!-- Perímetro de outer_area (Polígono expandido punteado - Solo se muestra cuando hay 1 única área seleccionada) -->
-      @if (selectedShapeIndexes().size === 1 && selectedShapeIndexes().has(sIdx)) {
-      <polygon [attr.points]="formatSvgPoints(calculateOuterArea(shape.points, scaleFactor))"
-        class="svg-outer-area-polygon" [attr.stroke]="getShapeColor(sIdx)" stroke-dasharray="5,4" stroke-width="1.5"
-        [attr.fill]="getShapeFill(sIdx)" style="pointer-events: none;"></polygon>
+      <!-- outer_area punteada (analítica): solo con una única área seleccionada -->
+      @if (selectedOuterArea(); as outer) {
+      <polygon [attr.points]="outer.points" class="svg-outer-area-polygon" [attr.stroke]="getShapeColor(outer.index)"
+        stroke-dasharray="5,4" stroke-width="1.5" [attr.fill]="getShapeFill(outer.index)"
+        style="pointer-events: none;"></polygon>
+      }
       }
 
-      <!-- Relleno del polígono (solo cuando está cerrado) - Arrastrable y Click Derecho Contextual -->
-      <polygon [attr.points]="formatSvgPoints(shape.points)" class="svg-polygon-fill draggable"
-        [attr.fill]="getShapeFill(sIdx)" [class.selected]="selectedShapeIndexes().has(sIdx)"
-        [class.recently-closed]="recentlyClosedShapeIndex() === sIdx"
-        [style.pointer-events]="activeOpenShape() ? 'none' : 'auto'" (mousedown)="startDragShape(sIdx, $event)"
-        (contextmenu)="onShapeContextMenu(sIdx, $event)" (mouseenter)="hoveredShapeIndex.set(sIdx)"
-        (mouseleave)="hoveredShapeIndex.set(null)">
-      </polygon>
-      }
-      <!-- Líneas de arista -->
-      @for (point of shape.points; track $index) {
-      @if ($index < shape.points.length - 1) { <line [attr.x1]="toSvgX(point.x)" [attr.y1]="toSvgY(point.y)"
-        [attr.x2]="toSvgX(shape.points[$index + 1].x)" [attr.y2]="toSvgY(shape.points[$index + 1].y)"
-        class="svg-edge-line" [attr.stroke]="getShapeColor(sIdx)"
-        [class.recently-closed]="recentlyClosedShapeIndex() === sIdx">
-        </line>
-        }
-        }
-        <!-- Línea de cierre (solo cuando cerrado) -->
-        @if (shape.isClosed && shape.points.length > 2) {
-        <line [attr.x1]="toSvgX(shape.points[shape.points.length - 1].x)"
-          [attr.y1]="toSvgY(shape.points[shape.points.length - 1].y)" [attr.x2]="toSvgX(shape.points[0].x)"
-          [attr.y2]="toSvgY(shape.points[0].y)" class="svg-edge-line" [attr.stroke]="getShapeColor(sIdx)"
-          [class.recently-closed]="recentlyClosedShapeIndex() === sIdx"></line>
-        }
-        } @else if (geometryType === 'line') {
-        <!-- 1. Franja de sensibilidad analysis_zone (Fondo) -->
-        @if (shape.points.length >= 2) {
-        <polygon
-          [attr.points]="formatSvgPoints(calculateAnalysisZone(shape.points[0], shape.points[1], (zoneWidth || 40) / 2))"
-          class="svg-analysis-zone-polygon draggable" [attr.stroke]="getShapeColor(sIdx)" stroke-dasharray="3,3"
-          stroke-width="1.2" [attr.fill]="getShapeFill(sIdx)" [class.selected]="selectedShapeIndexes().has(sIdx)"
-          [class.recently-closed]="recentlyClosedShapeIndex() === sIdx"
-          [style.pointer-events]="activeOpenShape() ? 'none' : 'auto'" (mousedown)="startDragShape(sIdx, $event)"
-          (contextmenu)="onShapeContextMenu(sIdx, $event)" (mouseenter)="hoveredShapeIndex.set(sIdx)"
-          (mouseleave)="hoveredShapeIndex.set(null)">
+      <!-- Capa 1: rellenos ordenados de mayor a menor área (nunca por selección) -->
+      @let svgPtsMap = svgPointsByZoneId();
+      @let figStyleMap = figureStyleByZoneId();
+      <g class="svg-layer-fills">
+        @for (surface of orderedFillSurfaces(); track surface.id) {
+        @if (surface.kind === 'calibration') {
+        <polygon [attr.points]="calibrationSvgPoints()" class="cal-polygon-fill"
+          [class.draggable]="currentMode() !== 'view' && activeOpenZone() === null"
+          [class.selected]="surface.isSelected" [class.panel-hovered]="isCalibrationHovered()"
+          [attr.fill]="getCalibrationFill(surface.isSelected)" [attr.stroke]="calibrationColor"
+          [attr.stroke-width]="surface.isSelected ? 2.5 : 2" stroke-dasharray="6,4"
+          [style.pointer-events]="currentMode() !== 'view' && activeOpenZone() === null ? 'all' : 'none'"
+          (mouseenter)="isCalibrationHovered.set(true)" (mouseleave)="isCalibrationHovered.set(false)"
+          (mousedown)="startDragCalibrationBody($event)" (contextmenu)="onCalibrationContextMenu($event)">
+        </polygon>
+        } @else {
+        @let zStyle = figStyleMap[surface.zone.id];
+        @let fillColor = zStyle?.color ?? getFigureColor(surface.index, surface.zone);
+        <polygon [attr.points]="svgPtsMap[surface.zone.id]" class="svg-polygon-fill"
+          [class.draggable]="currentMode() !== 'view'" [class.view-selectable]="currentMode() === 'view'"
+          [class.selected]="surface.isSelected" [class.panel-hovered]="hoveredZoneIndex() === surface.index"
+          [class.recently-closed]="recentlyClosedIndex() === surface.index" [style.--zone-color]="fillColor"
+          [attr.fill]="zStyle ? (surface.isSelected ? zStyle.fillSelected : zStyle.fillUnselected) : getFigureFill(surface.index, surface.zone, surface.isSelected)"
+          [attr.stroke]="fillColor" [attr.stroke-width]="surface.isSelected ? 2.5 : 1.75"
+          [style.pointer-events]="activeOpenZone() ? 'none' : 'auto'"
+          (mouseenter)="hoveredZoneIndex.set(surface.index)"
+          (mouseleave)="hoveredZoneIndex() === surface.index && hoveredZoneIndex.set(null)"
+          (mousedown)="startDragZoneBody(surface.index, $event)"
+          (contextmenu)="onZoneContextMenu(surface.index, $event)"
+          (click)="onZonePolygonClick(surface.index, $event)">
         </polygon>
         }
+        }
+      </g>
 
-        <!-- 2. Línea principal de detección (Capa intermedia) -->
-        <line [attr.x1]="toSvgX(shape.points[0].x)" [attr.y1]="toSvgY(shape.points[0].y)"
-          [attr.x2]="toSvgX(shape.points[1]?.x || shape.points[0].x)"
-          [attr.y2]="toSvgY(shape.points[1]?.y || shape.points[0].y)" class="svg-line-stroke draggable"
-          [attr.stroke]="getShapeColor(sIdx)" [class.selected]="selectedShapeIndexes().has(sIdx)"
-          [class.recently-closed]="recentlyClosedShapeIndex() === sIdx"
-          [style.pointer-events]="activeOpenShape() ? 'none' : 'auto'" (mousedown)="startDragShape(sIdx, $event)"
-          (contextmenu)="onShapeContextMenu(sIdx, $event)" (mouseenter)="hoveredShapeIndex.set(sIdx)"
-          (mouseleave)="hoveredShapeIndex.set(null)">
-        </line>
+      <!-- Líneas de cruce (analítica): franja de análisis, línea de detección, flecha e insignias A/B -->
+      @if (isAnalytic() && isLine()) {
+      @for (shape of shapes(); track shape.id; let sIdx = $index) {
+      @let overlay = lineOverlays()[sIdx];
+      @if (overlay) {
+      <polygon [attr.points]="overlay.analysisZone"
+        class="svg-analysis-zone-polygon draggable" [attr.stroke]="getShapeColor(sIdx)" stroke-dasharray="3,3"
+        stroke-width="1.2" [style.--zone-color]="getShapeColor(sIdx)"
+        [attr.fill]="getFigureFill(sIdx, zones()[sIdx], selectedZoneIndexes().has(sIdx))"
+        [class.selected]="selectedZoneIndexes().has(sIdx)" [class.panel-hovered]="hoveredZoneIndex() === sIdx"
+        [class.recently-closed]="recentlyClosedIndex() === sIdx"
+        [style.pointer-events]="activeOpenZone() ? 'none' : 'auto'" (mousedown)="startDragZoneBody(sIdx, $event)"
+        (contextmenu)="onZoneContextMenu(sIdx, $event)" (mouseenter)="hoveredZoneIndex.set(sIdx)"
+        (mouseleave)="hoveredZoneIndex.set(null)">
+      </polygon>
+      }
+      @if (shape.points.length > 0) {
+      <line [attr.x1]="pxToSvgX(shape.points[0].x)" [attr.y1]="pxToSvgY(shape.points[0].y)"
+        [attr.x2]="pxToSvgX(shape.points[1]?.x ?? shape.points[0].x)"
+        [attr.y2]="pxToSvgY(shape.points[1]?.y ?? shape.points[0].y)" class="svg-line-stroke draggable"
+        [attr.stroke]="getShapeColor(sIdx)" [style.--zone-color]="getShapeColor(sIdx)"
+        [class.selected]="selectedZoneIndexes().has(sIdx)" [class.panel-hovered]="hoveredZoneIndex() === sIdx"
+        [class.recently-closed]="recentlyClosedIndex() === sIdx"
+        [style.pointer-events]="activeOpenZone() ? 'none' : 'auto'" (mousedown)="startDragZoneBody(sIdx, $event)"
+        (contextmenu)="onZoneContextMenu(sIdx, $event)" (mouseenter)="hoveredZoneIndex.set(sIdx)"
+        (mouseleave)="hoveredZoneIndex.set(null)">
+      </line>
+      }
 
-        <!-- 3. Flecha e Insignias A y B de Dirección (POR ENCIMA DE LA LÍNEA PRINCIPAL - Capa Superior) -->
-        @if (shape.points.length >= 2) {
-        @if (getDirectionArrowLine(shape.points[0], shape.points[1], 42, 22); as arrowLine) {
-        <!-- Resplandor Neón Amber de Fondo -->
-        <line [attr.x1]="arrowLine.x1" [attr.y1]="arrowLine.y1" [attr.x2]="arrowLine.x2" [attr.y2]="arrowLine.y2"
-          stroke="#f59e0b" stroke-width="5" stroke-opacity="0.25" style="pointer-events: none;"></line>
+      @if (overlay) {
+      @let arrowLine = overlay.arrow;
+      <line [attr.x1]="arrowLine.x1" [attr.y1]="arrowLine.y1" [attr.x2]="arrowLine.x2" [attr.y2]="arrowLine.y2"
+        [attr.stroke]="directionColor" stroke-width="5" stroke-opacity="0.25" style="pointer-events: none;"></line>
 
-        <!-- Vector Punteado Amber Stealth -->
-        @if (strDirection === 'De A a B') {
-        <line [attr.x1]="arrowLine.x1" [attr.y1]="arrowLine.y1" [attr.x2]="arrowLine.x2" [attr.y2]="arrowLine.y2"
-          class="svg-direction-arrow-flow" stroke="#f59e0b" stroke-width="2.8" stroke-dasharray="6,3"
-          marker-end="url(#arrow-head-single)" style="pointer-events: none;"></line>
-        } @else if (strDirection === 'De B a A') {
-        <line [attr.x1]="arrowLine.x2" [attr.y1]="arrowLine.y2" [attr.x2]="arrowLine.x1" [attr.y2]="arrowLine.y1"
-          class="svg-direction-arrow-flow" stroke="#f59e0b" stroke-width="2.8" stroke-dasharray="6,3"
-          marker-end="url(#arrow-head-single)" style="pointer-events: none;"></line>
-        } @else {
-        <line [attr.x1]="arrowLine.x1" [attr.y1]="arrowLine.y1" [attr.x2]="arrowLine.x2" [attr.y2]="arrowLine.y2"
-          stroke="#f59e0b" stroke-width="2.8" stroke-dasharray="6,3" marker-start="url(#arrow-head-double-start)"
-          marker-end="url(#arrow-head-double-end)" style="pointer-events: none;"></line>
+      @if (strDirection() === 'De A a B') {
+      <line [attr.x1]="arrowLine.x1" [attr.y1]="arrowLine.y1" [attr.x2]="arrowLine.x2" [attr.y2]="arrowLine.y2"
+        class="svg-direction-arrow-flow" [attr.stroke]="directionColor" stroke-width="2.8" stroke-dasharray="6,3"
+        marker-end="url(#arrow-head-single)" style="pointer-events: none;"></line>
+      } @else if (strDirection() === 'De B a A') {
+      <line [attr.x1]="arrowLine.x2" [attr.y1]="arrowLine.y2" [attr.x2]="arrowLine.x1" [attr.y2]="arrowLine.y1"
+        class="svg-direction-arrow-flow" [attr.stroke]="directionColor" stroke-width="2.8" stroke-dasharray="6,3"
+        marker-end="url(#arrow-head-single)" style="pointer-events: none;"></line>
+      } @else {
+      <line [attr.x1]="arrowLine.x1" [attr.y1]="arrowLine.y1" [attr.x2]="arrowLine.x2" [attr.y2]="arrowLine.y2"
+        [attr.stroke]="directionColor" stroke-width="2.8" stroke-dasharray="6,3" marker-start="url(#arrow-head-double-start)"
+        marker-end="url(#arrow-head-double-end)" style="pointer-events: none;"></line>
+      }
+
+      @let dirPts = overlay.badges;
+      @for (side of ['A', 'B']; track side; let sideIdx = $index) {
+      @let sideKey = sideIdx === 0 ? 'A' : 'B';
+      <g class="svg-direction-badge select-none" [class.is-active]="isDirectionSideActive(sideKey)"
+        [class.is-inactive]="!isDirectionSideActive(sideKey)"
+        [style.pointer-events]="(activeOpenShape() || isCanvasLocked()) ? 'none' : 'all'" role="button"
+        [attr.aria-pressed]="isDirectionSideActive(sideKey)" [attr.aria-label]="getDirectionBadgeTooltip(sideKey)"
+        (mousedown)="onDirectionBadgeMouseDown($event)" (click)="onDirectionBadgeClick(sideKey, $event)"
+        (dblclick)="$event.stopPropagation(); $event.preventDefault()"
+        (contextmenu)="$event.stopPropagation(); $event.preventDefault()">
+        <title>{{ getDirectionBadgeTooltip(sideKey) }}</title>
+        <circle [attr.cx]="dirPts[sideIdx].x" [attr.cy]="dirPts[sideIdx].y" r="20"
+          class="svg-direction-badge-hover-ring"></circle>
+        <circle [attr.cx]="dirPts[sideIdx].x" [attr.cy]="dirPts[sideIdx].y" r="16"
+          class="svg-direction-badge-halo"></circle>
+        <circle [attr.cx]="dirPts[sideIdx].x" [attr.cy]="dirPts[sideIdx].y" r="12"
+          class="svg-direction-badge-core"></circle>
+        <text [attr.x]="dirPts[sideIdx].x" [attr.y]="dirPts[sideIdx].y"
+          class="svg-direction-badge-text" text-anchor="middle" dominant-baseline="central">{{ side }}</text>
+      </g>
+      }
+      }
+      }
+      }
+
+      <!-- Capa 2: aristas, previsualización del trazado y punto fantasma (+) -->
+      <g class="svg-layer-edges">
+        @if (calibrationPoints().length > 0 && calibrationPoints().length < 4) {
+        @for (pt of calibrationPoints(); track $index) {
+        @if ($index < calibrationPoints().length - 1) {
+        <line [attr.x1]="toSvgX(pt.x)" [attr.y1]="toSvgY(pt.y)" [attr.x2]="toSvgX(calibrationPoints()[$index + 1].x)"
+          [attr.y2]="toSvgY(calibrationPoints()[$index + 1].y)" [attr.stroke]="calibrationColor" stroke-width="2"
+          stroke-dasharray="6,4" style="pointer-events: none;"></line>
+        }
+        }
+        }
+
+        <!-- La línea de cruce ya se dibuja arriba con su propio trazo -->
+        @if (!(isAnalytic() && isLine())) {
+        @for (item of orderedZones(); track item.zone.id) {
+        @let edgeColor = figStyleMap[item.zone.id]?.color ?? getFigureColor(item.index, item.zone);
+        @let isRecentlyClosed = recentlyClosedIndex() === item.index;
+        @let isEdgeEmphasized = (item.isSelected && item.zone.isClosed) || hoveredZoneIndex() === item.index;
+        @let pts = item.zone.puntos;
+
+        @for (pt of pts; track $index) {
+        @if ($index < pts.length - 1 || (item.zone.isClosed && pts.length >= 3)) {
+        @let next = pts[($index + 1) % pts.length];
+        <line [attr.x1]="toSvgX(pt.x)" [attr.y1]="toSvgY(pt.y)" [attr.x2]="toSvgX(next.x)" [attr.y2]="toSvgY(next.y)"
+          class="svg-edge-line" [class.recently-closed]="isRecentlyClosed"
+          [class.panel-hovered]="hoveredZoneIndex() === item.index" [style.--zone-color]="edgeColor"
+          [attr.stroke]="edgeColor" [attr.stroke-width]="isEdgeEmphasized ? 2.5 : 2" stroke-opacity="0.95"
+          style="pointer-events: none;"></line>
+        }
+        }
         }
         }
 
-        @let dirPts = calculateDirectionPoints(shape.points[0], shape.points[1], 42);
-        @if (dirPts.length === 2) {
-        <!-- Insignia A (Lado A) -->
-        <g class="svg-direction-badge select-none"
-          [class.is-active]="isDirectionSideActive('A')"
-          [class.is-inactive]="!isDirectionSideActive('A')"
-          [style.pointer-events]="(activeOpenShape() || isCanvasLocked()) ? 'none' : 'all'"
-          role="button"
-          [attr.aria-pressed]="isDirectionSideActive('A')"
-          [attr.aria-label]="getDirectionBadgeTooltip('A')"
-          (mousedown)="onDirectionBadgeMouseDown($event)"
-          (click)="onDirectionBadgeClick('A', $event)"
-          (dblclick)="$event.stopPropagation(); $event.preventDefault()"
-          (contextmenu)="$event.stopPropagation(); $event.preventDefault()">
-          <title>{{ getDirectionBadgeTooltip('A') }}</title>
-          <circle [attr.cx]="toSvgX(dirPts[0].x)" [attr.cy]="toSvgY(dirPts[0].y)" r="20"
-            class="svg-direction-badge-hover-ring"></circle>
-          <circle [attr.cx]="toSvgX(dirPts[0].x)" [attr.cy]="toSvgY(dirPts[0].y)" r="16"
-            class="svg-direction-badge-halo"></circle>
-          <circle [attr.cx]="toSvgX(dirPts[0].x)" [attr.cy]="toSvgY(dirPts[0].y)" r="12"
-            class="svg-direction-badge-core"></circle>
-          <text [attr.x]="toSvgX(dirPts[0].x)" [attr.y]="toSvgY(dirPts[0].y)" class="svg-direction-badge-text"
-            text-anchor="middle" dominant-baseline="central">A</text>
+        @if (calibrationPoints().length === 4 && (isCalibrationSelected() || isCalibrationHovered())) {
+        <polygon fill="none" [attr.points]="calibrationSvgPoints()" class="cal-edge-highlight"
+          [class.selected]="isCalibrationSelected()" [class.panel-hovered]="isCalibrationHovered()"
+          [attr.stroke]="calibrationColor" [attr.stroke-width]="isCalibrationSelected() ? 2.6 : 2.2"
+          stroke-dasharray="6,4" style="pointer-events: none;"></polygon>
+        }
+
+        @if (isMagnetSnapped() && activeOpenZone(); as openZone) {
+        @if (openZone.puntos.length > 0) {
+        <circle [attr.cx]="toSvgX(openZone.puntos[0].x)" [attr.cy]="toSvgY(openZone.puntos[0].y)"
+          [attr.r]="magnetRadiusPx" class="svg-magnet-ring"></circle>
+        }
+        }
+
+        @if (currentMode() !== 'view' && activeOpenZone() && currentMouseNorm(); as mouse) {
+        @let openPts = activeOpenZone()!.puntos;
+        @if (openPts.length > 0) {
+        @let lastPt = openPts[openPts.length - 1];
+        <line [attr.x1]="toSvgX(lastPt.x)" [attr.y1]="toSvgY(lastPt.y)" [attr.x2]="toSvgX(mouse.x)"
+          [attr.y2]="toSvgY(mouse.y)" class="svg-ghost-line"
+          [attr.stroke]="getFigureColor(zones().length - 1, activeOpenZone())"></line>
+        }
+        }
+
+        @if (currentMode() !== 'view' && hoverEdge(); as splitInfo) {
+        @let splitColor = getFigureColor(splitInfo.shapeIndex, zones()[splitInfo.shapeIndex]);
+        <g class="svg-edge-split-point"
+          [attr.transform]="'translate(' + toSvgX(splitInfo.splitPointNorm.x) + ',' + toSvgY(splitInfo.splitPointNorm.y) + ')'">
+          <circle r="14" class="split-point-halo" [attr.fill]="splitColor"></circle>
+          <circle r="9" class="split-point-core" [attr.fill]="splitColor"></circle>
+          <path d="M -4 0 H 4 M 0 -4 V 4" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"></path>
         </g>
-        <!-- Insignia B (Lado B) -->
-        <g class="svg-direction-badge select-none"
-          [class.is-active]="isDirectionSideActive('B')"
-          [class.is-inactive]="!isDirectionSideActive('B')"
-          [style.pointer-events]="(activeOpenShape() || isCanvasLocked()) ? 'none' : 'all'"
-          role="button"
-          [attr.aria-pressed]="isDirectionSideActive('B')"
-          [attr.aria-label]="getDirectionBadgeTooltip('B')"
-          (mousedown)="onDirectionBadgeMouseDown($event)"
-          (click)="onDirectionBadgeClick('B', $event)"
-          (dblclick)="$event.stopPropagation(); $event.preventDefault()"
-          (contextmenu)="$event.stopPropagation(); $event.preventDefault()">
-          <title>{{ getDirectionBadgeTooltip('B') }}</title>
-          <circle [attr.cx]="toSvgX(dirPts[1].x)" [attr.cy]="toSvgY(dirPts[1].y)" r="20"
-            class="svg-direction-badge-hover-ring"></circle>
-          <circle [attr.cx]="toSvgX(dirPts[1].x)" [attr.cy]="toSvgY(dirPts[1].y)" r="16"
-            class="svg-direction-badge-halo"></circle>
-          <circle [attr.cx]="toSvgX(dirPts[1].x)" [attr.cy]="toSvgY(dirPts[1].y)" r="12"
-            class="svg-direction-badge-core"></circle>
-          <text [attr.x]="toSvgX(dirPts[1].x)" [attr.y]="toSvgY(dirPts[1].y)" class="svg-direction-badge-text"
-            text-anchor="middle" dominant-baseline="central">B</text>
-        </g>
         }
-        }
-        }
+      </g>
 
-        <!-- Puntos de Control Interactivos (Resaltados con A-B-C-D solo en Cuadrilátero de Velocidad) -->
-        @for (point of shape.points; track $index) {
-        <g class="svg-control-point" [class.speed-quad-point]="isSpeedQuad()"
-          [class.active-drawing-point]="activeOpenShape() !== null && sIdx === (shapes().length - 1)"
-          [style.pointer-events]="(activeOpenShape() !== null && sIdx !== (shapes().length - 1)) ? 'none' : 'auto'"
-          (mousedown)="startDrag(sIdx, $index, $event)" (dblclick)="deletePoint(sIdx, $index, $event)"
-          (click)="$event.stopPropagation()">
-          <!-- Halo exterior -->
-          <circle [attr.cx]="toSvgX(point.x)" [attr.cy]="toSvgY(point.y)" [attr.r]="isSpeedQuad() ? 18 : haloRadius"
+      <!-- Capa 3: vértices de la figura seleccionada (o en trazado); línea y cuadrilátero los muestran siempre -->
+      <g class="svg-layer-vertices">
+        @if (currentMode() !== 'view') {
+        @for (item of orderedZones(); track item.zone.id) {
+        @if (!item.zone.isClosed || alwaysShowVertices() || (selectedZoneIndexes().size === 1 && item.isSelected)) {
+        @let vertexColor = figStyleMap[item.zone.id]?.color ?? getFigureColor(item.index, item.zone);
+        @for (pt of item.zone.puntos; track $index) {
+        <g class="svg-control-point" [style.--zone-color]="vertexColor" [class.speed-quad-point]="isAnalytic() && isSpeedQuad()"
+          [class.active-drawing-point]="activeOpenZone() !== null && item.index === (zones().length - 1)"
+          [style.pointer-events]="(activeOpenZone() !== null && item.index !== (zones().length - 1)) ? 'none' : 'auto'"
+          (mousedown)="startDragZoneVertex(item.index, $index, $event)"
+          (dblclick)="deleteZonePoint(item.index, $index, $event)" (click)="$event.stopPropagation()"
+          (contextmenu)="$event.preventDefault(); $event.stopPropagation()">
+          <circle [attr.cx]="toSvgX(pt.x)" [attr.cy]="toSvgY(pt.y)" [attr.r]="isAnalytic() && isSpeedQuad() ? 18 : 14"
             class="svg-point-halo"></circle>
-          <!-- Círculo principal nodo -->
-          <circle [attr.cx]="toSvgX(point.x)" [attr.cy]="toSvgY(point.y)" [attr.r]="isSpeedQuad() ? 14 : coreRadius"
+          <circle [attr.cx]="toSvgX(pt.x)" [attr.cy]="toSvgY(pt.y)" [attr.r]="isAnalytic() && isSpeedQuad() ? 14 : 6"
             class="svg-point-core"
-            [class.active]="activeDragInfo()?.shapeIndex === sIdx && activeDragInfo()?.pointIndex === $index"
-            [class.first-point]="$index === 0 && !shape.isClosed && geometryType === 'polygon' && shape.points.length >= 3">
-          </circle>
-          <!-- Texto de Etiqueta (SOLO para Cuadrilátero A-B-C-D) -->
-          @if (isSpeedQuad()) {
-          @if (getLabelForPoint(sIdx, $index); as labelTxt) {
-          <text [attr.x]="toSvgX(point.x)" [attr.y]="toSvgY(point.y)" class="svg-point-text" text-anchor="middle"
+            [class.active]="activeDrag()?.kind === 'zone-vertex' && activeDrag()?.zoneIndex === item.index && activeDrag()?.pointIndex === $index"
+            [class.first-point]="$index === 0 && !item.zone.isClosed && item.zone.puntos.length >= 3 && !alwaysShowVertices()"></circle>
+          @if (isAnalytic() && getLabelForPoint($index); as labelTxt) {
+          <text [attr.x]="toSvgX(pt.x)" [attr.y]="toSvgY(pt.y)" class="svg-point-text" text-anchor="middle"
             dominant-baseline="central">
             {{ labelTxt }}
           </text>
           }
-          }
         </g>
         }
         }
         }
-
-        <!-- Anillo indicador visual de Atracción Magnética Activa -->
-        @if (isMagnetSnapped() && activeOpenShape(); as openShape) {
-        @if (openShape.points.length > 0) {
-        <circle [attr.cx]="toSvgX(openShape.points[0].x)" [attr.cy]="toSvgY(openShape.points[0].y)" r="16"
-          class="svg-magnet-ring"></circle>
-        }
         }
 
-        <!-- 1. Línea de Preview (Ghost Line) sólo cuando hay clic presionado en modo dragable -->
-        @if (activeOpenShape() && activeDragInfo() && currentMousePos(); as mouse) {
-        @let activePts = activeOpenShape()!.points;
-        @let drag = activeDragInfo()!;
-        @if (activePts.length > 1 && drag.pointIndex > 0) {
-        @let prevPt = activePts[drag.pointIndex - 1];
-        <line [attr.x1]="toSvgX(prevPt.x)" [attr.y1]="toSvgY(prevPt.y)" [attr.x2]="toSvgX(mouse.x)"
-          [attr.y2]="toSvgY(mouse.y)" class="svg-ghost-line" [attr.stroke]="getShapeColor(drag.shapeIndex)">
-        </line>
-        }
-        }
-
-        <!-- 3. Punto Fantasma de División de Arista (Edge Splitting con SVG +) -->
-        @if (hoverEdgeInfo(); as splitInfo) {
-        <g class="svg-edge-split-point"
-          [attr.transform]="'translate(' + toSvgX(splitInfo.splitPoint.x) + ',' + toSvgY(splitInfo.splitPoint.y) + ')'"
-          (click)="splitEdge($event)" (mousedown)="splitEdge($event)">
-          <!-- Halo Pulsante -->
-          <circle r="14" class="split-point-halo" [attr.fill]="getShapeColor(splitInfo.shapeIndex)"></circle>
-          <!-- Círculo Núcleo -->
-          <circle r="9" class="split-point-core" [attr.fill]="getShapeColor(splitInfo.shapeIndex)"></circle>
-          <!-- Icono SVG '+' -->
-          <path d="M -4 0 H 4 M 0 -4 V 4" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"></path>
+        @if (currentMode() !== 'view' && activeOpenZone() === null && calibrationPoints().length > 0 &&
+        (calibrationPoints().length < 4 || isCalibrationSelected())) {
+        @for (pt of calibrationPoints(); track $index) {
+        <g class="svg-control-point cal-vertex-group interactive" style="pointer-events: all;"
+          (mousedown)="startDragCalibrationVertex($index, $event)" (dblclick)="deleteCalibrationPoint($index, $event)"
+          (click)="$event.stopPropagation()" (contextmenu)="$event.preventDefault(); $event.stopPropagation()">
+          <circle [attr.cx]="toSvgX(pt.x)" [attr.cy]="toSvgY(pt.y)" r="18" class="cal-point-halo"></circle>
+          <circle [attr.cx]="toSvgX(pt.x)" [attr.cy]="toSvgY(pt.y)" r="12" class="cal-point-core"></circle>
+          <text [attr.x]="toSvgX(pt.x)" [attr.y]="toSvgY(pt.y)" text-anchor="middle" dominant-baseline="central"
+            class="cal-vertex-letter">{{ getCalibrationLabel($index) }}</text>
         </g>
         }
-
+        }
+      </g>
     </svg>
 
+    <!-- Nombre de cada zona: micro-etiqueta tipo glass pill -->
+    @if (!isAnalytic()) {
+    @for (item of orderedZones(); track item.zone.id) {
+    @if (item.zone.isClosed && item.zone.puntos.length >= 3) {
+    @if (zoneBadgeLayouts()[item.index]; as badge) {
+    <div class="zone-canvas-badge select-none" [class.is-compact]="badge.isCompact"
+      [class.is-above]="badge.placement === 'above'" [class.is-below]="badge.placement === 'below'"
+      [class.is-selected]="item.isSelected" [class.is-dimmed]="isAnyDragActive()"
+      [style.--zone-color]="getZoneColor(item.zone.tipo)" [style.left.px]="badge.left" [style.top.px]="badge.top"
+      [style.max-width.px]="badge.maxWidth">
+      <span class="zone-badge-dot"></span>
+      <span class="zone-badge-name" [class.is-unnamed]="!item.zone.nombre.trim()">
+        {{ item.zone.nombre.trim() || 'Sin nombre' }}
+      </span>
+      @if (badge.showType) {
+      <span class="zone-badge-sep" aria-hidden="true"></span>
+      <span class="zone-badge-type">{{ item.zone.tipo }}</span>
+      }
+    </div>
+    }
+    }
+    }
+    }
 
-    <!-- Tooltip Flotante de Coordenadas al Arrastrar (Smart Outward Nearest-Point Anchor & Glassmorphism) -->
-    @if (getSmartDragTooltipInfo(); as coord) {
+    <!-- Tooltip de coordenadas al arrastrar un punto (píxeles en la analítica, 0..1 en zonas) -->
+    @if (dragTooltip(); as coord) {
     <div class="canvas-drag-coord-tooltip select-none" [style.left.px]="coord.x" [style.top.px]="coord.y"
       [style.transform]="'translate(' + coord.transX + '%, ' + coord.transY + '%)'">
       <span class="coord-axis">X:</span>
-      <span class="coord-val me-1">{{ coord.ptX }}px</span>
+      <span class="coord-val me-1">{{ coord.ptX }}</span>
       <span class="coord-divider">·</span>
       <span class="coord-axis ms-1">Y:</span>
-      <span class="coord-val">{{ coord.ptY }}px</span>
+      <span class="coord-val">{{ coord.ptY }}</span>
     </div>
     }
 
-    <!-- Popup Flotante de Menú Contextual al hacer Click Derecho -->
+    <!-- Menú contextual (clic derecho): elegir entre figuras superpuestas y borrar -->
     @if (contextMenuState(); as menu) {
-    <div class="canvas-context-menu" [style.left.px]="menu.x" [style.top.px]="menu.y" (click)="$event.stopPropagation()"
-      (mousedown)="$event.stopPropagation()">
-      @if (selectedShapeIndexes().size > 1) {
-      <button class="btn-context-item text-danger" (click)="deleteSelectedShapes()"
+    <div class="canvas-context-menu" [style.left.px]="menu.x" [style.top.px]="menu.y"
+      (click)="$event.stopPropagation()" (mousedown)="$event.stopPropagation()">
+      @if (menu.candidates.length >= 2) {
+      <div class="context-menu-section-label">En este punto ({{ menu.candidates.length }})</div>
+      @for (cand of menu.candidates; track (cand.kind === 'calibration' ? 'cal' : 'z-' + cand.zoneIndex)) {
+      <button type="button" class="btn-context-pick-item" [class.is-active]="cand.isSelected"
+        (click)="selectContextMenuCandidate(cand)" (mousedown)="$event.stopPropagation()">
+        <span class="context-pick-dot" [style.background-color]="cand.color"></span>
+        <span class="context-pick-label">{{ cand.label }}</span>
+        @if (cand.isSelected) {
+        <span class="icon-svg icon-check context-pick-check"></span>
+        }
+      </button>
+      }
+      <div class="context-menu-divider"></div>
+      }
+      @if (menu.kind === 'calibration') {
+      <button type="button" class="btn-context-item text-danger" (click)="removeCalibration()"
+        (mousedown)="$event.stopPropagation()">
+        <span class="icon-svg icon-trash context-item-icon"></span>
+        <span class="context-item-text">Borrar calibración</span>
+      </button>
+      } @else if (selectedZoneIndexes().size > 1) {
+      <button type="button" class="btn-context-item text-danger" (click)="deleteSelectedZones()"
         (mousedown)="$event.stopPropagation()">
         <span class="icon-svg icon-trash context-item-icon"></span>
         <span class="context-item-text">
-          {{ isLine() ? 'Borrar líneas seleccionadas' : 'Borrar áreas seleccionadas' }} ({{ selectedShapeIndexes().size
-          }})
+          Borrar {{ plural }} seleccionadas ({{ selectedZoneIndexes().size }})
         </span>
       </button>
       } @else {
-      <button class="btn-context-item text-danger" (click)="deleteShape(menu.shapeIndex)"
+      <button type="button" class="btn-context-item text-danger" (click)="deleteZone(menu.zoneIndex)"
         (mousedown)="$event.stopPropagation()">
         <span class="icon-svg icon-trash context-item-icon"></span>
-        <span class="context-item-text">
-          {{ isLine() ? 'Borrar esta línea' : 'Borrar esta área' }}
-        </span>
+        <span class="context-item-text">Borrar esta {{ singular }}</span>
       </button>
       }
     </div>
     }
 
-    <!-- Badges Informativos de Distancia en Metros para Cuadrilátero A-B-C-D (distancia_a_b y distancia_b_c) -->
-    @if (isSpeedQuad()) {
-    @for (shape of shapes(); track shape.id; let sIdx = $index) {
-    @if (shape.isClosed && shape.points.length === 4) {
-    @for (eIdx of [0, 1, 2, 3]; track eIdx) {
-    @if (getSmartEdgeInfo(sIdx, eIdx); as edge) {
-    <div class="canvas-edge-badge" [class.badge-ab]="eIdx === 0" [class.badge-bc]="eIdx === 1"
-      [class.badge-cd]="eIdx === 2" [class.badge-da]="eIdx === 3" [style.left.px]="edge.x" [style.top.px]="edge.y">
+    <!-- Badges de distancia en metros por arista: cuadrilátero de velocidad (analítica) o calibración (zonas) -->
+    @for (edge of speedEdgeBadges(); track edge.key) {
+    <div class="canvas-edge-badge" [class.badge-ab]="edge.edgeIndex === 0" [class.badge-bc]="edge.edgeIndex === 1"
+      [class.badge-cd]="edge.edgeIndex === 2" [class.badge-da]="edge.edgeIndex === 3" [style.left.px]="edge.x"
+      [style.top.px]="edge.y">
+      <span class="badge-px">{{ edge.distanceMeters }} m</span>
+    </div>
+    }
+    @if (!isAnalytic()) {
+    @for (edge of calibrationEdgeBadges(); track $index) {
+    <div class="canvas-edge-badge" [style.left.px]="edge.x" [style.top.px]="edge.y">
       <span class="badge-px">{{ edge.distanceMeters }} m</span>
     </div>
     }
     }
-    }
-    }
-    }
 
-    <!-- Minibar Contextual Flotante de Atajos y Leyendas de Ayuda (Quick Help Bar) con Desvanecimiento por Proximidad -->
+    <!-- Barra flotante de atajos (Quick Help Bar): se aparta al acercar el cursor; no aparece en la vista de zonas -->
+    @if (currentMode() !== 'view') {
     <div #quickHelpBar class="canvas-quick-help-bar d-inline-flex align-items-center select-none"
-      [class.canvas-quick-help-bar--dodge]="isHelpBarDodgeActive()"
-      (click)="$event.stopPropagation()" (mousedown)="$event.stopPropagation()">
+      [class.canvas-quick-help-bar--dodge]="isHelpBarDodgeActive()" (click)="$event.stopPropagation()"
+      (mousedown)="$event.stopPropagation()">
       @if (isCanvasLocked()) {
       <span class="help-item opacity-75">
-        {{ shapes().length > 0 ? 'Geometría en modo solo lectura · Parámetros editables en el panel derecho' : 'Trazado
-        deshabilitado · Se requiere una captura activa de la cámara' }}
+        {{ zones().length > 0
+          ? 'Geometría en modo solo lectura · Parámetros editables en el panel derecho'
+          : 'Trazado deshabilitado · Se requiere una captura activa de la cámara' }}
       </span>
-      } @else if (activeOpenShape(); as active) {
-      <span class="help-drawing-pill">Trazando ({{ active.points.length }} pts)</span>
-      <span class="help-item">Clic para añadir punto · Clic en el primer punto para cerrar</span>
-      } @else if (selectedShapeIndexes().size > 0) {
-      <span class="help-item-highlight me-1"><kbd class="kbd-key">Supr</kbd> / <kbd class="kbd-key">Del</kbd> Eliminar
-        {{ selectedShapeIndexes().size > 1 ? selectedShapeIndexes().size + ' áreas' : 'área' }}</span>
-      <span class="help-sep">·</span>
-      <span class="help-item me-1"><kbd class="kbd-key">Shift + Clic</kbd> Selección múltiple</span>
-      <span class="help-sep">·</span>
-      <span class="help-item"><kbd class="kbd-key">Doble clic en punto</kbd> Eliminar punto</span>
       } @else {
-      <span class="help-item me-1"><kbd class="kbd-key">Clic en lienzo</kbd> {{ isLine() ? 'Crear línea' : 'Crear área'
-        }}</span>
-      @if (totalShapesCount() > 0) {
-      @if (isLine()) {
+      @if (activeOpenZone() === null && hoveredOverlapCount() >= 2) {
+      <span class="help-overlap-pill">{{ hoveredOverlapCount() }} superpuestas · Clic alterna · Clic derecho
+        elige</span>
       <span class="help-sep">·</span>
-      <span class="help-item me-1"><kbd class="kbd-key">Clic en A / B</kbd> Cambiar sentido ({{ strDirection }})</span>
       }
+      @if (activeOpenZone(); as active) {
+      <span class="help-drawing-pill">Trazando ({{ active.puntos.length }} pts)</span>
+      <span class="help-item">
+        Clic para añadir punto
+        @if (!alwaysShowVertices()) {
+        · Clic en el 1er punto para cerrar
+        }
+        @if (active.puntos.length > 0) {
+        <span class="help-sep">·</span>
+        <kbd class="kbd-key">Esc</kbd> Cancelar
+        }
+      </span>
+      } @else if (isCalibrationSelected() && calibrationPoints().length === 4) {
+      <span class="help-item-highlight me-1"><kbd class="kbd-key">Supr</kbd> Eliminar calibración</span>
       <span class="help-sep">·</span>
-      <span class="help-item me-1"><kbd class="kbd-key">Doble clic en punto</kbd> Eliminar punto</span>
+      <span class="help-item me-1"><kbd class="kbd-key">Arrastrar área / A-B-C-D</kbd> Ajustar</span>
       <span class="help-sep">·</span>
-      <span class="help-item"><kbd class="kbd-key">Clic derecho en área</kbd> Menú de opciones</span>
-      }
-      }
+      <span class="help-item me-1"><kbd class="kbd-key">Clic derecho</kbd> Menú</span>
+      <span class="help-sep">·</span>
+      <span class="help-item"><kbd class="kbd-key">Doble clic en punto</kbd> Eliminar</span>
+      } @else if (selectedZoneIndexes().size > 0) {
+        <span class="help-item-highlight me-1">
+          <kbd class="kbd-key">Supr</kbd> / <kbd class="kbd-key">Del</kbd> Eliminar
+          {{ selectedZoneIndexes().size > 1 ? selectedZoneIndexes().size + ' ' + plural : singular }}
+        </span>
+        <span class="help-sep">·</span>
+        <span class="help-item me-1"><kbd class="kbd-key">Shift + Clic</kbd> Selección múltiple</span>
+        <span class="help-sep">·</span>
+        <span class="help-item">
+          {{ selectedZoneIndexes().size === 1 && !alwaysShowVertices()
+            ? 'Arrastra vértices o usa +'
+            : 'Arrastra o borra en bloque' }}
+        </span>
+        } @else {
+        <span class="help-item me-1"><kbd class="kbd-key">Clic en lienzo</kbd> Crear {{ singular }}</span>
+        @if (zones().length > 0) {
+        @if (isAnalytic() && isLine()) {
+        <span class="help-sep">·</span>
+        <span class="help-item me-1"><kbd class="kbd-key">Clic en A / B</kbd> Cambiar sentido ({{ strDirection() }})</span>
+        }
+        <span class="help-sep">·</span>
+        <span class="help-item me-1"><kbd class="kbd-key">Clic en {{ singular }}</kbd> Editar puntos</span>
+        <span class="help-sep">·</span>
+        <span class="help-item"><kbd class="kbd-key">Clic derecho</kbd> Menú</span>
+        }
+        }
+        }
     </div>
+    }
   </div>
 </div>

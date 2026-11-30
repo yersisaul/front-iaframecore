@@ -8,18 +8,21 @@ import { UpdateUserUseCase } from '../../../core/domain/use-cases/update-user.us
 import { UpdateUserPasswordUseCase } from '../../../core/domain/use-cases/update-user-password.use-case';
 import { DeleteUserUseCase } from '../../../core/domain/use-cases/delete-user.use-case';
 import { UserService } from '../../../core/services/user.service';
-import { PermissionsService, BackendRol, BackendPermiso } from '../../../core/services/permissions.service';
+import { PermissionsService, BackendRol } from '../../../core/services/permissions.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
+import { LoggerService } from '../../../core/services/logger.service';
 import { User } from '../../../core/domain/entities/user.entity';
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
 import { SearchInputComponent } from '../../shared/search-input/search-input.component';
+import { FilterActionsComponent } from '../../shared/filter-actions/filter-actions.component';
+import { CustomSelectComponent, SelectOption } from '../../shared/custom-select/custom-select.component';
 
 @Component({
   selector: 'app-usuarios',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, ConfirmDeleteModalComponent, PageHeaderComponent, EmptyStateComponent, SearchInputComponent],
+  imports: [CommonModule, ReactiveFormsModule, ConfirmDeleteModalComponent, PageHeaderComponent, EmptyStateComponent, SearchInputComponent, FilterActionsComponent, CustomSelectComponent],
   templateUrl: './usuarios.html',
   styleUrl: './usuarios.css',
   host: {
@@ -27,6 +30,7 @@ import { SearchInputComponent } from '../../shared/search-input/search-input.com
   }
 })
 export class Usuarios implements OnInit, OnDestroy {
+  private readonly logger = inject(LoggerService);
   private getUsersUseCase = inject(GetUsersUseCase);
   private createUserUseCase = inject(CreateUserUseCase);
   private updateUserUseCase = inject(UpdateUserUseCase);
@@ -40,6 +44,8 @@ export class Usuarios implements OnInit, OnDestroy {
   readonly users = this.userService.users;
   readonly isLoading = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly actionError = signal<string | null>(null);
+  readonly modalFormError = signal<string | null>(null);
 
   // Tab navigation
   readonly activeTab = signal<'usuarios' | 'roles'>('usuarios');
@@ -63,6 +69,14 @@ export class Usuarios implements OnInit, OnDestroy {
 
   // Roles disponibles cargados dinámicamente desde el backend
   readonly availableRoles = this.permissionsService.allRoles;
+
+  readonly roleSelectOptions = computed<SelectOption[]>(() =>
+    this.availableRoles().map(rol => ({
+      value: rol.rol_id,
+      label: rol.nombre,
+      hint: (rol.descripcion || '').split(' || disabled:')[0].trim() || undefined
+    }))
+  );
 
   // Estado de edición de permisos (tab Roles)
   readonly selectedRoleForEdit = signal<BackendRol | null>(null);
@@ -421,11 +435,6 @@ export class Usuarios implements OnInit, OnDestroy {
   passwordForm!: FormGroup;
   createRoleForm!: FormGroup;
 
-  // Feedback Toast
-  readonly toastMessage = signal<string | null>(null);
-  readonly toastType = signal<'success' | 'error' | null>(null);
-  private toastTimeoutId: any;
-
   ngOnInit(): void {
     this.userService.isViewActive.set(true);
     this.permissionsService.isViewActive.set(true);
@@ -487,7 +496,7 @@ export class Usuarios implements OnInit, OnDestroy {
         this.isLoading.set(false);
       },
       error: (err) => {
-        console.error('Error loading users:', err);
+        this.logger.error('Error loading users:', err);
         this.errorMessage.set('No se pudieron cargar los usuarios.');
         this.isLoading.set(false);
       }
@@ -496,6 +505,7 @@ export class Usuarios implements OnInit, OnDestroy {
 
   // Register User Operations
   openRegisterModal(): void {
+    this.modalFormError.set(null);
     this.showRegisterPassword.set(false);
     // Default: último rol de la lista (típicamente el de menor privilegio)
     const defaultRolId = this.availableRoles().length > 0
@@ -506,6 +516,7 @@ export class Usuarios implements OnInit, OnDestroy {
   }
 
   closeRegisterModal(): void {
+    this.modalFormError.set(null);
     this.showRegisterPassword.set(false);
     this.showRegisterModal.set(false);
   }
@@ -516,6 +527,7 @@ export class Usuarios implements OnInit, OnDestroy {
       return;
     }
 
+    this.modalFormError.set(null);
     this.isSaving.set(true);
     const formVal = this.registerForm.value;
 
@@ -533,15 +545,14 @@ export class Usuarios implements OnInit, OnDestroy {
 
     this.createUserUseCase.execute(newUser).subscribe({
       next: () => {
-        this.showToast('Usuario registrado con éxito', 'success');
         this.closeRegisterModal();
         this.isSaving.set(false);
         this.loadUsers();
       },
       error: (err) => {
-        console.error('Error registering user:', err);
+        this.logger.error('Error registering user:', err);
         const detailMsg = err.error?.detail?.[0]?.msg || 'Error al registrar al nuevo usuario.';
-        this.showToast(detailMsg, 'error');
+        this.modalFormError.set(detailMsg);
         this.isSaving.set(false);
       }
     });
@@ -549,6 +560,7 @@ export class Usuarios implements OnInit, OnDestroy {
 
   // Edit User Operations
   openEditModal(user: User): void {
+    this.modalFormError.set(null);
     this.selectedUser.set(user);
     this.editForm.reset({
       email: user.email,
@@ -560,6 +572,7 @@ export class Usuarios implements OnInit, OnDestroy {
   }
 
   closeEditModal(): void {
+    this.modalFormError.set(null);
     this.showEditModal.set(false);
     this.selectedUser.set(null);
   }
@@ -567,6 +580,7 @@ export class Usuarios implements OnInit, OnDestroy {
   saveUser(): void {
     if (this.editForm.invalid || !this.selectedUser()) return;
 
+    this.modalFormError.set(null);
     this.isSaving.set(true);
     const formVal = this.editForm.value;
     const updatedFields: Partial<User> = {
@@ -581,14 +595,13 @@ export class Usuarios implements OnInit, OnDestroy {
     const userId = this.selectedUser()!.id;
     this.updateUserUseCase.execute(userId, updatedFields).subscribe({
       next: () => {
-        this.showToast('Usuario actualizado con éxito', 'success');
         this.closeEditModal();
         this.isSaving.set(false);
         this.loadUsers();
       },
       error: (err) => {
-        console.error('Error updating user:', err);
-        this.showToast('Error al actualizar datos del usuario.', 'error');
+        this.logger.error('Error updating user:', err);
+        this.modalFormError.set('Error al actualizar datos del usuario.');
         this.isSaving.set(false);
       }
     });
@@ -596,6 +609,7 @@ export class Usuarios implements OnInit, OnDestroy {
 
   // Password Operations
   openPasswordModal(user: User): void {
+    this.modalFormError.set(null);
     this.showOldPassword.set(false);
     this.showNewPassword.set(false);
     this.showConfirmPassword.set(false);
@@ -605,6 +619,7 @@ export class Usuarios implements OnInit, OnDestroy {
   }
 
   closePasswordModal(): void {
+    this.modalFormError.set(null);
     this.showOldPassword.set(false);
     this.showNewPassword.set(false);
     this.showConfirmPassword.set(false);
@@ -615,20 +630,20 @@ export class Usuarios implements OnInit, OnDestroy {
   changePassword(): void {
     if (this.passwordForm.invalid || !this.selectedUser()) return;
 
+    this.modalFormError.set(null);
     this.isSaving.set(true);
     const formVal = this.passwordForm.value;
     const userId = this.selectedUser()!.id;
 
     this.updateUserPasswordUseCase.execute(userId, formVal.oldPassword, formVal.newPassword).subscribe({
       next: () => {
-        this.showToast('Contraseña cambiada con éxito', 'success');
         this.closePasswordModal();
         this.isSaving.set(false);
       },
       error: (err) => {
-        console.error('Error changing password:', err);
+        this.logger.error('Error changing password:', err);
         const detailMsg = err.error?.detail?.[0]?.msg || 'La contraseña actual es incorrecta.';
-        this.showToast(detailMsg, 'error');
+        this.modalFormError.set(detailMsg);
         this.isSaving.set(false);
       }
     });
@@ -728,17 +743,18 @@ export class Usuarios implements OnInit, OnDestroy {
     const userToDelete = this.selectedUser();
     if (!userToDelete) return;
 
+    this.actionError.set(null);
     this.isSaving.set(true);
     this.deleteUserUseCase.execute(userToDelete.id).subscribe({
       next: () => {
-        this.showToast('Usuario eliminado con éxito', 'success');
         this.closeDeleteModal();
         this.isSaving.set(false);
         this.loadUsers();
       },
       error: (err) => {
-        console.error('Error deleting user:', err);
-        this.showToast('No se pudo eliminar al usuario.', 'error');
+        this.logger.error('Error deleting user:', err);
+        this.closeDeleteModal();
+        this.actionError.set('No se pudo eliminar al usuario.');
         this.isSaving.set(false);
       }
     });
@@ -760,10 +776,10 @@ export class Usuarios implements OnInit, OnDestroy {
     const rol = this.roleToDelete();
     if (!rol) return;
 
+    this.actionError.set(null);
     this.isDeletingRole.set(true);
     this.permissionsService.deleteRole(rol.rol_id).subscribe({
       next: () => {
-        this.showToast('Rol eliminado con éxito', 'success');
         this.closeDeleteRoleModal();
         this.isDeletingRole.set(false);
         // Limpiar selección si el rol eliminado era el seleccionado para editar
@@ -772,12 +788,13 @@ export class Usuarios implements OnInit, OnDestroy {
         }
       },
       error: (err) => {
-        console.error('Error deleting role:', err);
+        this.logger.error('Error deleting role:', err);
         const rawMsg: string = err.error?.detail || '';
         const errMsg = rawMsg.toLowerCase().includes('assigned to one or more users')
           ? 'No se puede eliminar el rol porque está asignado a uno o más usuarios.'
           : rawMsg || 'No se pudo eliminar el rol.';
-        this.showToast(errMsg, 'error');
+        this.closeDeleteRoleModal();
+        this.actionError.set(errMsg);
         this.isDeletingRole.set(false);
       }
     });
@@ -993,12 +1010,11 @@ export class Usuarios implements OnInit, OnDestroy {
       physicalPermisosList
     ).subscribe({
       next: () => {
-        this.showToast('Permisos actualizados con éxito', 'success');
         this.isSavingRole.set(false);
       },
       error: (err) => {
-        console.error('Error updating role permission in real-time:', err);
-        this.showToast('Error al actualizar el permiso.', 'error');
+        this.logger.error('Error updating role permission in real-time:', err);
+        this.actionError.set('Error al actualizar el permiso.');
         // Revertir el estado local en caso de error
         this.selectRoleForEdit(rol);
       }
@@ -1044,6 +1060,7 @@ export class Usuarios implements OnInit, OnDestroy {
   }
 
   openCreateRoleModal(): void {
+    this.modalFormError.set(null);
     this.createRoleForm.reset({
       nombre: '',
       descripcion: ''
@@ -1052,12 +1069,14 @@ export class Usuarios implements OnInit, OnDestroy {
   }
 
   closeCreateRoleModal(): void {
+    this.modalFormError.set(null);
     this.showCreateRoleModal.set(false);
   }
 
   createRoleSubmit(): void {
     if (this.createRoleForm.invalid) return;
 
+    this.modalFormError.set(null);
     this.isSaving.set(true);
     const { nombre, descripcion } = this.createRoleForm.value;
     const permissions: string[] = [];
@@ -1075,13 +1094,12 @@ export class Usuarios implements OnInit, OnDestroy {
 
     this.permissionsService.createRole(nombre, descripcion, permissions).subscribe({
       next: () => {
-        this.showToast('Rol creado con éxito', 'success');
         this.closeCreateRoleModal();
         this.isSaving.set(false);
       },
       error: (err) => {
-        console.error('Error creating role:', err);
-        this.showToast('Error al crear el rol.', 'error');
+        this.logger.error('Error creating role:', err);
+        this.modalFormError.set('Error al crear el rol.');
         this.isSaving.set(false);
       }
     });
@@ -1095,17 +1113,5 @@ export class Usuarios implements OnInit, OnDestroy {
 
   resetSearchAndFilter(): void {
     this.onResetFilters();
-  }
-
-  private showToast(msg: string, type: 'success' | 'error'): void {
-    if (this.toastTimeoutId) {
-      clearTimeout(this.toastTimeoutId);
-    }
-    this.toastMessage.set(msg);
-    this.toastType.set(type);
-    this.toastTimeoutId = setTimeout(() => {
-      this.toastMessage.set(null);
-      this.toastType.set(null);
-    }, 4000);
   }
 }

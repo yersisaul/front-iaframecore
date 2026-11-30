@@ -1,32 +1,34 @@
 <div class="analytic-actions-builder-wrapper card p-3 border shadow-sm" [class.has-open-dropdown]="isDropdownOpen()">
-  <!-- Fila Superior: Título a la izquierda, Botón + Añadir Acción a la derecha -->
-  <div class="d-flex align-items-center justify-content-between mb-2">
-    <div class="d-flex align-items-center gap-2">
+  <!-- Cabecera: título + contador a la izquierda, botón «Añadir» a la derecha -->
+  <div class="actions-header d-flex align-items-center justify-content-between gap-2">
+    <div class="d-flex align-items-center gap-2 min-w-0">
       <span class="section-badge-dot bg-primary"></span>
-      <label class="form-section-title text-uppercase fw-bold text-muted small mb-0">
-        5. Acciones Programadas
+      <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0 text-truncate">
+        Acciones Programadas
       </label>
     </div>
 
     <!-- Dropdown Angular Signal para Añadir Acción (Detección de espacio vertical arriba/abajo) -->
-    <div class="position-relative" [class.z-3]="isDropdownOpen()">
-      <button type="button" class="btn-header-primary btn-action-add-trigger py-1 px-3"
-        (click)="toggleDropdown($event)">
-        <span class="icon-svg icon-plus icon-micro"
-          style="width: 0.8125rem; height: 0.8125rem; background-color: currentColor;"></span>
-        <span>Añadir</span>
+    <div class="position-relative flex-shrink-0" [class.z-3]="isDropdownOpen()">
+      <button type="button" class="btn-action-add-trigger" [class.is-open]="isDropdownOpen()"
+        [attr.aria-expanded]="isDropdownOpen()" aria-haspopup="menu" (click)="toggleDropdown($event)">
+        <span class="icon-svg icon-plus icon-micro" aria-hidden="true"></span>
+        <span>Añadir acción</span>
       </button>
 
       @if (isDropdownOpen()) {
       <ul
         class="dropdown-menu actions-dropdown-menu dropdown-menu-end show shadow-lg rounded-3 p-1 border position-absolute end-0 z-3"
-        [class.actions-dropdown-up]="dropdownPlacement() === 'up'"
+        role="menu" [class.actions-dropdown-up]="dropdownPlacement() === 'up'"
         [class.actions-dropdown-down]="dropdownPlacement() === 'down'" (click)="$event.stopPropagation()">
         @for (item of actionTypes; track item.type) {
-        <li>
-          <a class="dropdown-menu-item cursor-pointer px-3 py-2 text-paragraph-sm d-block text-body text-decoration-none rounded-2"
+        <li role="none">
+          <a class="action-ui dropdown-menu-item cursor-pointer text-paragraph-sm text-body text-decoration-none" role="menuitem"
             (click)="selectActionType(item.type)">
-            {{ item.label }}
+            <span class="menu-item-icon" aria-hidden="true">
+              <span class="icon-svg" [ngClass]="item.icon"></span>
+            </span>
+            <span class="menu-item-label">{{ item.label }}</span>
           </a>
         </li>
         }
@@ -35,23 +37,26 @@
     </div>
   </div>
 
-  <!-- Texto Explicativo en su propia línea debajo del encabezado -->
+  <!-- Estado vacío -->
   @if (actionsList().length === 0) {
-  <span class="text-muted text-nano d-block mb-1 mt-2">
-    Presiona + Añadir Acción para agregar triggers.
-  </span>
+  <div class="actions-empty">
+    <span class="actions-empty-icon" aria-hidden="true"><span class="icon-svg icon-clock"></span></span>
+    <span class="actions-empty-title">Sin acciones programadas</span>
+    <span class="actions-empty-hint">Usa «Añadir acción» para agregar disparadores. Se ejecutan en el orden
+      listado.</span>
+  </div>
   }
 
   @if (actionsList().length > 0) {
-  <div class="d-flex flex-column gap-3 mt-2">
+  <div class="actions-list d-flex flex-column gap-2">
     @for (actionItem of actionsList(); track actionItem.idIndex; let idx = $index) {
-    <div class="action-rule-card d-flex align-items-center p-3 rounded-3 border bg-surface transition-all"
-      [attr.data-action-index]="idx" [class.is-draggable]="actionsList().length > 1"
-      [class.is-dragging]="draggedIndex() === idx" [class.no-anim]="isTransitionDisabled()"
+    <div class="action-rule-card d-flex align-items-center p-3 transition-all" [attr.data-action-index]="idx"
+      [class.is-draggable]="actionsList().length > 1" [class.is-dragging]="draggedIndex() === idx"
+      [class.no-anim]="isTransitionDisabled()"
       [class.has-open-field-dropdown]="activeOpenDropdown()?.actionIndex === idx"
       [style.transform]="getCardTransform(idx)" (pointerdown)="startPointerDrag(idx, $event)">
 
-      <!-- Agarrador Draggable (Solo SVG sin cuadro envolvente en área izquierda) -->
+      <!-- Agarrador Draggable (solo el icono, sin franja ni contenedor) -->
       @if (actionsList().length > 1) {
       <div
         class="drag-grip-standalone d-flex align-items-center justify-content-center me-2 flex-shrink-0 align-self-stretch"
@@ -62,9 +67,13 @@
 
       <!-- Contenido y Textos del Card -->
       <div class="action-card-content flex-grow-1 min-w-0">
-        <!-- Encabezado de la Tarjeta (Tipo de Acción + Eliminar) -->
-        <div class="action-card-header d-flex align-items-center justify-content-between ps-2">
-          <span class="font-bold text-paragraph-sm text-body text-truncate select-none">{{ actionItem.tipo }}</span>
+        <!-- Encabezado de la tarjeta (icono del tipo + nombre con su secuencia + eliminar) -->
+        <div class="action-card-header d-flex align-items-center justify-content-between gap-2 ps-2">
+          <span class="d-flex align-items-center gap-2 min-w-0">
+            <span class="icon-svg action-type-icon flex-shrink-0" [ngClass]="actionIcon(actionItem.tipo)"
+              aria-hidden="true"></span>
+            <span class="action-ui font-bold text-paragraph-sm text-body text-truncate select-none">{{ actionItem.tipo }}</span>
+          </span>
 
           <button type="button" class="icon-svg icon-trash remove-action-btn flex-shrink-0" (click)="removeAction(idx)"
             title="Eliminar Acción" aria-label="Eliminar acción">
@@ -72,11 +81,15 @@
         </div>
 
         <!-- Formularios Específicos por Tipo de Acción -->
+        @if (actionItem.tipo.startsWith('Ventana emergente') || actionItem.tipo.startsWith('Grabar video')) {
+        <span class="action-no-config">Sin configuración adicional.</span>
+        }
+
         @if (actionItem.tipo.startsWith('Activar analisis') || actionItem.tipo.startsWith('Desactivar analisis')) {
         <div class="mt-2 w-100 min-w-0">
           @if (!actionItem.accion.analitica) {
           <button type="button"
-            class="btn-target-selector-trigger w-100 d-flex align-items-center justify-content-between px-3 py-2 rounded-3 border transition-all cursor-pointer select-none"
+            class="action-ui btn-target-selector-trigger w-100 d-flex align-items-center justify-content-between px-3 py-2 rounded-3 border transition-all cursor-pointer select-none"
             [class.is-warning]="highlightErrors" (click)="openAnalyticSelectModal(actionItem)"
             [title]="highlightErrors ? 'Selección requerida: Elige la analítica objetivo' : 'Seleccionar analítica objetivo'">
             <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1 overflow-hidden me-2">
@@ -97,7 +110,7 @@
           </button>
           } @else {
           <div
-            class="btn-target-selector-trigger is-selected w-100 d-flex align-items-center justify-content-between px-2 py-2 rounded-3 border transition-all cursor-pointer select-none"
+            class="action-ui btn-target-selector-trigger is-selected w-100 d-flex align-items-center justify-content-between px-2 py-2 rounded-3 border transition-all cursor-pointer select-none"
             (click)="openAnalyticSelectModal(actionItem)"
             [title]="getSelectedAnalyticMeta(actionItem) || 'Clic para cambiar analítica objetivo'">
             <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1 overflow-hidden me-2">
@@ -133,7 +146,7 @@
 
         @if (actionItem.tipo.startsWith('Voz de sistema')) {
         <div class="mt-2">
-          <label class="form-label text-muted small font-semibold mb-2 ps-2">Mensaje TTS (Audio de Voz de
+          <label class="action-ui form-label text-muted small font-semibold mb-2 ps-2">Mensaje TTS (Audio de Voz de
             Sistema)</label>
 
           <!-- Toggle Pill homologado con event-detail-modal.component.html -->
@@ -151,7 +164,7 @@
           </div>
 
           @if (getVoiceMode(actionItem) === 'custom') {
-          <textarea class="form-control text-paragraph-sm rounded-3 mt-3" rows="2"
+          <textarea class="action-ui form-control text-paragraph-sm rounded-3 mt-3" rows="2"
             [(ngModel)]="actionItem.accion.contenido" (ngModelChange)="emitActions()"
             placeholder="Ingrese el texto personalizado a sintetizar por voz..."></textarea>
           } @else {
@@ -163,9 +176,10 @@
 
         @if (actionItem.tipo.startsWith('Tiempo de espera')) {
         <div class="mt-2">
-          <label class="form-label text-muted small font-semibold mb-1 ps-2">Tiempo de Espera (segundos)</label>
-          <input type="number" class="form-control text-paragraph-sm rounded-3" min="1" max="3600"
-            [(ngModel)]="actionItem.accion.tiempo" (ngModelChange)="emitActions()" />
+          <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Tiempo de Espera</label>
+          <app-metric-input unit="seg" [min]="1" [max]="3600" [value]="actionItem.accion.tiempo"
+            (valueChange)="actionItem.accion.tiempo = $event; emitActions()">
+          </app-metric-input>
         </div>
         }
 
@@ -177,25 +191,25 @@
         }
 
         @if (actionItem.tipo.startsWith('Evento a VMS NX')) {
-        <div class="row g-2.5 mt-1 align-inputs-bottom">
+        <div class="row g-2 mt-1 align-inputs-bottom">
           <div class="col-md-6">
-            <label class="form-label text-muted small font-semibold mb-1 ps-2">IP Servidor NX Witness</label>
-            <input type="text" class="form-control text-paragraph-sm font-monospace rounded-3"
+            <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">IP Servidor NX Witness</label>
+            <input type="text" class="action-ui form-control text-paragraph-sm font-monospace rounded-3"
               [(ngModel)]="actionItem.accion.ip_server_nx" (ngModelChange)="emitActions()" />
           </div>
           <div class="col-md-6">
-            <label class="form-label text-muted small font-semibold mb-1 ps-2">Caption / Etiqueta Evento</label>
-            <input type="text" class="form-control text-paragraph-sm rounded-3" [(ngModel)]="actionItem.accion.caption"
+            <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Caption / Etiqueta Evento</label>
+            <input type="text" class="action-ui form-control text-paragraph-sm rounded-3" [(ngModel)]="actionItem.accion.caption"
               (ngModelChange)="emitActions()" />
           </div>
           <div class="col-md-6">
-            <label class="form-label text-muted small font-semibold mb-1 ps-2">Usuario NX</label>
-            <input type="text" class="form-control text-paragraph-sm rounded-3" [(ngModel)]="actionItem.accion.usuario"
+            <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Usuario NX</label>
+            <input type="text" class="action-ui form-control text-paragraph-sm rounded-3" [(ngModel)]="actionItem.accion.usuario"
               (ngModelChange)="emitActions()" />
           </div>
           <div class="col-md-6">
-            <label class="form-label text-muted small font-semibold mb-1 ps-2">Contraseña NX</label>
-            <input type="password" class="form-control text-paragraph-sm rounded-3"
+            <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Contraseña NX</label>
+            <input type="password" class="action-ui form-control text-paragraph-sm rounded-3"
               [(ngModel)]="actionItem.accion.password" (ngModelChange)="emitActions()" />
           </div>
         </div>
@@ -203,178 +217,75 @@
 
         <!-- Formulario: Ir a Preset -->
         @if (actionItem.tipo.startsWith('Ir a Preset')) {
-        <div class="row g-2.5 mt-1 align-inputs-bottom">
+        <div class="row g-2 mt-1 align-inputs-bottom">
           <!-- Dropdown Preset (Nombre) -->
           <div class="col-12 position-relative">
-            <label class="form-label text-muted small font-semibold mb-1 ps-2">Preset</label>
-            <button type="button" class="custom-action-dropdown-trigger" data-field="preset"
-              [class.is-open]="isFieldDropdownOpen(idx, 'preset')" [disabled]="isLoadingPresets()"
-              (click)="toggleFieldDropdown(idx, 'preset', $event)">
-              <span class="text-truncate flex-grow-1 text-start" [class.text-muted]="!actionItem.accion.preset">
-                @if (isLoadingPresets()) {
-                <span class="spinner-border spinner-border-sm me-1 text-primary align-middle" role="status"></span>
-                <span>Cargando presets...</span>
-                } @else {
-                {{ actionItem.accion.preset || 'Seleccionar preset...' }}
-                }
-              </span>
-              <span class="icon-svg icon-chevron-down dropdown-chevron ms-1.5 flex-shrink-0"
-                style="width: 0.75rem; height: 0.75rem;"></span>
-            </button>
-
-            @if (isFieldDropdownOpen(idx, 'preset')) {
-            <div class="custom-action-dropdown-menu shadow-lg"
-              [class.custom-dropdown-up]="isFieldDropdownUp(idx, 'preset')"
-              [class.custom-dropdown-down]="!isFieldDropdownUp(idx, 'preset')"
-              (pointerdown)="$event.stopPropagation()"
-              (click)="$event.stopPropagation()">
-              @if (ptzPresets().length === 0) {
-              <div class="dropdown-empty-state py-2 px-3 text-muted text-nano">
-                Sin presets configurados
-              </div>
-              } @else {
-              @for (preset of ptzPresets(); track preset.token) {
-              <button type="button" class="dropdown-option-item w-100 border-0 bg-transparent text-start"
-                [class.is-selected]="actionItem.accion.preset === preset.name"
-                (click)="selectPreset(actionItem, preset, $event)">
-                <span class="option-name text-truncate me-2">{{ preset.name }}</span>
-                <span class="dropdown-token-badge flex-shrink-0">Token {{ preset.token }}</span>
-              </button>
-              }
-              }
-            </div>
-            }
+            <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Preset</label>
+            <app-custom-select variant="field" ariaLabel="Preset PTZ"
+              [placeholder]="isLoadingPresets() ? 'Cargando presets...' : 'Seleccionar preset...'"
+              emptyText="Sin presets configurados" [disabled]="isLoadingPresets()"
+              [options]="presetSelectOptions()" [value]="actionItem.accion.preset || null"
+              (openChange)="onCustomFieldOpenChange(idx, 'preset', $event)"
+              (valueChange)="onPresetSelected(actionItem, $event)">
+            </app-custom-select>
           </div>
         </div>
         }
 
         <!-- Formulario: Activar salida digital -->
         @if (actionItem.tipo.startsWith('Activar salida digital')) {
-        <div class="row g-2.5 mt-1 align-inputs-bottom">
+        <div class="row g-2 mt-1 align-inputs-bottom">
           <!-- Fila 1: Salida Digital (col-12) -->
           <div class="col-12 position-relative mb-2">
-            <label class="form-label text-muted small font-semibold mb-1 ps-2">Salida Digital</label>
-            <button type="button" class="custom-action-dropdown-trigger" data-field="salida_token"
-              [class.is-open]="isFieldDropdownOpen(idx, 'salida_token')" [disabled]="isLoadingOutputs()"
-              (click)="toggleFieldDropdown(idx, 'salida_token', $event)">
-              <span class="text-truncate flex-grow-1 text-start" [class.text-muted]="!actionItem.accion.salida_token">
-                @if (isLoadingOutputs()) {
-                <span class="spinner-border spinner-border-sm me-1 text-primary align-middle" role="status"></span>
-                <span>Cargando salidas...</span>
-                } @else {
-                {{ getDigitalOutputLabel(actionItem.accion.salida_token) || 'Seleccionar salida...' }}
-                }
-              </span>
-              <span class="icon-svg icon-chevron-down dropdown-chevron ms-1.5 flex-shrink-0"
-                style="width: 0.75rem; height: 0.75rem;"></span>
-            </button>
-
-            @if (isFieldDropdownOpen(idx, 'salida_token')) {
-            <div class="custom-action-dropdown-menu shadow-lg"
-              [class.custom-dropdown-up]="isFieldDropdownUp(idx, 'salida_token')"
-              [class.custom-dropdown-down]="!isFieldDropdownUp(idx, 'salida_token')"
-              (pointerdown)="$event.stopPropagation()"
-              (click)="$event.stopPropagation()">
-              @if (digitalOutputs().length === 0) {
-              <div class="dropdown-empty-state py-2 px-3 text-muted text-nano">
-                Sin salidas digitales disponibles
-              </div>
-              } @else {
-              @for (output of digitalOutputs(); track output.token) {
-              <button type="button" class="dropdown-option-item w-100 border-0 bg-transparent text-start"
-                [class.is-selected]="actionItem.accion.salida_token === output.token"
-                (click)="selectDigitalOutput(actionItem, output, $event)">
-                <span class="option-name text-truncate me-2">{{ output.modo || output.token }}</span>
-                <span class="dropdown-token-badge flex-shrink-0">{{ output.token }}</span>
-              </button>
-              }
-              }
-            </div>
-            }
+            <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Salida Digital</label>
+            <app-custom-select variant="field" ariaLabel="Salida digital"
+              [placeholder]="isLoadingOutputs() ? 'Cargando salidas...' : 'Seleccionar salida...'"
+              emptyText="Sin salidas digitales disponibles" [disabled]="isLoadingOutputs()"
+              [options]="digitalOutputSelectOptions()" [value]="actionItem.accion.salida_token || null"
+              (openChange)="onCustomFieldOpenChange(idx, 'salida_token', $event)"
+              (valueChange)="onDigitalOutputSelected(actionItem, $event)">
+            </app-custom-select>
           </div>
 
           <!-- Fila 2: Estado (col-6) -->
           <div class="col-6 position-relative">
-            <label class="form-label text-muted small font-semibold mb-1 ps-2">Estado</label>
-            <button type="button" class="custom-action-dropdown-trigger" data-field="estado"
-              [class.is-open]="isFieldDropdownOpen(idx, 'estado')" (click)="toggleFieldDropdown(idx, 'estado', $event)">
-              <span class="text-truncate flex-grow-1 text-start">
-                {{ actionItem.accion.estado === 'desactivar' ? 'Desactivar' : 'Activar' }}
-              </span>
-              <span class="icon-svg icon-chevron-down dropdown-chevron ms-1.5 flex-shrink-0"
-                style="width: 0.75rem; height: 0.75rem;"></span>
-            </button>
-
-            @if (isFieldDropdownOpen(idx, 'estado')) {
-            <div class="custom-action-dropdown-menu shadow-lg"
-              [class.custom-dropdown-up]="isFieldDropdownUp(idx, 'estado')"
-              [class.custom-dropdown-down]="!isFieldDropdownUp(idx, 'estado')"
-              (pointerdown)="$event.stopPropagation()"
-              (click)="$event.stopPropagation()">
-              <button type="button" class="dropdown-option-item w-100 border-0 bg-transparent text-start"
-                [class.is-selected]="actionItem.accion.estado !== 'desactivar'"
-                (click)="selectEstadoSalida(actionItem, 'activar', $event)">
-                <span class="option-name font-semibold">Activar</span>
-              </button>
-              <button type="button" class="dropdown-option-item w-100 border-0 bg-transparent text-start"
-                [class.is-selected]="actionItem.accion.estado === 'desactivar'"
-                (click)="selectEstadoSalida(actionItem, 'desactivar', $event)">
-                <span class="option-name font-semibold">Desactivar</span>
-              </button>
-            </div>
-            }
+            <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Estado</label>
+            <app-custom-select variant="field" ariaLabel="Estado de salida digital"
+              [options]="estadoSelectOptions" [value]="actionItem.accion.estado === 'desactivar' ? 'desactivar' : 'activar'"
+              (openChange)="onCustomFieldOpenChange(idx, 'estado', $event)"
+              (valueChange)="selectEstadoSalida(actionItem, $event)">
+            </app-custom-select>
           </div>
 
           <!-- Fila 2: Duración (col-6) -->
           <div class="col-6">
-            <label class="form-label text-muted small font-semibold mb-1 ps-2">Duración (segundos)</label>
-            <input type="number" class="form-control text-paragraph-sm rounded-3" min="1" max="3600"
-              [(ngModel)]="actionItem.accion.duracion_s" (ngModelChange)="emitActions()" />
+            <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Duración</label>
+            <app-metric-input unit="seg" [min]="1" [max]="3600" [value]="actionItem.accion.duracion_s"
+              (valueChange)="actionItem.accion.duracion_s = $event; emitActions()">
+            </app-metric-input>
           </div>
         </div>
         }
 
         <!-- Formulario: Autotracking PTZ -->
         @if (actionItem.tipo.startsWith('Autotracking PTZ')) {
-        <div class="row g-2.5 mt-1 align-inputs-bottom">
+        <div class="row g-2 mt-1 align-inputs-bottom">
           <!-- Columna 1: Retorno (col-6) -->
           <div class="col-6 position-relative">
-            <label class="form-label text-muted small font-semibold mb-1 ps-2">Retorno</label>
-            <button type="button" class="custom-action-dropdown-trigger" data-field="retorno"
-              [class.is-open]="isFieldDropdownOpen(idx, 'retorno')"
-              (click)="toggleFieldDropdown(idx, 'retorno', $event)">
-              <span class="text-truncate flex-grow-1 text-start">
-                {{ actionItem.accion.retorno === false ? 'Inactivo' : 'Activo' }}
-              </span>
-              <span class="icon-svg icon-chevron-down dropdown-chevron ms-1.5 flex-shrink-0"
-                style="width: 0.75rem; height: 0.75rem;"></span>
-            </button>
-
-            @if (isFieldDropdownOpen(idx, 'retorno')) {
-            <div class="custom-action-dropdown-menu shadow-lg"
-              [class.custom-dropdown-up]="isFieldDropdownUp(idx, 'retorno')"
-              [class.custom-dropdown-down]="!isFieldDropdownUp(idx, 'retorno')"
-              (pointerdown)="$event.stopPropagation()"
-              (click)="$event.stopPropagation()">
-              <button type="button" class="dropdown-option-item w-100 border-0 bg-transparent text-start"
-                [class.is-selected]="actionItem.accion.retorno !== false"
-                (click)="selectRetornoAutotracking(actionItem, true, $event)">
-                <span class="option-name font-semibold">Activo</span>
-              </button>
-              <button type="button" class="dropdown-option-item w-100 border-0 bg-transparent text-start"
-                [class.is-selected]="actionItem.accion.retorno === false"
-                (click)="selectRetornoAutotracking(actionItem, false, $event)">
-                <span class="option-name font-semibold">Inactivo</span>
-              </button>
-            </div>
-            }
+            <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Retorno</label>
+            <app-custom-select variant="field" ariaLabel="Retorno de autotracking"
+              [options]="retornoSelectOptions" [value]="actionItem.accion.retorno === false ? false : true"
+              (openChange)="onCustomFieldOpenChange(idx, 'retorno', $event)"
+              (valueChange)="selectRetornoAutotracking(actionItem, $event)">
+            </app-custom-select>
           </div>
 
           <!-- Columna 2: Duración (col-6) -->
           <div class="col-6">
-            <label class="form-label text-muted small font-semibold mb-1 ps-2">Duración (segundos)</label>
-            <input type="number" class="form-control text-paragraph-sm rounded-3" min="1" max="3600"
-              [(ngModel)]="actionItem.accion.duracion_s" (ngModelChange)="emitActions()" />
+            <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Duración</label>
+            <app-metric-input unit="seg" [min]="1" [max]="3600" [value]="actionItem.accion.duracion_s"
+              (valueChange)="actionItem.accion.duracion_s = $event; emitActions()">
+            </app-metric-input>
           </div>
         </div>
         }
@@ -432,7 +343,7 @@
 
         <!-- Filtro por Tipo de Analítica -->
         <div class="filter-dropdown-wrapper position-relative flex-shrink-0">
-          <button type="button" class="modal-filter-pill d-flex align-items-center gap-2"
+          <button type="button" class="btn btn-filter-dropdown d-flex align-items-center gap-2"
             [class.active]="modalTypeFilter() !== 'all'" (click)="toggleTypeFilterDropdown($event)">
             <span class="icon-svg icon-activity filter-icon" style="width: 14px; height: 14px;"></span>
             <span>Tipo: {{ modalTypeFilter() === 'all' ? 'Todos' : modalTypeFilter() }}</span>
@@ -441,8 +352,8 @@
           </button>
 
           @if (showTypeFilterDropdown()) {
-          <div class="modal-filter-dropdown-menu p-2 show position-absolute end-0 mt-1 shadow-sm"
-            style="z-index: 1060; min-width: 200px;" (click)="$event.stopPropagation()">
+          <div class="filter-dropdown-menu p-2 scrollable-menu"
+            style="z-index: 1060; min-width: 200px; left: auto; right: 0;" (click)="$event.stopPropagation()">
             <button type="button" class="dropdown-item py-1.5 px-3 rounded" [class.active]="modalTypeFilter() === 'all'"
               (click)="selectTypeFilter('all', $event)">
               Todos los Tipos
@@ -459,7 +370,7 @@
 
         <!-- Filtro por Estado de Analítica (Crítico para Activar / Desactivar) -->
         <div class="filter-dropdown-wrapper position-relative flex-shrink-0">
-          <button type="button" class="modal-filter-pill d-flex align-items-center gap-2"
+          <button type="button" class="btn btn-filter-dropdown d-flex align-items-center gap-2"
             [class.active]="modalStatusFilter() !== 'all'" (click)="toggleStatusFilterDropdown($event)">
             <span class="status-dot-mini" [class.bg-success]="modalStatusFilter() === 'active'"
               [class.bg-secondary]="modalStatusFilter() === 'inactive'"
@@ -470,8 +381,8 @@
           </button>
 
           @if (showStatusFilterDropdown()) {
-          <div class="modal-filter-dropdown-menu p-2 show position-absolute end-0 mt-1 shadow-sm"
-            style="z-index: 1060; min-width: 170px;" (click)="$event.stopPropagation()">
+          <div class="filter-dropdown-menu p-2 scrollable-menu"
+            style="z-index: 1060; min-width: 170px; left: auto; right: 0;" (click)="$event.stopPropagation()">
             <button type="button" class="dropdown-item py-1.5 px-3 rounded"
               [class.active]="modalStatusFilter() === 'all'" (click)="selectStatusFilter('all', $event)">
               Todos los Estados

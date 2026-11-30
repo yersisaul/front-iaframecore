@@ -277,7 +277,6 @@
 /* ═══════════════════════════════════════════════════════════════════
    DARK MODE OVERRIDES
    ═══════════════════════════════════════════════════════════════════ */
-::ng-deep .dark .btn-action:hover,
-::ng-deep [data-bs-theme="dark"] .btn-action:hover {
+:host-context([data-bs-theme="dark"]) .btn-action:hover {
   background-color: rgba(255, 255, 255, 0.06);
 }

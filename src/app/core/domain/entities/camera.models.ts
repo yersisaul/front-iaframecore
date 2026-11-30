@@ -1,4 +1,5 @@
 import { parseUtcDate } from '../../utils/date-utils';
+import type { SceneZoneMap } from './scene-rule.models';
 
 export interface CameraLocation {
   lat: number | string;
@@ -70,6 +71,7 @@ export interface Camera {
   selectedProfileToken?: string;
   ptzMode?: PtzMode;
   proveedorDetecciones?: ProveedorDetecciones;
+  sceneZones?: SceneZoneMap | null;
 }
 
 export interface CameraDTO {
@@ -98,6 +100,7 @@ export interface CameraDTO {
   selected_profile_token?: string;
   ptz_mode?: string;
   proveedor_detecciones?: string;
+  scene_zones?: SceneZoneMap | null;
 }
 
 export interface CameraFrontendCreateRequest {
@@ -184,7 +187,8 @@ export class CameraMapper {
       selectedStream: dto.selected_stream !== undefined ? dto.selected_stream : dto.selectedStream,
       selectedProfileToken: dto.selected_profile_token || dto.selectedProfileToken || undefined,
       ptzMode: dto.ptz_mode || dto.ptzMode || undefined,
-      proveedorDetecciones: dto.proveedor_detecciones || dto.proveedorDetecciones || undefined
+      proveedorDetecciones: dto.proveedor_detecciones || dto.proveedorDetecciones || undefined,
+      sceneZones: dto.scene_zones
     };
   }
 }

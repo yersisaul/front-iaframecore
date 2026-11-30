@@ -4,7 +4,6 @@ import {
   OnDestroy,
   AfterViewInit,
   inject,
-  signal,
   computed,
   effect,
   Input,
@@ -14,6 +13,8 @@ import {
   ViewEncapsulation,
   ElementRef
 } from '@angular/core';
+import { getAnalyticEventColor, getAnalyticEventLabel } from '../../../core/utils/analytic-display.util';
+import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { MonitoringStateService, GridSlot } from '../../../core/services/monitoring-state.service';
 import { Camera } from '../../../core/domain/entities/camera.models';
@@ -31,6 +32,9 @@ import { MediaUrlPipe } from '../pipes/media-url.pipe';
   encapsulation: ViewEncapsulation.None
 })
 export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewInit {
+  readonly getAnalyticColor = getAnalyticEventColor;
+  readonly getAnalyticLabel = getAnalyticEventLabel;
+  private readonly logger = inject(LoggerService);
   public monitoringStateService = inject(MonitoringStateService);
   private elementRef = inject(ElementRef);
 
@@ -329,7 +333,7 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
 
   onVideoPlaying(slotId: string, event: Event): void {
     const video = event.target as HTMLVideoElement;
-    console.log(`%c[CameraGridCanvas Slot ${slotId}] Evento 'playing' disparado -> Dimensiones de video: ${video?.videoWidth}x${video?.videoHeight}, currentTime: ${video?.currentTime}`, 'color: #2ed573; font-weight: bold;');
+    this.logger.debug(`%c[CameraGridCanvas Slot ${slotId}] Evento 'playing' disparado -> Dimensiones de video: ${video?.videoWidth}x${video?.videoHeight}, currentTime: ${video?.currentTime}`, 'color: #2ed573; font-weight: bold;');
     if (video && (!video.paused || video.videoWidth > 0 || video.currentTime > 0 || video.readyState >= 2 || !!video.srcObject)) {
       this.monitoringStateService.setSlotVideoPlaying(slotId, true);
     }
@@ -337,19 +341,19 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
 
   onVideoLoadedData(slotId: string, event: Event): void {
     const video = event.target as HTMLVideoElement;
-    console.log(`[CameraGridCanvas Slot ${slotId}] Evento 'loadeddata' / frame recibido -> Dimensiones: ${video?.videoWidth}x${video?.videoHeight}`);
+    this.logger.debug(`[CameraGridCanvas Slot ${slotId}] Evento 'loadeddata' / frame recibido -> Dimensiones: ${video?.videoWidth}x${video?.videoHeight}`);
     if (video && (!video.paused || video.videoWidth > 0 || video.readyState >= 2 || !!video.srcObject)) {
       this.monitoringStateService.setSlotVideoPlaying(slotId, true);
     }
   }
 
   onVideoPaused(slotId: string): void {
-    console.log(`[CameraGridCanvas Slot ${slotId}] Evento 'pause' o 'waiting' disparado`);
+    this.logger.debug(`[CameraGridCanvas Slot ${slotId}] Evento 'pause' o 'waiting' disparado`);
     this.monitoringStateService.setSlotVideoPlaying(slotId, false);
   }
 
   onVideoError(slotId: string, event: Event): void {
-    console.error(`[CameraGridCanvas Slot ${slotId}] Error en elemento <video>:`, event);
+    this.logger.error(`[CameraGridCanvas Slot ${slotId}] Error en elemento <video>:`, event);
     this.monitoringStateService.setSlotVideoPlaying(slotId, false);
   }
 
@@ -398,24 +402,6 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
       return this.isFeedPausedFn(cameraName);
     }
     return !!this.pausedFeeds[cameraName] || !!this.flashEffects[cameraName + '_paused'];
-  }
-
-  getAnalyticColor(analitica: string): string {
-    if (!analitica) return 'var(--primary)';
-    const lower = analitica.toLowerCase();
-    if (lower.includes('trafico') || lower.includes('tráfico')) return '#6366f1';
-    if (lower.includes('aforo')) return '#f59e0b';
-    if (lower.includes('cruce') || lower.includes('linea') || lower.includes('línea')) return '#10b981';
-    if (lower.includes('facial') || lower.includes('rostro') || lower.includes('face')) return '#a855f7';
-    if (lower.includes('permanencia') || lower.includes('estacionamiento')) return '#0891b2';
-    if (lower.includes('objeto') || lower.includes('area') || lower.includes('área')) return '#3b82f6';
-    if (lower.includes('intrusion') || lower.includes('intrusión')) return '#ef4444';
-    if (lower.includes('placa') || lower.includes('plate')) return '#00bba7';
-    return '#2b7fff';
-  }
-
-  getAnalyticLabel(type: string): string {
-    return type ? type.replace(/_/g, ' ') : 'Desconocido';
   }
 
   formatDatePart(date: any): string {

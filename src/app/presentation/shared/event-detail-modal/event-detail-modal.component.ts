@@ -1,4 +1,6 @@
 import { Component, Input, Output, EventEmitter, signal, HostListener, ViewChild, ElementRef, OnDestroy, inject, OnChanges, SimpleChanges, AfterViewInit } from '@angular/core';
+import { getAnalyticEventColor } from '../../../core/utils/analytic-display.util';
+import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { EventRecord } from '../../../core/domain/entities/event.models';
 import { copyToClipboard as utilCopyToClipboard } from '../../../core/utils/clipboard.util';
@@ -13,6 +15,8 @@ import { MediaFileService } from '../../../core/services/media-file.service';
   styleUrl: './event-detail-modal.component.css'
 })
 export class EventDetailModalComponent implements OnDestroy, OnChanges, AfterViewInit {
+  private readonly logger = inject(LoggerService);
+  readonly getAnalyticColor = getAnalyticEventColor;
   private facialMatchService = inject(FacialMatchService);
   private mediaFileService = inject(MediaFileService);
 
@@ -368,21 +372,7 @@ export class EventDetailModalComponent implements OnDestroy, OnChanges, AfterVie
     utilCopyToClipboard(text).then(() => {
       this.copiedField.set(field);
       setTimeout(() => this.copiedField.set(null), 2000);
-    }).catch(err => console.error('Error al copiar:', err));
-  }
-
-  getAnalyticColor(analitica: string): string {
-    if (!analitica) return 'var(--primary)';
-    const lower = analitica.toLowerCase();
-    if (lower.includes('trafico') || lower.includes('tráfico')) return '#6366f1';
-    if (lower.includes('aforo')) return '#f59e0b';
-    if (lower.includes('cruce') || lower.includes('linea') || lower.includes('línea')) return '#10b981';
-    if (lower.includes('facial') || lower.includes('rostro') || lower.includes('face')) return '#a855f7';
-    if (lower.includes('permanencia') || lower.includes('estacionamiento')) return '#0891b2';
-    if (lower.includes('objeto') || lower.includes('area') || lower.includes('área')) return '#3b82f6';
-    if (lower.includes('intrusion') || lower.includes('intrusión')) return '#ef4444';
-    if (lower.includes('placa') || lower.includes('plate')) return '#00bba7';
-    return '#2b7fff';
+    }).catch(err => this.logger.error('Error al copiar:', err));
   }
 
   hasMetrics(record: EventRecord): boolean {

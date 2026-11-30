@@ -1,6 +1,8 @@
 import { Injectable, inject, effect, computed } from '@angular/core';
+import { LoggerService } from '../../core/services/logger.service';
 import { Subject } from 'rxjs';
 import { AuthService } from './auth.service';
+import { SessionStore } from './session-store.service';
 import { HttpClient } from '@angular/common/http';
 import { AppEnvironment } from '../config/app-environment';
 
@@ -8,6 +10,8 @@ import { AppEnvironment } from '../config/app-environment';
   providedIn: 'root'
 })
 export class WebsocketConnectionService {
+  private readonly logger = inject(LoggerService);
+  private readonly session = inject(SessionStore);
   private authService = inject(AuthService);
   private http = inject(HttpClient);
 
@@ -24,16 +28,16 @@ export class WebsocketConnectionService {
   // Evita reconexiones innecesarias cuando el objeto currentUser se actualiza (ej. al agregar el roleId).
   private currentUserId = computed(() => {
     const id = this.authService.currentUser()?.id;
-    console.log('[WebSocket Connection] currentUserId evaluado:', id);
+    this.logger.debug('[WebSocket Connection] currentUserId evaluado:', id);
     return id;
   });
 
   constructor() {
-    console.log('[WebSocket Connection] Servicio instanciado');
+    this.logger.debug('[WebSocket Connection] Servicio instanciado');
     // Escuchar cambios de sesión de usuario de forma reactiva
     effect(() => {
       const userId = this.currentUserId();
-      console.log('[WebSocket Connection] Effect ejecutado, userId:', userId);
+      this.logger.debug('[WebSocket Connection] Effect ejecutado, userId:', userId);
       // Limpiar cualquier conexión o intento previo antes de conectar para evitar bloqueos por tokens obsoletos
       this.disconnect();
       
@@ -51,19 +55,19 @@ export class WebsocketConnectionService {
   }
 
   private connect(): void {
-    console.log('[WebSocket Connection] Intentando conectar. isConnecting:', this.isConnecting, 'socket:', !!this.socket);
+    this.logger.debug('[WebSocket Connection] Intentando conectar. isConnecting:', this.isConnecting, 'socket:', !!this.socket);
     if (this.socket || this.isConnecting) return;
 
-    const token = sessionStorage.getItem('auth_token');
+    const token = this.session.token();
     if (!token) {
-      console.log('[WebSocket Connection] Conexión omitida: no se encontró un token de sesión de usuario real.');
+      this.logger.debug('[WebSocket Connection] Conexión omitida: no se encontró un token de sesión de usuario real.');
       return;
     }
 
     this.isConnecting = true;
     const url = this.buildWsUrl(token);
 
-    console.log('[WebSocket Connection] Conectando a:', url);
+    this.logger.debug('[WebSocket Connection] Conectando a:', url.split('?')[0]);
 
     try {
       const ws = new WebSocket(url);
@@ -71,7 +75,7 @@ export class WebsocketConnectionService {
 
       ws.onopen = () => {
         if (this.socket !== ws) return; // Ignorar si es un socket cancelado
-        console.log('[WebSocket Connection] Conexión abierta');
+        this.logger.debug('[WebSocket Connection] Conexión abierta');
         this.isConnecting = false;
         this.reconnectDelay = 2000; // Resetear retraso de reintento
       };
@@ -83,17 +87,17 @@ export class WebsocketConnectionService {
           // Difundir el mensaje a los suscriptores
           this.messages$.next(data);
         } catch (e) {
-          console.warn('[WebSocket Connection] Mensaje recibido no es JSON:', event.data);
+          this.logger.warn('[WebSocket Connection] Mensaje recibido no es JSON:', event.data);
         }
       };
 
       ws.onclose = (event) => {
         if (this.socket !== ws) {
-          console.log('[WebSocket Connection] Conexión cerrada de un socket antiguo (ignorado)');
+          this.logger.debug('[WebSocket Connection] Conexión cerrada de un socket antiguo (ignorado)');
           return;
         }
         const handshakeFailed = this.isConnecting;
-        console.log('[WebSocket Connection] Conexión cerrada. Handshake fallido:', handshakeFailed, 'razón:', event.reason);
+        this.logger.debug('[WebSocket Connection] Conexión cerrada. Handshake fallido:', handshakeFailed, 'razón:', event.reason);
         this.socket = null;
         this.isConnecting = false;
 
@@ -106,33 +110,33 @@ export class WebsocketConnectionService {
 
       ws.onerror = (err) => {
         if (this.socket !== ws) return;
-        console.error('[WebSocket Connection] Error detectado:', err);
+        this.logger.error('[WebSocket Connection] Error detectado:', err);
       };
     } catch (e) {
-      console.error('[WebSocket Connection] Fallo al instanciar el cliente:', e);
+      this.logger.error('[WebSocket Connection] Fallo al instanciar el cliente:', e);
       this.isConnecting = false;
       this.scheduleReconnect();
     }
   }
 
   private validateSessionToken(): void {
-    const token = sessionStorage.getItem('auth_token');
+    const token = this.session.token();
     if (!token) return;
 
-    console.log('[WebSocket Connection] Lanzando petición HTTP de verificación de sesión...');
+    this.logger.debug('[WebSocket Connection] Lanzando petición HTTP de verificación de sesión...');
     // Realizamos una petición simple que requiera autenticación.
     // Si la petición retorna 401/403, el errorInterceptor del HTTP se encargará
     // automáticamente de cerrar la sesión, limpiar sessionStorage y desactivar la señal currentUser.
     this.http.get(`${AppEnvironment.apiUrl}/frontend/permisos/`).subscribe({
       next: () => {
-        console.log('[WebSocket Connection] El token sigue siendo válido según la API HTTP.');
+        this.logger.debug('[WebSocket Connection] El token sigue siendo válido según la API HTTP.');
       },
       error: (err) => {
-        console.warn('[WebSocket Connection] La validación HTTP del token falló.', err);
+        this.logger.warn('[WebSocket Connection] La validación HTTP del token falló.', err);
         // Si el servidor HTTP retorna 401 (Token inválido o expirado), forzamos el logout
         // para limpiar la sesión en sessionStorage y en la señal currentUser, deteniendo así el bucle de reconexión.
         if (err.status === 401) {
-          console.warn('[WebSocket Connection] Token inválido detectado (401). Forzando logout local.');
+          this.logger.warn('[WebSocket Connection] Token inválido detectado (401). Forzando logout local.');
           this.authService.logout().subscribe();
         }
       }
@@ -140,13 +144,13 @@ export class WebsocketConnectionService {
   }
 
   private disconnect(): void {
-    console.log('[WebSocket Connection] disconnect() llamado');
+    this.logger.debug('[WebSocket Connection] disconnect() llamado');
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout);
       this.reconnectTimeout = null;
     }
     if (this.socket) {
-      console.log('[WebSocket Connection] Cerrando socket existente');
+      this.logger.debug('[WebSocket Connection] Cerrando socket existente');
       this.socket.close();
       this.socket = null;
     }
@@ -170,7 +174,7 @@ export class WebsocketConnectionService {
     // Solo reconectar si el usuario continúa logueado
     if (!this.authService.currentUser()) return;
 
-    console.log(`[WebSocket Connection] Programando reconexión en ${this.reconnectDelay}ms`);
+    this.logger.debug(`[WebSocket Connection] Programando reconexión en ${this.reconnectDelay}ms`);
     this.reconnectTimeout = setTimeout(() => {
       this.reconnectTimeout = null;
       this.connect();
@@ -184,14 +188,14 @@ export class WebsocketConnectionService {
       try {
         const jsonStr = typeof payload === 'string' ? payload : JSON.stringify(payload);
         this.socket.send(jsonStr);
-        console.log('[WebSocket Connection] Mensaje enviado al servidor:', payload);
+        this.logger.debug('[WebSocket Connection] Mensaje enviado al servidor:', payload);
         return true;
       } catch (err) {
-        console.error('[WebSocket Connection] Error enviando mensaje por WebSocket:', err);
+        this.logger.error('[WebSocket Connection] Error enviando mensaje por WebSocket:', err);
         return false;
       }
     } else {
-      console.warn('[WebSocket Connection] No se pudo enviar el mensaje: El socket no está conectado.');
+      this.logger.warn('[WebSocket Connection] No se pudo enviar el mensaje: El socket no está conectado.');
       return false;
     }
   }

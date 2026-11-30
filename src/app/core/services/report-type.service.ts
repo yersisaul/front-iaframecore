@@ -1,4 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { createHighlightIds } from '../utils/highlight-ids.util';
+import { LoggerService } from '../../core/services/logger.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { EMPTY, Observable, forkJoin, of, throwError } from 'rxjs';
 import { catchError, expand, finalize, map, reduce, shareReplay, tap } from 'rxjs/operators';
@@ -57,6 +59,7 @@ type AttemptResult =
   providedIn: 'root'
 })
 export class ReportTypeService {
+  private readonly logger = inject(LoggerService);
   private reportTypeRepository = inject(IReportTypeRepository);
 
   private static readonly PAGE_LIMIT = 100;
@@ -66,23 +69,19 @@ export class ReportTypeService {
   readonly lookups = signal<Record<string, AzorDomainLookup>>({});
   readonly isSaving = signal<boolean>(false);
 
-  readonly newRecordIds = signal<Set<string>>(new Set());
-  readonly updatedRecordIds = signal<Set<string>>(new Set());
+  private readonly newRecordIdsHighlight = createHighlightIds(1000);
+  readonly newRecordIds = this.newRecordIdsHighlight.ids;
+  private readonly updatedRecordIdsHighlight = createHighlightIds(1000);
+  readonly updatedRecordIds = this.updatedRecordIdsHighlight.ids;
 
   private inFlight = new Map<string, Observable<AzorDomainLookup>>();
 
   markAsNew(id: string): void {
-    this.newRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.newRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.newRecordIdsHighlight.mark(id);
   }
 
   markAsUpdated(id: string): void {
-    this.updatedRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.updatedRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.updatedRecordIdsHighlight.mark(id);
   }
 
   getLookup(key: string | null | undefined): AzorDomainLookup | null {
@@ -119,7 +118,8 @@ export class ReportTypeService {
     );
 
     this.inFlight.set(key, run$);
-    run$.subscribe({ error: () => { } });
+    // Arranca la consulta compartida; quien la espere recibe su resultado o su error
+    run$.pipe(this.logger.recover('ReportTypeService.checkDomain', EMPTY)).subscribe();
     return run$;
   }
 
@@ -131,16 +131,6 @@ export class ReportTypeService {
   findReportType(key: string | null | undefined, id: string | null | undefined): ReportType | null {
     if (!id) return null;
     return this.getLookup(key)?.reportTypes.find(rt => rt.id === id) ?? null;
-  }
-
-  /** Busca un Report Type en cualquier dominio ya consultado (solo para logs de depuración). */
-  findAnyCachedReportType(id: string | null | undefined): ReportType | null {
-    if (!id) return null;
-    for (const lookup of Object.values(this.lookups())) {
-      const found = lookup.reportTypes.find(rt => rt.id === id);
-      if (found) return found;
-    }
-    return null;
   }
 
   getReportTypeStatus(key: string | null | undefined, id: string | null | undefined): ReportTypeStatus {

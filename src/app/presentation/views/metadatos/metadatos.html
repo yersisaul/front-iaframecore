@@ -660,14 +660,21 @@
       </div>
       }
 
+      @if (viewWarning(); as warnMsg) {
+      <div class="app-alert is-warning mb-3" role="status">
+        <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text" [title]="warnMsg">{{ warnMsg }}</span>
+        <button type="button" class="app-alert-close" (click)="viewWarning.set(null)" aria-label="Cerrar aviso">
+          <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+      }
+
       <!-- Banner de nuevos metadatos bufferizados -->
       @if (bufferedEvents().length > 0) {
-      <div
-        class="alert alert-info py-2.5 px-4 mb-3 d-flex align-items-center justify-content-between animation-fade-in shadow-sm border-0"
-        style="border-radius: 12px; font-size: 0.85rem; background-color: var(--primary-light); color: var(--primary); border: 1.5px solid rgba(var(--primary-rgb), 0.15) !important;">
-        <div class="d-flex align-items-center gap-2">
-          <span class="icon-svg icon-activity animate-pulse" style="width: 16px; height: 16px;"></span>
-          <span class="fw-semibold">
+      <div class="app-alert is-info mb-3 animation-fade-in" role="status">
+        <span class="icon-svg icon-activity app-alert-icon animate-pulse" aria-hidden="true"></span>
+        <span class="app-alert-text fw-semibold">
             @if (hasActiveFilters()) {
             Hay {{ bufferedEvents().length }} nuevo(s) metadato(s) que coinciden con tus filtros activos.
             } @else if (isLivePaused()) {
@@ -675,10 +682,10 @@
             } @else {
             Hay {{ bufferedEvents().length }} nuevo(s) metadato(s) disponible(s).
             }
-          </span>
+        </span>
+        <div class="app-alert-actions">
+          <button type="button" class="app-alert-action" (click)="applyBufferedEvents()">Ver nuevos metadatos</button>
         </div>
-        <button class="btn btn-sm btn-primary py-1 px-3 fw-bold rounded-pill shadow-sm"
-          (click)="applyBufferedEvents()">Ver nuevos metadatos</button>
       </div>
       }
 
@@ -933,13 +940,11 @@
         <!-- List Selector -->
         <div class="mb-3">
           <label class="form-label text-muted small fw-semibold">Seleccionar Lista de Control</label>
-          <select class="form-select form-select-sm" [value]="selectedWatchlistId()"
-            (change)="selectedWatchlistId.set($any($event.target).value)">
-            <option value="" disabled selected>-- Elige una Lista --</option>
-            @for (lst of compatibleWatchlists(); track lst.list_id) {
-            <option [value]="lst.list_id">{{ lst.name }}</option>
-            }
-          </select>
+          <app-custom-select variant="field" [searchable]="true" searchPlaceholder="Buscar lista..."
+            placeholder="-- Elige una Lista --" [options]="watchlistSelectOptions()"
+            [value]="selectedWatchlistId() || null" (valueChange)="selectedWatchlistId.set($event || '')"
+            ariaLabel="Seleccionar lista de control">
+          </app-custom-select>
           @if (compatibleWatchlists().length === 0) {
           <span class="text-warning small mt-1 d-block" style="font-size: 0.68rem;">
             No hay listas de tipo <strong>{{ activeIndex() === 'vehiculos' ? 'placas' : 'rostros' }}</strong>.
@@ -957,6 +962,13 @@
             [placeholder]="activeIndex() === 'vehiculos' ? 'Ej. Juan Pérez' : 'Nombre completo del sujeto'"
             [ngModel]="subjectWatchlistName()" (ngModelChange)="subjectWatchlistName.set($event)" />
         </div>
+
+        @if (watchlistModalError(); as modalErr) {
+        <div class="app-alert is-danger mb-3" role="alert">
+          <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+          <span class="app-alert-text" [title]="modalErr">{{ modalErr }}</span>
+        </div>
+        }
 
         <!-- Modal Footer Actions -->
         <div class="d-flex gap-3 pt-3">

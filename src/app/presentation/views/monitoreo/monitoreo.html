@@ -376,9 +376,3 @@
   </div>
 </div>
 }
-
-<!-- Componente Compartido Reutilizable (DRY): Drawer Lateral de Configuración de Cámara -->
-<app-camera-detail-drawer [show]="showCameraConfigDrawer()" [camera]="selectedConfigCamera()"
-  [hostId]="selectedConfigCamera()?.hostFingerprint || null" (close)="showCameraConfigDrawer.set(false)"
-  (cameraUpdated)="onDrawerCameraUpdated($event)">
-</app-camera-detail-drawer>

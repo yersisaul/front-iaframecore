@@ -1,9 +1,11 @@
-import { Injectable, signal } from '@angular/core';
-import { Observable, of, Subscription } from 'rxjs';
-import { tap, catchError } from 'rxjs/operators';
+import { Injectable, signal, inject } from '@angular/core';
+import { createHighlightIds } from '../utils/highlight-ids.util';
+import { LoggerService } from '../../core/services/logger.service';
+import { Subscription } from 'rxjs';
 import { EventRecord, EventFilters, EventFilterOptions, defaultEventFilters, defaultEventFilterOptions, isExcludedEventAnalytic } from '../domain/entities/event.models';
 import { SearchEventsUseCase } from '../domain/use-cases/search-events.use-case';
 import { parseUtcDate } from '../utils/date-utils';
+import { stripDiacritics } from '../utils/analytic-display.util';
 
 function getRecordTimestampMs(item: { timestamp?: any }): number {
   if (!item || !item.timestamp) return 0;
@@ -20,6 +22,7 @@ function sortByTimestampDesc<T extends { timestamp?: any }>(items: T[]): T[] {
   providedIn: 'root'
 })
 export class EventService {
+  private readonly logger = inject(LoggerService);
   readonly records = signal<EventRecord[]>([]);
   readonly isViewActive = signal<boolean>(false);
   readonly totalRecords = signal<number>(0);
@@ -28,14 +31,12 @@ export class EventService {
   readonly isLoading = signal<boolean>(false);
   readonly currentPage = signal<number>(1);
   readonly pageSize = signal<number>(60);
-  readonly newRecordIds = signal<Set<string>>(new Set());
+  private readonly newRecordIdsHighlight = createHighlightIds(900);
+  readonly newRecordIds = this.newRecordIdsHighlight.ids;
   readonly bufferedEvents = signal<EventRecord[]>([]);
 
   markAsNew(id: string): void {
-    this.newRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.newRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 900);
+    this.newRecordIdsHighlight.mark(id);
   }
 
   hasActiveFilters(f: EventFilters): boolean {
@@ -71,8 +72,8 @@ export class EventService {
     // 2. Analiticas
     if (filters.analiticas && filters.analiticas.length > 0) {
       const matchAna = filters.analiticas.some(a => {
-        const cleanA = a.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        const cleanRec = (record.analitica || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const cleanA = stripDiacritics(a.toLowerCase().trim());
+        const cleanRec = stripDiacritics((record.analitica || '').toLowerCase().trim());
         return cleanA === cleanRec || cleanRec.includes(cleanA) || cleanA.includes(cleanRec);
       });
       if (!matchAna) return false;
@@ -198,7 +199,7 @@ export class EventService {
 
     // 1. Validar primero si el nuevo evento cumple con TODOS los filtros activos en pantalla
     if (!this.matchesEventFilters(newEvent, f)) {
-      console.log(`[EventService] Evento ${newEvent.id} descartado porque no coincide con los filtros activos.`);
+      this.logger.debug(`[EventService] Evento ${newEvent.id} descartado porque no coincide con los filtros activos.`);
       return;
     }
 
@@ -345,7 +346,7 @@ export class EventService {
         this.isLoading.set(false);
       },
       error: err => {
-        console.error('Error loading events page:', err);
+        this.logger.error('Error loading events page:', err);
         this.records.set([]);
         this.totalRecords.set(0);
         this.isLoading.set(false);

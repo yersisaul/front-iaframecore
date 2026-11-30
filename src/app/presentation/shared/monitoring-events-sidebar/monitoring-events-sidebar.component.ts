@@ -8,6 +8,7 @@ import {
   ViewEncapsulation,
   ChangeDetectionStrategy
 } from '@angular/core';
+import { getAnalyticEventColor } from '../../../core/utils/analytic-display.util';
 import { CommonModule } from '@angular/common';
 import { Camera } from '../../../core/domain/entities/camera.models';
 import { EventRecord } from '../../../core/domain/entities/event.models';
@@ -156,21 +157,7 @@ export class MonitoringEventsSidebarComponent {
     if (this.getAnalyticColor) {
       return this.getAnalyticColor(analitica);
     }
-    return this.defaultAnalyticColor(analitica);
-  }
-
-  private defaultAnalyticColor(analitica: string): string {
-    if (!analitica) return 'var(--primary, #2b7fff)';
-    const lower = analitica.toLowerCase();
-    if (lower.includes('trafico') || lower.includes('tráfico')) return '#6366f1';
-    if (lower.includes('aforo')) return '#f59e0b';
-    if (lower.includes('cruce') || lower.includes('linea') || lower.includes('línea')) return '#10b981';
-    if (lower.includes('facial') || lower.includes('rostro') || lower.includes('face')) return '#a855f7';
-    if (lower.includes('permanencia') || lower.includes('estacionamiento')) return '#0891b2';
-    if (lower.includes('objeto') || lower.includes('area') || lower.includes('área')) return '#3b82f6';
-    if (lower.includes('intrusion') || lower.includes('intrusión')) return '#ef4444';
-    if (lower.includes('placa') || lower.includes('plate')) return '#00bba7';
-    return '#2b7fff';
+    return getAnalyticEventColor(analitica, 'var(--primary, #2b7fff)');
   }
 
   formatDatePart(date: any): string {

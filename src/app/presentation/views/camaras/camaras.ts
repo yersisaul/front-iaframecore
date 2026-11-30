@@ -1,9 +1,11 @@
 import { Component, OnInit, OnDestroy, AfterViewInit, inject, signal, computed, effect, ViewChild, ElementRef, HostListener } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink, Params } from '@angular/router';
-import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { combineLatest, Subject, Subscription } from 'rxjs';
-import { debounceTime, distinctUntilChanged, skip } from 'rxjs/operators';
+import { LoggerService } from '../../../core/services/logger.service';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { CameraService } from '../../../core/services/camera.service';
+import { CameraDetailDrawerService } from '../../../core/services/camera-detail-drawer.service';
 import { ScheduleService } from '../../../core/services/schedule.service';
 import { AnalyticService } from '../../../core/services/analytic.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
@@ -12,39 +14,52 @@ import { ListService } from '../../../core/services/list.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
 import { copyToClipboard } from '../../../core/utils/clipboard.util';
 import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilterLabel } from '../../../core/utils/camera-status.utils';
-import { Schedule } from '../../../core/domain/entities/schedule.models';
+import { Schedule, isAnalyticInSchedule } from '../../../core/domain/entities/schedule.models';
 import { Analytic } from '../../../core/domain/entities/analytic.models';
 import { Camera } from '../../../core/domain/entities/camera.models';
 import { Host } from '../../../core/domain/entities/host.models';
-import { ReliabilityAlert, alertRelatesToHost } from '../../../core/domain/entities/reliability-alert.models';
+import { alertRelatesToHost } from '../../../core/domain/entities/reliability-alert.models';
 import { ReliabilityAlertService } from '../../../core/services/reliability-alert.service';
 import { NxWitnessApiService } from '../../../core/services/nx-witness-api.service';
 import { CommonModule } from '@angular/common';
-import { FormsModule, FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl } from '@angular/forms';
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
-import { PaginationControlsComponent } from '../../shared/pagination-controls/pagination-controls.component';
+import { PaginationControlsComponent, computeVisiblePages } from '../../shared/pagination-controls/pagination-controls.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { SearchInputComponent } from '../../shared/search-input/search-input.component';
 import { ViewModeToggleComponent } from '../../shared/view-mode-toggle/view-mode-toggle.component';
-import { CameraDetailDrawerComponent } from '../../shared/camera-detail-drawer/camera-detail-drawer.component';
 import { FilterActionsComponent } from '../../shared/filter-actions/filter-actions.component';
 import { CustomSelectComponent } from '../../shared/custom-select/custom-select.component';
 import { HeaderStatsSubtitleComponent } from '../../shared/header-stats-subtitle/header-stats-subtitle.component';
 import { CreateCameraModalComponent } from '../../shared/create-camera-modal/create-camera-modal.component';
 import { exportToCsv, exportToXlsx, ExportColumn } from '../../../core/utils/export-utils';
 
+import {
+  buildCameraFilterOptions,
+  computeActiveScheduleInfo,
+  filterAndSortCameras,
+  sortCameraAnalyticsMap
+} from './helpers/camaras-filter.util';
+
+import { getAnalyticTypeLabel, normalizeAnalyticType } from '../../../core/utils/analytic-display.util';
 @Component({
   selector: 'app-camaras',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, ReactiveFormsModule, ConfirmDeleteModalComponent, EmptyStateComponent, PaginationControlsComponent, PageHeaderComponent, SearchInputComponent, ViewModeToggleComponent, CameraDetailDrawerComponent, FilterActionsComponent, CustomSelectComponent, HeaderStatsSubtitleComponent, CreateCameraModalComponent],
+  imports: [CommonModule, RouterLink, ConfirmDeleteModalComponent, EmptyStateComponent, PaginationControlsComponent, PageHeaderComponent, SearchInputComponent, ViewModeToggleComponent, FilterActionsComponent, CustomSelectComponent, HeaderStatsSubtitleComponent, CreateCameraModalComponent],
   templateUrl: './camaras.html',
   styleUrl: './camaras.css'
 })
 export class Camaras implements OnInit, OnDestroy, AfterViewInit {
+  private readonly logger = inject(LoggerService);
+  readonly actionError = signal<string | null>(null);
+  // Tipo de analítica: etiqueta y color compartidos (core/utils/analytic-display.util)
+  readonly getAnalyticLabel = getAnalyticTypeLabel;
+
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private cameraService = inject(CameraService);
+  private cameraDrawer = inject(CameraDetailDrawerService);
   private scheduleService = inject(ScheduleService);
   private analyticService = inject(AnalyticService);
   private sidebarService = inject(SidebarService);
@@ -73,12 +88,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
   readonly cameraActiveStatusIds = this.cameraService.activeStatusIds;
   readonly cameraInactiveStatusIds = this.cameraService.inactiveStatusIds;
 
-  readonly analyticNewIds = this.analyticService.newRecordIds;
-  readonly analyticUpdatedIds = this.analyticService.updatedRecordIds;
-  readonly analyticDeletingIds = this.analyticService.deletingRecordIds;
-  readonly analyticActiveStatusIds = this.analyticService.activeStatusIds;
-  readonly analyticInactiveStatusIds = this.analyticService.inactiveStatusIds;
-
   readonly isLoading = computed(() =>
     this.cameraService.isLoading()
   );
@@ -87,7 +96,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
 
   readonly showLicenseModal = signal<boolean>(false);
   readonly showCreateCameraModal = signal<boolean>(false);
-  readonly licenseScrolledToBottom = signal<boolean>(false);
   readonly viewMode = signal<'cards' | 'list'>('cards');
 
   // --- Alertas de Fiabilidad del Nodo (Delegadas a ReliabilityAlertService Shared) ---
@@ -132,12 +140,20 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  readonly activeAddScheduleDropdown = signal<string | null>(null);
-  readonly expandedAnalyticIds = signal<Set<string>>(new Set());
-
   readonly showDeleteHostModal = signal<boolean>(false);
   readonly isDeletingHost = signal<boolean>(false);
   readonly isHostDeleting = computed(() => this.hostId() ? this.hostService.deletingHostIds().has(this.hostId()!) : false);
+  private hostDeleteNavTimer: ReturnType<typeof setTimeout> | null = null;
+  private hasNavigatedOut = false;
+
+  private scheduleNavigateToNodos(): void {
+    if (this.hasNavigatedOut || this.hostDeleteNavTimer) return;
+    this.hostDeleteNavTimer = setTimeout(() => {
+      this.hostDeleteNavTimer = null;
+      this.hasNavigatedOut = true;
+      this.router.navigate(['/dashboard/nodos']);
+    }, 450);
+  }
 
   openDeleteHostModal(): void {
     this.showDeleteHostModal.set(true);
@@ -155,22 +171,22 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     this.hostService.deleteHost(fingerprint).subscribe({
       next: () => {
         this.hostService.markAsDeletingHost(fingerprint);
+        this.scheduleNavigateToNodos();
         setTimeout(() => {
           this.isDeletingHost.set(false);
           this.closeDeleteHostModal();
-          this.router.navigate(['/dashboard/nodos']);
         }, 450);
       },
       error: (err) => {
         this.isDeletingHost.set(false);
-        console.error('Error deleting host:', err);
-        alert('Error al eliminar el nodo. Por favor, intente de nuevo.');
+        this.closeDeleteHostModal();
+        this.logger.error('Error deleting host:', err);
+        this.actionError.set('Error al eliminar el nodo. Por favor, intente de nuevo.');
       }
     });
   }
 
   openLicenseModal(): void {
-    this.licenseScrolledToBottom.set(false);
     this.showLicenseModal.set(true);
   }
 
@@ -181,37 +197,17 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     if (!fingerprint || this.isReenrolling()) return;
 
     this.isReenrolling.set(true);
+    this.actionError.set(null);
     this.hostService.allowReenroll(fingerprint).subscribe({
       next: () => {
         this.isReenrolling.set(false);
-        alert('Se ha autorizado el re-registro para este nodo.');
       },
       error: (err) => {
         this.isReenrolling.set(false);
-        console.error('Error al autorizar re-registro del nodo:', err);
-        alert('Error al autorizar el re-registro del nodo. Por favor, intente de nuevo.');
+        this.logger.error('Error al autorizar re-registro del nodo:', err);
+        this.actionError.set('Error al autorizar el re-registro del nodo. Por favor, intente de nuevo.');
       }
     });
-  }
-
-  onLicenseScroll(event: Event): void {
-    const el = event.target as HTMLElement;
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 20;
-    this.licenseScrolledToBottom.set(atBottom);
-  }
-
-  readonly isFingerprintCopied = signal<boolean>(false);
-
-  copyFingerprint(): void {
-    const fingerprint = this.hostId();
-    if (fingerprint) {
-      copyToClipboard(fingerprint)
-        .then(() => {
-          this.isFingerprintCopied.set(true);
-          setTimeout(() => this.isFingerprintCopied.set(false), 2000);
-        })
-        .catch(err => console.error('Error copying to clipboard', err));
-    }
   }
 
   readonly currentHost = computed(() =>
@@ -388,17 +384,7 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
 
   /** Verifica si una analítica está vinculada a un horario específico */
   isAnalyticRelatedToSchedule(analytic: Analytic, sched: Schedule): boolean {
-    if (!analytic || !sched) return false;
-    if (sched.analyticIds && sched.analyticIds.includes(analytic.id)) return true;
-    const params = analytic.parameters || {};
-    const schedNameOrId = params['horario'] || params['Horario'] || params['schedule'] || params['horario_nombre'] || params['schedule_name'] || params['schedule_id'];
-    if (schedNameOrId && String(schedNameOrId).trim() !== '' && String(schedNameOrId).toLowerCase() !== 'sin horario') {
-      const targetStr = String(schedNameOrId).trim().toLowerCase();
-      if (sched.id.toLowerCase() === targetStr || sched.name.toLowerCase().trim() === targetStr) {
-        return true;
-      }
-    }
-    return false;
+    return isAnalyticInSchedule(analytic, sched);
   }
 
   /** Mapa reactivo indexado por ID de cámara para acceso O(1) a sus analíticas sin iterar el arreglo completo */
@@ -426,303 +412,49 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
   /** Información precalculada en O(N) del horario activo para resolver coincidencias y ordenamientos en O(1) */
   readonly activeScheduleInfo = computed(() => {
     const schedIds = this.filterSchedule().length > 0 ? this.filterSchedule() : this.tempFilterSchedule();
-    if (schedIds.length === 0) {
-      return {
-        hasFilter: false,
-        relatedAnalyticIds: new Set<string>(),
-        activeAnalyticIds: new Set<string>(),
-        camerasWithActiveSched: new Set<string>()
-      };
-    }
-    const schedSet = new Set(schedIds);
-    const allSchedules = this.schedules().filter(s => schedSet.has(s.id));
-    const relatedAnalyticIds = new Set<string>();
-    const activeAnalyticIds = new Set<string>();
-
-    const allAnalytics = this.analytics();
-    for (let i = 0; i < allAnalytics.length; i++) {
-      const a = allAnalytics[i];
-      let isRelated = false;
-      for (let j = 0; j < allSchedules.length; j++) {
-        if (this.isAnalyticRelatedToSchedule(a, allSchedules[j])) {
-          isRelated = true;
-          break;
-        }
-      }
-      if (isRelated) {
-        relatedAnalyticIds.add(a.id);
-        const st = (a.status || '').trim().toLowerCase();
-        if (st === 'active' || st === 'online' || st === 'activo') {
-          activeAnalyticIds.add(a.id);
-        }
-      }
-    }
-
-    const rawMap = this.rawAnalyticsByCameraId();
-    const camerasWithActiveSched = new Set<string>();
-    for (const [camId, camAnalytics] of rawMap.entries()) {
-      for (let i = 0; i < camAnalytics.length; i++) {
-        if (activeAnalyticIds.has(camAnalytics[i].id)) {
-          camerasWithActiveSched.add(camId);
-          break;
-        }
-      }
-    }
-
-    return {
-      hasFilter: true,
-      relatedAnalyticIds,
-      activeAnalyticIds,
-      camerasWithActiveSched
-    };
+    return computeActiveScheduleInfo(schedIds, this.schedules(), this.analytics(), this.rawAnalyticsByCameraId());
   });
 
   /** Mapa preordenado y en caché de analíticas por cámara para renderizado O(1) sin disparar ciclos de detección */
-  readonly sortedAnalyticsByCameraId = computed<Map<string, Analytic[]>>(() => {
-    const rawMap = this.rawAnalyticsByCameraId();
-    const { hasFilter, relatedAnalyticIds } = this.activeScheduleInfo();
-    const result = new Map<string, Analytic[]>();
-
-    for (const [camId, list] of rawMap.entries()) {
-      if (list.length <= 1) {
-        result.set(camId, list);
-        continue;
-      }
-
-      const sorted = [...list].sort((a, b) => {
-        const activeA = this.isAnalyticActive(a);
-        const activeB = this.isAnalyticActive(b);
-
-        if (hasFilter) {
-          const schedA = relatedAnalyticIds.has(a.id);
-          const schedB = relatedAnalyticIds.has(b.id);
-
-          // 1. Primero: Analíticas de ese horario que están ACTIVAS (arriba)
-          const selectedActiveA = schedA && activeA;
-          const selectedActiveB = schedB && activeB;
-          if (selectedActiveA !== selectedActiveB) {
-            return selectedActiveA ? -1 : 1;
-          }
-
-          // 2. Segundo: Analíticas de ese horario que están INACTIVAS (abajo de las activas de ese horario)
-          const selectedInactiveA = schedA && !activeA;
-          const selectedInactiveB = schedB && !activeB;
-          if (selectedInactiveA !== selectedInactiveB) {
-            return selectedInactiveA ? -1 : 1;
-          }
-
-          // 3. Tercero: Otras analíticas activas
-          const otherActiveA = !schedA && activeA;
-          const otherActiveB = !schedB && activeB;
-          if (otherActiveA !== otherActiveB) {
-            return otherActiveA ? -1 : 1;
-          }
-
-          // 4. Al final: Otras analíticas inactivas
-        } else {
-          // Sin filtro de horario activo: primero activas, al final inactivas
-          if (activeA !== activeB) {
-            return activeA ? -1 : 1;
-          }
-        }
-
-        // Segunda capa: Orden alfabético por nombre de la analítica
-        const labelA = this.getAnalyticLabel(a.type);
-        const labelB = this.getAnalyticLabel(b.type);
-        const cmp = labelA.localeCompare(labelB, undefined, { numeric: true, sensitivity: 'base' });
-        if (cmp !== 0) return cmp;
-
-        // Desempate secundario alfabético por clases o lista de control
-        const classA = this.getAnalyticClassesLabel(a) || '';
-        const classB = this.getAnalyticClassesLabel(b) || '';
-        return classA.localeCompare(classB, undefined, { numeric: true, sensitivity: 'base' });
-      });
-
-      result.set(camId, sorted);
-    }
-
-    return result;
-  });
-
-  /** Determina si una cámara cumple con un conjunto de criterios de filtro */
-  private cameraMatchesCriteria(
-    c: Camera,
-    term: string,
-    st: string[],
-    hFp: string[],
-    stream: string[],
-    dec: string[],
-    analyticType: string[],
-    sched: string[],
-    hosts: Host[]
-  ): boolean {
-    if (this.hostId() && c.hostFingerprint !== this.hostId()) return false;
-    if (!this.hostId() && hFp.length > 0 && !hFp.includes(c.hostFingerprint)) return false;
-
-    if (term) {
-      const matchesName = c.name.toLowerCase().includes(term);
-      const matchesId = c.id.toLowerCase().includes(term);
-      const matchesNxId = !!(c.nxId && c.nxId.toLowerCase().includes(term));
-      if (!matchesName && !matchesId && !matchesNxId) return false;
-    }
-
-    if (st.length > 0) {
-      const effStatus = getCameraEffectiveStatus(c, hosts);
-      const effLower = effStatus.toLowerCase();
-      const matchesStatus = st.some(s => {
-        const sLower = s.toLowerCase();
-        if (sLower === 'active' || sLower === 'online') return effLower === 'online';
-        if (sLower === 'inactive' || sLower === 'offline') return effLower === 'offline';
-        return effLower === sLower;
-      });
-      if (!matchesStatus) return false;
-    }
-
-    if (stream.length > 0) {
-      if (!stream.some(s => s.toLowerCase() === c.streamType.toLowerCase())) return false;
-    }
-
-    if (dec.length > 0) {
-      if (!dec.some(d => d.toLowerCase() === c.decoder.toLowerCase())) return false;
-    }
-
-    if (analyticType.length > 0) {
-      const cameraAnalytics = this.rawAnalyticsByCameraId().get(c.id) || [];
-      const hasAnyAnalytic = cameraAnalytics.some(a =>
-        analyticType.some(at => this.normalizeAnalyticType(a.type) === this.normalizeAnalyticType(at))
-      );
-      if (!hasAnyAnalytic) return false;
-    }
-
-    if (sched.length > 0) {
-      const cameraAnalytics = this.rawAnalyticsByCameraId().get(c.id) || [];
-      const relatedIds = this.activeScheduleInfo().relatedAnalyticIds;
-      const hasMatchingSchedule = cameraAnalytics.some(a => relatedIds.has(a.id));
-      if (!hasMatchingSchedule) return false;
-    }
-
-    return true;
-  }
+  readonly sortedAnalyticsByCameraId = computed<Map<string, Analytic[]>>(() =>
+    sortCameraAnalyticsMap(
+      this.rawAnalyticsByCameraId(),
+      this.activeScheduleInfo(),
+      a => this.isAnalyticActive(a),
+      t => this.getAnalyticLabel(t),
+      a => this.getAnalyticClassesLabel(a)
+    )
+  );
 
   // Opciones de filtro dinámicas (construidas reactivamente a partir de los filtros activos)
   readonly filterOptions = computed(() => {
     const list = this.hostId()
       ? this.cameras().filter(c => c.hostFingerprint === this.hostId())
       : this.cameras();
-    const hosts = this.hostService.allHosts();
-    const term = this.searchTerm().trim().toLowerCase();
-    const st = this.filterStatus();
-    const hFp = this.filterHost();
-    const stream = this.filterStreamType();
-    const dec = this.filterDecoder();
-    const analyticType = this.filterAnalyticType();
-    const sched = this.filterSchedule();
-
-    const streams = new Set<string>();
-    const decoders = new Set<string>();
-    const hostsSet = new Set<string>();
-
-    list.forEach(c => {
-      if (c.streamType) streams.add(c.streamType);
-      if (c.decoder) decoders.add(c.decoder);
-      if (c.hostFingerprint) hostsSet.add(c.hostFingerprint);
-    });
-
-    // 1. Cámaras filtradas por todos los criterios activos EXCEPTO estado
-    // Esto permite que los conteos de estado (Online, Offline, etc.) y totalCount reflejen exactamente las cámaras bajo el horario/nodo/analítica activos
-    const camerasForStatus = list.filter(c =>
-      this.cameraMatchesCriteria(c, term, [], hFp, stream, dec, analyticType, sched, hosts)
+    return buildCameraFilterOptions(
+      list,
+      this.analytics(),
+      this.schedules(),
+      {
+        hostId: this.hostId(),
+        term: this.searchTerm().trim().toLowerCase(),
+        status: this.filterStatus(),
+        hostFilter: this.filterHost(),
+        streamType: this.filterStreamType(),
+        decoder: this.filterDecoder(),
+        analyticType: this.filterAnalyticType(),
+        schedule: this.filterSchedule(),
+        hosts: this.hostService.allHosts(),
+        rawAnalyticsByCameraId: this.rawAnalyticsByCameraId(),
+        activeScheduleInfo: this.activeScheduleInfo()
+      },
+      fp => this.getHostName(fp)
     );
-
-    const statusCounts: Record<string, number> = {};
-    camerasForStatus.forEach(c => {
-      const effStatus = getCameraEffectiveStatus(c, hosts);
-      statusCounts[effStatus] = (statusCounts[effStatus] || 0) + 1;
-    });
-
-    const hostOptions = Array.from(hostsSet).map(fp => ({
-      fingerprint: fp,
-      name: this.getHostName(fp)
-    })).sort((a, b) => a.name.localeCompare(b.name));
-
-    // 2. Cámaras filtradas por todos los criterios activos EXCEPTO analítica
-    const camerasForAnalytic = list.filter(c =>
-      this.cameraMatchesCriteria(c, term, st, hFp, stream, dec, [], sched, hosts)
-    );
-    const cameraIdsForAnalytic = new Set(camerasForAnalytic.map(c => c.id));
-
-    const uniqueAnalytics = new Set<string>();
-    const analyticCounts: Record<string, number> = {};
-    const analyticsList = this.hostId()
-      ? this.analytics().filter(a => a.hostFingerprint === this.hostId())
-      : this.analytics();
-
-    analyticsList.forEach(a => {
-      if (a.type) {
-        const norm = this.normalizeAnalyticType(a.type);
-        uniqueAnalytics.add(norm);
-        const isAttachedToMatchingCam = (a.targetCameraIds || []).some(id => cameraIdsForAnalytic.has(id));
-        if (isAttachedToMatchingCam) {
-          analyticCounts[norm] = (analyticCounts[norm] || 0) + 1;
-        } else if (analyticCounts[norm] === undefined) {
-          analyticCounts[norm] = 0;
-        }
-      }
-    });
-
-    // 3. Horarios: opciones globales o vinculadas al nodo actual y conteo de cámaras filtradas (excluyendo horario para ver posibilidades)
-    const currentHost = this.hostId();
-    const schedulesList = currentHost
-      ? this.schedules().filter(s => !s.hostFingerprint || s.hostFingerprint === '' || s.hostFingerprint.toLowerCase() === currentHost.toLowerCase())
-      : this.schedules();
-    const sortedSchedules = [...schedulesList].sort((a, b) => a.name.localeCompare(b.name));
-
-    const camerasForSchedule = list.filter(c =>
-      this.cameraMatchesCriteria(c, term, st, hFp, stream, dec, analyticType, [], hosts)
-    );
-
-    const scheduleCameraCounts: Record<string, number> = {};
-    const rawMap = this.rawAnalyticsByCameraId();
-    sortedSchedules.forEach(s => {
-      let count = 0;
-      camerasForSchedule.forEach(c => {
-        const camAnalytics = rawMap.get(c.id) || [];
-        if (camAnalytics.some(a => this.isAnalyticRelatedToSchedule(a, s))) {
-          count++;
-        }
-      });
-      scheduleCameraCounts[s.id] = count;
-    });
-
-    // Solo mostrar estados que tengan al menos 1 cámara (> 0) en el conjunto filtrado actual
-    const statusOrder = ['Online', 'Degraded', 'Recovering', 'Pending', 'Offline'];
-    const dynamicStatuses = Object.keys(statusCounts).filter(st => (statusCounts[st] || 0) > 0);
-    const sortedStatuses = dynamicStatuses.sort((a, b) => {
-      const idxA = statusOrder.indexOf(a);
-      const idxB = statusOrder.indexOf(b);
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-      return a.localeCompare(b);
-    });
-
-    return {
-      status: sortedStatuses,
-      statusCounts: statusCounts,
-      totalCount: camerasForStatus.length,
-      hosts: hostOptions,
-      streamType: Array.from(streams).sort(),
-      decoder: Array.from(decoders).sort(),
-      analyticType: Array.from(uniqueAnalytics).sort(),
-      analyticCounts: analyticCounts,
-      schedules: sortedSchedules,
-      scheduleCounts: scheduleCameraCounts
-    };
   });
 
   /** Retorna la cantidad de analíticas registradas para un tipo de analítica */
   getAnalyticCount(type: string): number {
-    const norm = this.normalizeAnalyticType(type);
+    const norm = normalizeAnalyticType(type);
     const counts = this.filterOptions().analyticCounts || {};
     return counts[norm] ?? 0;
   }
@@ -735,65 +467,26 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
 
   // Lista de cámaras filtrada reactivamente por el buscador y filtros avanzados
   readonly filteredCameras = computed<Camera[]>(() => {
-    const list = this.cameras();
-    const term = this.searchTerm().trim().toLowerCase();
-    const st = this.filterStatus();
-    const hFp = this.filterHost();
-    const stream = this.filterStreamType();
-    const dec = this.filterDecoder();
-    const analyticType = this.filterAnalyticType();
-    const sched = this.filterSchedule();
-    const hosts = this.hostService.allHosts();
-
-    const filtered = list.filter(c =>
-      this.cameraMatchesCriteria(c, term, st, hFp, stream, dec, analyticType, sched, hosts)
-    );
-
-    const dir = this.sortDirection();
     const activeSortBy = this.viewMode() === 'cards' ? 'name' : this.sortBy();
-
-    // Ordenamiento con priorización de horario y capa secundaria alfabética
-    const activeSchedInfo = this.activeScheduleInfo();
-    return filtered.sort((a, b) => {
-      // 1. Si hay filtro de horario activo: primero cámaras con analíticas activas de ese horario arriba, e inactivas abajo
-      if (sched.length > 0) {
-        const hasActiveSchedA = activeSchedInfo.camerasWithActiveSched.has(a.id);
-        const hasActiveSchedB = activeSchedInfo.camerasWithActiveSched.has(b.id);
-        if (hasActiveSchedA !== hasActiveSchedB) {
-          return hasActiveSchedA ? -1 : 1;
-        }
-      }
-
-      if (term) {
-        const getSearchPriority = (cam: Camera): number => {
-          if (cam.name.toLowerCase().includes(term)) return 3; // 1ra prioridad: Nombre
-          if (cam.id.toLowerCase().includes(term)) return 2;   // 2da prioridad: ID Cámara
-          if (cam.nxId && cam.nxId.toLowerCase().includes(term)) return 1; // 3ra prioridad: NX ID
-          return 0;
-        };
-
-        const prioA = getSearchPriority(a);
-        const prioB = getSearchPriority(b);
-        if (prioB !== prioA) {
-          return prioB - prioA;
-        }
-      }
-
-      // Segunda capa: Orden alfabético por Nombre de cámara o Nodo
-      if (activeSortBy === 'host') {
-        const hostA = this.getHostName(a.hostFingerprint);
-        const hostB = this.getHostName(b.hostFingerprint);
-        const cmpHost = hostA.localeCompare(hostB, undefined, { numeric: true, sensitivity: 'base' });
-        if (cmpHost !== 0) {
-          return dir === 'asc' ? cmpHost : -cmpHost;
-        }
-        // Desempate por nombre de cámara
-        return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-      }
-
-      const cmp = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-      return dir === 'asc' ? cmp : -cmp;
-    });
+    return filterAndSortCameras(
+      this.cameras(),
+      {
+        hostId: this.hostId(),
+        term: this.searchTerm().trim().toLowerCase(),
+        status: this.filterStatus(),
+        hostFilter: this.filterHost(),
+        streamType: this.filterStreamType(),
+        decoder: this.filterDecoder(),
+        analyticType: this.filterAnalyticType(),
+        schedule: this.filterSchedule(),
+        hosts: this.hostService.allHosts(),
+        rawAnalyticsByCameraId: this.rawAnalyticsByCameraId(),
+        activeScheduleInfo: this.activeScheduleInfo()
+      },
+      activeSortBy,
+      this.sortDirection(),
+      fp => this.getHostName(fp)
+    );
   });
 
   readonly allHosts = this.hostService.allHosts;
@@ -811,8 +504,8 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
       if (!targetsFilteredCamera) return false;
 
       if (analyticTypeFilter.length > 0) {
-        const normalizedType = this.normalizeAnalyticType(a.type);
-        const matches = analyticTypeFilter.some(at => this.normalizeAnalyticType(at) === normalizedType);
+        const normalizedType = normalizeAnalyticType(a.type);
+        const matches = analyticTypeFilter.some(at => normalizeAnalyticType(at) === normalizedType);
         if (!matches) {
           return false;
         }
@@ -831,9 +524,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
       return true;
     });
   });
-
-  // Total de analíticas filtradas
-  readonly filteredAnalyticsCount = computed<number>(() => this.filteredAnalyticsList().length);
 
   readonly currentPage = signal(1, { equal: () => false });
 
@@ -867,74 +557,21 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     return total > 0 ? Math.ceil(total / lim) : 1;
   });
 
-  readonly pages = computed(() => {
-    const total = this.totalPages();
-    return Array.from({ length: total }, (_, i) => i + 1);
-  });
+  readonly visiblePages = computed<number[]>(() =>
+    computeVisiblePages(this.currentPage(), this.totalPages())
+  );
 
-  readonly visiblePages = computed<number[]>(() => {
-    const current = this.currentPage();
-    const total = this.totalPages();
-    const pagesToShow = 5;
-
-    let start = Math.max(1, current - 2);
-    let end = Math.min(total, current + 2);
-
-    if (current <= 3) {
-      end = Math.min(total, pagesToShow);
-    }
-    if (current >= total - 2) {
-      start = Math.max(1, total - pagesToShow + 1);
-    }
-
-    const pageArr: number[] = [];
-    for (let i = start; i <= end; i++) {
-      if (i >= 1 && i <= total) {
-        pageArr.push(i);
-      }
-    }
-    return pageArr;
-  });
-
-  // Visibilidad del panel lateral derecho
-  readonly showAiPanel = signal<boolean>(false);
-  // Cámara seleccionada para el panel lateral
-  readonly selectedCamera = signal<Camera | null>(null);
-  readonly activeCamera = computed(() => {
-    const selected = this.selectedCamera();
-    if (!selected) return null;
-    return this.cameras().find(c => c.id === selected.id) || selected;
-  });
-  readonly pendingCameraId = signal<string | null>(null);
-  readonly pendingAnalyticId = signal<string | null>(null);
-
-  // Lógica de edición de cámara
-  readonly isEditingCamera = signal<boolean>(false);
-  editCameraName = '';
-  editCameraLat = 0;
-  editCameraLon = 0;
+  // Cámara del panel lateral (versión más reciente del store; se conserva al cerrar para el resaltado)
+  readonly activeCamera = this.cameraDrawer.camera;
 
   // Lógica de eliminación de cámara (modal de confirmación)
   readonly showDeleteModal = signal<boolean>(false);
   readonly cameraToDelete = signal<Camera | null>(null);
   readonly isDeletingCamera = signal<boolean>(false);
 
-  // Lógica de eliminación de analítica (modal de confirmación)
-  readonly showDeleteAnalyticModal = signal<boolean>(false);
-  readonly analyticToDelete = signal<Analytic | null>(null);
-  readonly isDeletingAnalytic = signal<boolean>(false);
-
-
-  // Reloj interno para verificar horarios activos
-  readonly currentTime = signal<Date>(new Date());
-  private timerId: any;
-  // Poll timer: recarga la lista de cámaras cada 5 segundos
-  private pollTimerId: any;
-
   private resizeSubject = new Subject<number>();
   private resizeSubscription?: Subscription;
   private resizeObserver?: ResizeObserver;
-  private alertSubscription?: Subscription;
 
   private estimateContainerWidth(): number {
     if (typeof window === 'undefined') return 1200;
@@ -948,12 +585,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     return Math.max(1, columnas);
   }
 
-  private getInitialRows(): number {
-    return 3;
-  }
-
-
-
   constructor() {
     // Auto-ajuste de paginación si se eliminan elementos o se filtran y totalPages se reduce
     effect(() => {
@@ -965,34 +596,8 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     }, { allowSignalWrites: true });
 
     effect(() => {
-      const pCamId = this.pendingCameraId();
-      const pAnId = this.pendingAnalyticId();
-      const cams = this.cameras();
-
-      if (pCamId && cams.length > 0) {
-        const foundCam = cams.find(c => c.id === pCamId);
-        if (foundCam) {
-          this.selectedCamera.set(foundCam);
-          this.showAiPanel.set(true);
-          this.pendingCameraId.set(null);
-
-          if (pAnId) {
-            this.expandedAnalyticIds.update(set => {
-              const newSet = new Set(set);
-              newSet.add(pAnId);
-              return newSet;
-            });
-            this.pendingAnalyticId.set(null);
-          }
-        }
-      }
-    }, { allowSignalWrites: true });
-
-    effect(() => {
       if (this.isHostDeleting()) {
-        setTimeout(() => {
-          this.router.navigate(['/dashboard/nodos']);
-        }, 450);
+        this.scheduleNavigateToNodos();
       }
     });
 
@@ -1118,7 +723,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     this.activeDropdown.set(null);
     this.showExportDropdown.set(false);
     this.showNodeOptionsDropdown.set(false);
-    this.activeAddScheduleDropdown.set(null);
   }
 
   @HostListener('document:keydown.escape')
@@ -1172,11 +776,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
       // Cargar las analíticas de IA globales
       this.analyticService.getAllAnalytics().subscribe();
     }
-
-    // Reloj para actualizar la señal de tiempo actual cada segundo
-    this.timerId = setInterval(() => {
-      this.currentTime.set(new Date());
-    }, 1000);
   }
 
   ngAfterViewInit(): void {
@@ -1199,14 +798,15 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
   }
 
   ngOnDestroy(): void {
+    if (this.hostDeleteNavTimer) {
+      clearTimeout(this.hostDeleteNavTimer);
+      this.hostDeleteNavTimer = null;
+    }
     this.cameraService.isViewActive.set(false);
     this.analyticService.isViewActive.set(false);
     this.scheduleService.isViewActive.set(false);
     this.hostService.isViewActive.set(false);
     this.listService.isViewActive.set(false);
-    if (this.timerId) {
-      clearInterval(this.timerId);
-    }
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
     }
@@ -1295,40 +895,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  nextPage(): void {
-    if (this.currentPage() < this.totalPages()) {
-      this.currentPage.update(p => p + 1);
-    }
-  }
-
-  prevPage(): void {
-    if (this.currentPage() > 1) {
-      this.currentPage.update(p => p - 1);
-    }
-  }
-
-  onPageInput(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    input.value = input.value.replace(/[^0-9]/g, '');
-  }
-
-  jumpToPage(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const val = parseInt(input.value, 10);
-    const total = this.totalPages();
-    if (!isNaN(val) && val >= 1 && val <= total) {
-      this.setPage(val);
-    }
-    input.value = '';
-  }
-
-  onLimitChange(event: Event): void {
-    const select = event.target as HTMLSelectElement;
-    const newLimit = parseInt(select.value, 10);
-    this.limit.set(newLimit);
-    this.currentPage.set(1);
-  }
-
   onLimitValueChange(val: any): void {
     const newLimit = parseInt(val, 10);
     if (!isNaN(newLimit)) {
@@ -1338,72 +904,11 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
   }
 
   openAiPanel(camera: Camera): void {
-    this.selectedCamera.set(camera);
-    this.showAiPanel.set(true);
-    this.isEditingCamera.set(false);
+    this.cameraDrawer.open(camera, this.hostId());
   }
 
   closeAiPanel(): void {
-    this.showAiPanel.set(false);
-    this.isEditingCamera.set(false);
-  }
-
-  startEditingCamera(camera: Camera): void {
-    this.editCameraName = camera.name;
-    this.editCameraLat = Number(camera.location?.lat ?? 0);
-    this.editCameraLon = Number(camera.location?.lon ?? 0);
-    this.isEditingCamera.set(true);
-  }
-
-  cancelEditingCamera(): void {
-    this.isEditingCamera.set(false);
-  }
-
-  get isNameInvalid(): boolean {
-    return !this.editCameraName || this.editCameraName.trim() === '';
-  }
-
-  get isLatInvalid(): boolean {
-    if (this.editCameraLat === null || this.editCameraLat === undefined || isNaN(this.editCameraLat)) {
-      return true;
-    }
-    return this.editCameraLat < -90 || this.editCameraLat > 90;
-  }
-
-  get isLonInvalid(): boolean {
-    if (this.editCameraLon === null || this.editCameraLon === undefined || isNaN(this.editCameraLon)) {
-      return true;
-    }
-    return this.editCameraLon < -180 || this.editCameraLon > 180;
-  }
-
-  get isFormInvalid(): boolean {
-    return this.isNameInvalid || this.isLatInvalid || this.isLonInvalid;
-  }
-
-  saveCameraInfo(camera: Camera): void {
-    if (this.isFormInvalid) {
-      alert('Por favor, corrija los errores en el formulario antes de guardar.');
-      return;
-    }
-
-    const body = {
-      camera_name: this.editCameraName.trim(),
-      location: {
-        lat: String(this.editCameraLat).trim(),
-        lon: String(this.editCameraLon).trim()
-      }
-    };
-
-    this.cameraService.updateCamera(camera.id, body).subscribe({
-      next: () => {
-        this.isEditingCamera.set(false);
-      },
-      error: (err) => {
-        console.error('Error updating camera:', err);
-        alert(err?.error?.detail || 'Error al guardar la información de la cámara. Por favor, intente de nuevo.');
-      }
-    });
+    this.cameraDrawer.close();
   }
 
   // ── Nx Witness Integration ──────────────────────────────────────────────────
@@ -1419,12 +924,12 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
       event.stopPropagation();
     }
     if (!camera?.nxId) {
-      console.warn('[Camaras] La cámara no tiene nxId asociado:', camera);
+      this.logger.warn('[Camaras] La cámara no tiene nxId asociado:', camera);
       return;
     }
     const result = await this.nxWitnessService.openCamera(camera.nxId, camera.name);
     if (!result.ok && result.message) {
-      console.warn('[Camaras] Error al abrir cámara en Nx Witness:', result.message);
+      this.logger.warn('[Camaras] Error al abrir cámara en Nx Witness:', result.message);
     }
   }
 
@@ -1451,43 +956,10 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
         this.closeAiPanel();
       },
       error: (err) => {
-        console.error('Error deleting camera:', err);
+        this.logger.error('Error deleting camera:', err);
         this.isDeletingCamera.set(false);
-        alert(err?.error?.detail || 'Error al eliminar la cámara. Por favor, intente de nuevo.');
-      }
-    });
-  }
-
-  openDeleteAnalyticModal(analytic: Analytic): void {
-    this.analyticToDelete.set(analytic);
-    this.showDeleteAnalyticModal.set(true);
-  }
-
-  closeDeleteAnalyticModal(): void {
-    this.analyticToDelete.set(null);
-    this.showDeleteAnalyticModal.set(false);
-  }
-
-  confirmDeleteAnalytic(): void {
-    const analytic = this.analyticToDelete();
-    if (!analytic) return;
-
-    this.isDeletingAnalytic.set(true);
-    this.analyticService.deleteAnalytic(analytic.id).subscribe({
-      next: () => {
-        this.isDeletingAnalytic.set(false);
-        this.closeDeleteAnalyticModal();
-      },
-      error: (err) => {
-        if (err?.status >= 400 && err?.status < 500) {
-          console.error('Error deleting analytic:', err);
-          this.isDeletingAnalytic.set(false);
-          alert('Error al eliminar la analítica. Por favor, intente de nuevo.');
-        } else {
-          console.warn('[camaras] delete analytic 5xx swallowed, closing modal:', err?.status);
-          this.isDeletingAnalytic.set(false);
-          this.closeDeleteAnalyticModal();
-        }
+        this.closeDeleteModal();
+        this.actionError.set(err?.error?.detail || 'Error al eliminar la cámara. Por favor, intente de nuevo.');
       }
     });
   }
@@ -1594,19 +1066,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     return s === 'active' || s === 'online' || s === 'activo';
   }
 
-  /** Comprueba si una analítica está vinculada al horario actualmente seleccionado en el filtro */
-  isAnalyticRelatedToActiveSchedule(analytic: Analytic): boolean {
-    const activeSchedIds = this.filterSchedule().length > 0
-      ? this.filterSchedule()
-      : this.tempFilterSchedule();
-    if (activeSchedIds.length === 0) return false;
-    const allSchedules = this.schedules();
-    return activeSchedIds.some(schedId => {
-      const scheduleObj = allSchedules.find(s => s.id === schedId);
-      return scheduleObj ? this.isAnalyticRelatedToSchedule(analytic, scheduleObj) : false;
-    });
-  }
-
   /** Retorna las analíticas de IA asignadas a una cámara específica (resuelto en O(1) desde caché reactiva) */
   getAnalyticsForCamera(cameraId: string): Analytic[] {
     return this.sortedAnalyticsByCameraId().get(cameraId) || [];
@@ -1639,242 +1098,12 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     return null;
   }
 
-  /** Normaliza el tipo de analítica para soportar variaciones del backend */
-  normalizeAnalyticType(type: string): string {
-    if (!type) return '';
-    // Eliminar acentos y diacríticos (ej. Detección -> Deteccion)
-    const clean = type.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    // Conversión a minúsculas y eliminación de guiones o espacios
-    const norm = clean.toLowerCase().replace(/[- ]/g, '_').trim();
-
-    const variations: Record<string, string> = {
-      objectdetection: 'object_detection',
-      facerecognition: 'face_recognition',
-      platerecognition: 'plate_recognition',
-      peoplecounting: 'people_counting',
-      intrusiondetection: 'intrusion_detection',
-      comportamientohumano: 'comportamiento_humano',
-      crucedelinea: 'cruce_de_linea',
-      objetoenarea: 'objeto_en_area',
-
-      // Soporte para español
-      deteccion_de_objetos: 'object_detection',
-      deteccion_objetos: 'object_detection',
-      reconocimiento_facial: 'face_recognition',
-      lectura_de_placas: 'plate_recognition',
-      lectura_placas: 'plate_recognition',
-      conteo_de_personas: 'people_counting',
-      conteo_personas: 'people_counting',
-      deteccion_de_intrusion: 'intrusion_detection',
-      deteccion_intrusion: 'intrusion_detection',
-      cruce_de_linea: 'cruce_de_linea',
-      objeto_en_area: 'objeto_en_area',
-      comportamiento_humano: 'comportamiento_humano'
-    };
-
-    return variations[norm] ?? variations[norm.replace(/_/g, '')] ?? norm;
-  }
-
-  /** Etiqueta legible para el tipo de analítica */
-  getAnalyticLabel(type: string): string {
-    const norm = this.normalizeAnalyticType(type);
-    const labels: Record<string, string> = {
-      object_detection: 'Detección de Objetos',
-      face_recognition: 'Reconocimiento Facial',
-      plate_recognition: 'Lectura de Placas',
-      people_counting: 'Conteo de Personas',
-      intrusion_detection: 'Detección de Intrusión',
-      comportamiento_humano: 'Comportamiento Humano',
-      cruce_de_linea: 'Cruce de Línea',
-      objeto_en_area: 'Objeto en Área',
-    };
-    return labels[norm] ?? type.replace(/_/g, ' ');
-  }
-
-  /** Icono para el tipo de analítica */
-  getAnalyticIcon(type: string): string {
-    const norm = this.normalizeAnalyticType(type);
-    const icons: Record<string, string> = {
-      object_detection: '🔍',
-      face_recognition: '👤',
-      plate_recognition: '🚗',
-      people_counting: '📊',
-      intrusion_detection: '🛡️',
-      comportamiento_humano: '🚶',
-      cruce_de_linea: '🚧',
-      objeto_en_area: '📦',
-
-      // Mapeos para características específicas de la licencia (en español o normalizado)
-      aglomeracion: '👥',
-      control_de_aforo: '📊',
-      analisis_de_trafico: '🚦',
-      objeto_fuera_de_area: '⚠️',
-      personas_con_objetos: '🎒',
-      vigilancia_de_objeto: '🔍',
-      vigilancia_vehicular: '🚘',
-      medicion_de_velocidad: '⚡',
-      permanencia_de_objeto: '⏳',
-      reconocimiento_facial: '👤',
-      cercania_entre_objetos: '↔️',
-      reconocimiento_de_placas: '🆔',
-      gestion_de_estacionamientos: '🅿️'
-    };
-    return icons[norm] ?? '🤖';
-  }
-
   // ── Horarios ─────────────────────────────────────────────────────────────────
-
-  getSchedulesForAnalytic(analyticId: string): Schedule[] {
-    return this.schedules().filter(s =>
-      s.analyticIds.includes(analyticId)
-    );
-  }
-
-  getUnassociatedSchedules(analyticId: string): Schedule[] {
-    return this.schedules().filter(s =>
-      !s.analyticIds.includes(analyticId) && s.status === 'activo'
-    );
-  }
-
-  toggleAnalyticDetails(analyticId: string): void {
-    this.expandedAnalyticIds.update(set => {
-      const newSet = new Set(set);
-      if (newSet.has(analyticId)) {
-        newSet.delete(analyticId);
-      } else {
-        newSet.add(analyticId);
-      }
-      return newSet;
-    });
-  }
-
-  isAnalyticDetailsExpanded(analyticId: string): boolean {
-    return this.expandedAnalyticIds().has(analyticId);
-  }
-
-  toggleScheduleAssociation(schedule: Schedule, analyticId: string, associate: boolean): void {
-    const currentAnalyticIds = schedule.analyticIds;
-    let newAnalyticIds: string[];
-    if (associate) {
-      newAnalyticIds = [...currentAnalyticIds, analyticId];
-    } else {
-      newAnalyticIds = currentAnalyticIds.filter(id => id !== analyticId);
-    }
-
-    // El backend espera el formato DD/MM/YYYY HH:mm en hora local del servidor
-    const formatPayloadDate = (d: Date): string => {
-      const pad = (num: number) => num.toString().padStart(2, '0');
-      const day = pad(d.getDate());
-      const month = pad(d.getMonth() + 1);
-      const year = d.getFullYear();
-      const hours = pad(d.getHours());
-      const minutes = pad(d.getMinutes());
-      return `${day}/${month}/${year} ${hours}:${minutes}`;
-    };
-
-    const payload = {
-      nombre: schedule.name,
-      fingerprint_host: schedule.hostFingerprint || '',
-      analytics_ids: newAnalyticIds.map(id => ({ id_analytic: id })),
-      timestamp_inicio: formatPayloadDate(schedule.start),
-      timestamp_fin: formatPayloadDate(schedule.end),
-      frecuencia: schedule.frequency,
-      estado: schedule.status
-    };
-
-    this.scheduleService.updateSchedule(schedule.id, payload).subscribe({
-      next: () => {
-        // Sincronizar localmente en memoria de inmediato para asegurar respuesta instantánea
-        const updatedSchedule: Schedule = {
-          ...schedule,
-          analyticIds: newAnalyticIds
-        };
-        this.scheduleService.addOrUpdateScheduleLocal(updatedSchedule);
-      },
-      error: (err) => {
-        console.error('[CamarasComponent] toggleScheduleAssociation failed:', err);
-      }
-    });
-  }
-
-  toggleAddScheduleDropdown(analyticId: string, event: Event): void {
-    event.stopPropagation();
-    this.activeAddScheduleDropdown.update(cur => cur === analyticId ? null : analyticId);
-  }
-
-  isScheduleActive(schedule: Schedule): boolean {
-    return this.scheduleService.isScheduleActive(schedule, this.currentTime());
-  }
-
-
-
-  getScheduleDateLabelCompact(sched: Schedule): string {
-    const pad = (num: number) => num.toString().padStart(2, '0');
-    const yStart = sched.start.getFullYear().toString().slice(-2);
-    const yEnd = sched.end.getFullYear().toString().slice(-2);
-
-    const dStart = `${pad(sched.start.getDate())}/${pad(sched.start.getMonth() + 1)}/${yStart}`;
-    const dEnd = `${pad(sched.end.getDate())}/${pad(sched.end.getMonth() + 1)}/${yEnd}`;
-
-    return dStart === dEnd ? dStart : `${dStart} al ${dEnd}`;
-  }
-
-  getScheduleTimeLabelCompact(sched: Schedule): string {
-    const pad = (num: number) => num.toString().padStart(2, '0');
-    const tStart = `${pad(sched.start.getHours())}:${pad(sched.start.getMinutes())}`;
-    const tEnd = `${pad(sched.end.getHours())}:${pad(sched.end.getMinutes())}`;
-    return `${tStart} a ${tEnd}`;
-  }
-
-  toggleSidebar(): void {
-    this.sidebarService.toggleSidebar();
-  }
 
   // ── Sincronización de Horarios y Control Manual ──────────────────────────────
 
-  toggleAnalyticStatus(analytic: Analytic): void {
-    const newStatus = analytic.status === 'active' ? 'inactive' : 'active';
-    this.analyticService.updateAnalyticStatus(analytic.id, newStatus).subscribe({
-      next: () => {
-        this.analyticService.analytics.update(all =>
-          all.map(a => a.id === analytic.id ? { ...a, status: newStatus } : a)
-        );
-      },
-      error: (err) => {
-        console.error('Error toggling analytic status:', err);
-        alert('Error al cambiar el estado de la analítica en caliente. Por favor, intente de nuevo.');
-        // Forzar actualización del switch en la UI para revertir la posición visual
-        this.analyticService.analytics.update(all => [...all]);
-      }
-    });
-  }
-
-  getAnalyticColor(type: string): string {
-    const norm = this.normalizeAnalyticType(type);
-    const colors: Record<string, string> = {
-      object_detection: 'var(--color-analytic-object-detection)',
-      face_recognition: 'var(--color-analytic-face-recognition)',
-      plate_recognition: 'var(--color-analytic-plate-recognition)',
-      people_counting: 'var(--color-analytic-people-counting)',
-      intrusion_detection: 'var(--color-analytic-intrusion-detection)',
-      comportamiento_humano: 'var(--color-analytic-comportamiento-humano)',
-      cruce_de_linea: 'var(--color-analytic-cruce-de-linea)',
-      objeto_en_area: 'var(--color-analytic-objeto-en-area)',
-    };
-    return colors[norm] ?? 'var(--color-analytic-unknown)';
-  }
-
-  getAnalyticTypeById(id: string): string {
-    if (!id) return '';
-    const searchId = id.toLowerCase().trim();
-    const allAnalytics = this.analytics();
-    const found = allAnalytics.find(a => a.id.toLowerCase().trim() === searchId);
-    return found?.type ?? '';
-  }
-
-
   mapAnalyticTypeToFeatureKey(type: string): string | null {
-    const norm = this.normalizeAnalyticType(type);
+    const norm = normalizeAnalyticType(type);
     const featureKeyMap: Record<string, string> = {
       'aglomeracion': 'Aglomeracion',
       'cruce_de_linea': 'Cruce de Linea',
@@ -1923,10 +1152,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     return 'success';
   }
 
-  getRemainingAnalyticsTooltip(analytics: any[]): string {
-    return analytics.slice(3).map(a => this.getAnalyticLabel(a.type)).join(', ');
-  }
-
   setViewMode(mode: 'cards' | 'list'): void {
     this.viewMode.set(mode);
     localStorage.setItem('camaras_view_mode', mode);
@@ -1944,12 +1169,12 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
         this.copiedRowId.set(null);
       }, 2000);
     }).catch(err => {
-      console.error('Error al copiar al portapapeles', err);
+      this.logger.error('Error al copiar al portapapeles', err);
     });
   }
 
   // ── Exportación a Excel (XLSX) y CSV ──────────────────────────────────────────
-  exportCamarasXlsx(): void {
+  private buildCameraExportPayload(): { columns: ExportColumn[]; data: Record<string, any>[]; baseName: string } {
     const columns: ExportColumn[] = [
       { header: 'Estado', key: 'status' },
       { header: 'Nombre de Cámara', key: 'name' },
@@ -1968,10 +1193,9 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     ];
 
     const data = this.filteredCameras().map(c => {
-      const isOnline = this.isCameraOnline(c);
       const analytics = this.getAnalyticsForCamera(c.id).map(a => this.getAnalyticLabel(a.type)).join(', ');
       return {
-        status: isOnline ? 'Online' : 'Offline',
+        status: this.isCameraOnline(c) ? 'Online' : 'Offline',
         name: c.name,
         id: c.id,
         nxId: c.nxId || 'N/A',
@@ -1989,52 +1213,18 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     });
 
     const hostName = this.currentHost()?.hostname || 'nodo';
-    const filename = this.hostId() ? `reporte_camaras_${hostName}.xlsx` : 'reporte_todas_las_camaras.xlsx';
-    exportToXlsx(filename, 'Cámaras', columns, data);
+    const baseName = this.hostId() ? `reporte_camaras_${hostName}` : 'reporte_todas_las_camaras';
+    return { columns, data, baseName };
+  }
+
+  exportCamarasXlsx(): void {
+    const { columns, data, baseName } = this.buildCameraExportPayload();
+    exportToXlsx(`${baseName}.xlsx`, 'Cámaras', columns, data);
   }
 
   exportCamarasCsv(): void {
-    const columns: ExportColumn[] = [
-      { header: 'Estado', key: 'status' },
-      { header: 'Nombre de Cámara', key: 'name' },
-      { header: 'ID Cámara', key: 'id' },
-      { header: 'NX ID', key: 'nxId' },
-      { header: 'Modo PTZ', key: 'ptzMode' },
-      { header: 'Perfil ONVIF', key: 'selectedProfileToken' },
-      { header: 'Nodo', key: 'hostName' },
-      { header: 'IP del Nodo', key: 'hostIp' },
-      { header: 'Fingerprint Nodo', key: 'hostFingerprint' },
-      { header: 'Tipo Stream', key: 'streamType' },
-      { header: 'Decoder', key: 'decoder' },
-      { header: 'Latitud', key: 'lat' },
-      { header: 'Longitud', key: 'lon' },
-      { header: 'Analíticas Activas', key: 'analytics' }
-    ];
-
-    const data = this.filteredCameras().map(c => {
-      const isOnline = this.isCameraOnline(c);
-      const analytics = this.getAnalyticsForCamera(c.id).map(a => this.getAnalyticLabel(a.type)).join(', ');
-      return {
-        status: isOnline ? 'Online' : 'Offline',
-        name: c.name,
-        id: c.id,
-        nxId: c.nxId || 'N/A',
-        ptzMode: c.ptzMode ? c.ptzMode.toUpperCase() : 'AUTO',
-        selectedProfileToken: c.selectedProfileToken || 'N/A',
-        hostName: this.getHostName(c.hostFingerprint),
-        hostIp: this.getHostIp(c.hostFingerprint),
-        hostFingerprint: c.hostFingerprint,
-        streamType: (c.streamType || '').toUpperCase(),
-        decoder: (c.decoder || '').toUpperCase(),
-        lat: c.location?.lat ?? '',
-        lon: c.location?.lon ?? '',
-        analytics: analytics || 'Ninguna'
-      };
-    });
-
-    const hostName = this.currentHost()?.hostname || 'nodo';
-    const filename = this.hostId() ? `reporte_camaras_${hostName}.csv` : 'reporte_todas_las_camaras.csv';
-    exportToCsv(filename, columns, data);
+    const { columns, data, baseName } = this.buildCameraExportPayload();
+    exportToCsv(`${baseName}.csv`, columns, data);
   }
 
   // ── 2 Capas Lógicas para Título de Cámara en Tarjeta ────────────────────────
@@ -2090,12 +1280,4 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  // Alias para retrocompatibilidad
-  onCameraTitleMouseEnter(event: MouseEvent): void {
-    this.onCameraCardMouseEnter(event);
-  }
-
-  onCameraTitleMouseLeave(event: MouseEvent): void {
-    this.onCameraCardMouseLeave(event);
-  }
 }

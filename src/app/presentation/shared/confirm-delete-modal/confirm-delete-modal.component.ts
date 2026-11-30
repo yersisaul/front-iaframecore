@@ -17,6 +17,8 @@ export class ConfirmDeleteModalComponent {
   @Input() confirmText: string = 'Eliminar';
   @Input() cancelText: string = 'Cancelar';
   @Input() isDeleting: boolean = false;
+  /** Icono de papelera en el botón de confirmar (para confirmaciones que no eliminan nada, se apaga). */
+  @Input() showConfirmIcon: boolean = true;
 
   @Output() confirm = new EventEmitter<void>();
   @Output() cancel = new EventEmitter<void>();

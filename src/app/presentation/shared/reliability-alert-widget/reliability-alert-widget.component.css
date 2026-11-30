@@ -5,10 +5,23 @@
 :host {
   display: block;
   position: fixed;
-  bottom: 24px;
-  right: 24px;
+  /* Medidas de la columna flotante: variables que publica el layout (FloatingDockService) */
+  bottom: var(--dock-edge);
+  right: var(--dock-edge);
   z-index: 1040;
   pointer-events: none;
+  transition: bottom 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Con la regla en generación minimizada en la esquina, la campana sube y queda justo encima de esa ventana */
+:host-context(.has-rule-pip) {
+  bottom: calc(var(--dock-edge) + var(--rule-pip-height) + var(--dock-gap));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    transition: none;
+  }
 }
 
 .reliability-widget-container {
@@ -21,8 +34,8 @@
 
 /* ── Botón Disparador Flotante (Campana) ── */
 .btn-reliability-trigger {
-  width: 48px;
-  height: 48px;
+  width: var(--alert-bell-size);
+  height: var(--alert-bell-size);
   border-radius: 50%;
   background: var(--bg-surface, #ffffff);
   border: 1px solid var(--border-color, rgba(0, 0, 0, 0.1));
@@ -99,22 +112,19 @@
 /* ==========================================================================
    Tema Oscuro (Dark Theme)
    ========================================================================== */
-:host-context([data-bs-theme="dark"]) .btn-reliability-trigger,
-:host-context(.dark) .btn-reliability-trigger {
+:host-context([data-bs-theme="dark"]) .btn-reliability-trigger {
   background: #1e293b;
   border-color: rgba(255, 255, 255, 0.12);
   color: #94a3b8;
   box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.4);
 }
 
-:host-context([data-bs-theme="dark"]) .btn-reliability-trigger:hover,
-:host-context(.dark) .btn-reliability-trigger:hover {
+:host-context([data-bs-theme="dark"]) .btn-reliability-trigger:hover {
   color: #38bdf8;
   border-color: rgba(56, 189, 248, 0.4);
   box-shadow: 0 12px 28px -4px rgba(56, 189, 248, 0.25);
 }
 
-:host-context([data-bs-theme="dark"]) .trigger-badge,
-:host-context(.dark) .trigger-badge {
+:host-context([data-bs-theme="dark"]) .trigger-badge {
   border-color: #1e293b;
 }

@@ -1,6 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
+import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NxWitnessApiService } from './nx-witness-api.service';
 import { NxVmsApi } from '../domain/entities/nx-witness.models';
@@ -14,6 +15,7 @@ describe('NxWitnessApiService', () => {
     vi.clearAllMocks();
     delete (window as any).vms;
     delete (window as any).vmsApiInit;
+    TestBed.resetTestingModule();
   });
 
   afterEach(() => {
@@ -24,7 +26,7 @@ describe('NxWitnessApiService', () => {
   });
 
   it('debe detectar que NO está en Nx Witness si window.vms no existe', () => {
-    service = new NxWitnessApiService();
+    service = TestBed.inject(NxWitnessApiService);
     expect(service.isInNxBrowser()).toBe(false);
     expect(service.isApiReady()).toBe(false);
   });
@@ -37,7 +39,7 @@ describe('NxWitnessApiService', () => {
       ErrorCode: { success: 0, failed: 1, denied: 2, invalid_args: 3 }
     };
 
-    service = new NxWitnessApiService();
+    service = TestBed.inject(NxWitnessApiService);
     expect(service.isInNxBrowser()).toBe(true);
     expect(service.isApiReady()).toBe(true);
   });
@@ -63,7 +65,7 @@ describe('NxWitnessApiService', () => {
       ErrorCode: { success: 0, failed: 1, denied: 2, invalid_args: 3 }
     };
 
-    service = new NxWitnessApiService();
+    service = TestBed.inject(NxWitnessApiService);
 
     // Abrimos pasando el ID sin llaves, para comprobar normalización
     const res = await service.openCamera('550e8400-e29b-41d4-a716-446655440001', 'Camara Principal', 1729353012000);
@@ -104,7 +106,7 @@ describe('NxWitnessApiService', () => {
       ErrorCode: { success: 0, failed: 1, denied: 2, invalid_args: 3 }
     };
 
-    service = new NxWitnessApiService();
+    service = TestBed.inject(NxWitnessApiService);
 
     const res = await service.openCamera('cam-uuid-1', 'Camara Existente', 1729353012000);
 
@@ -131,7 +133,7 @@ describe('NxWitnessApiService', () => {
       ErrorCode: { success: 0, failed: 1, denied: 2, invalid_args: 3 }
     };
 
-    service = new NxWitnessApiService();
+    service = TestBed.inject(NxWitnessApiService);
     const res = await service.openCamera('cam-offline', 'Offline Cam');
 
     expect(res.ok).toBe(false);

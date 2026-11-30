@@ -1,4 +1,6 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, signal, inject } from '@angular/core';
+import { createEntityStore } from '../utils/entity-store.util';
+import { LoggerService } from '../../core/services/logger.service';
 import { Observable, of, Subject, from } from 'rxjs';
 import { tap, catchError, concatMap, reduce } from 'rxjs/operators';
 import { Host, HostMetrics, ReliabilityHostStatusDTO } from '../domain/entities/host.models';
@@ -41,41 +43,38 @@ export interface HostFilterParams {
   providedIn: 'root'
 })
 export class HostService {
+  private readonly logger = inject(LoggerService);
+  private readonly store = createEntityStore<Host>({
+    getId: h => h.fingerprint,
+    newHighlightMs: 2000,
+    updatedHighlightMs: 2000
+  });
   /** All hosts loaded from the backend (unfiltered, used for client-side filtering) */
-  readonly allHosts = signal<Host[]>([]);
+  readonly allHosts = this.store.items;
   /** Backward-compat alias kept for components that only need the current page slice */
   readonly hosts = signal<Host[]>([]);
   readonly totalItems = signal(0);
 
   readonly isViewActive = signal<boolean>(false);
-  readonly newHostIds = signal<Set<string>>(new Set());
-  readonly updatedHostIds = signal<Set<string>>(new Set());
-  readonly deletingHostIds = signal<Set<string>>(new Set());
+  readonly newHostIds = this.store.newIds;
+  readonly updatedHostIds = this.store.updatedIds;
+  readonly deletingHostIds = this.store.deletingIds;
   readonly hostMigrated = new Subject<{ oldFingerprint: string; newFingerprint: string }>();
 
   markAsNewHost(id: string): void {
-    this.newHostIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.newHostIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 2000);
+    this.store.markNew(id);
   }
 
   markAsUpdatedHost(id: string): void {
-    this.updatedHostIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.updatedHostIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 2000);
+    this.store.markUpdated(id);
   }
 
   markAsDeletingHost(id: string): void {
-    this.deletingHostIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.deletingHostIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.store.markDeleting(id);
   }
 
   deleteHostLocal(fingerprint: string): void {
-    this.allHosts.update(hosts => hosts.filter(h => h.fingerprint !== fingerprint));
+    this.store.remove(fingerprint);
   }
 
   migrateHostLocal(oldFingerprint: string, newFingerprint: string): void {
@@ -97,7 +96,8 @@ export class HostService {
         this.hosts.set(items);
         this.totalItems.set(items.length);
       }),
-      catchError(() => {
+      catchError(err => {
+        this.logger.warn('HostService.loadAllHosts', err);
         this.allHosts.set([]);
         this.hosts.set([]);
         this.totalItems.set(0);
@@ -136,17 +136,10 @@ export class HostService {
         );
       }),
       catchError(err => {
-        console.warn('Error al cargar estados de confiabilidad de hosts:', err);
+        this.logger.warn('Error al cargar estados de confiabilidad de hosts:', err);
         return of([]);
       })
     );
-  }
-
-  /**
-   * @deprecated Use loadAllHosts() directly.
-   */
-  getHosts(): Observable<Host[]> {
-    return this.loadAllHosts();
   }
 
   /**
@@ -205,13 +198,6 @@ export class HostService {
       vram: Array.from(vramSet).sort(),
       version: Array.from(versionSet).sort()
     };
-  }
-
-  /**
-   * @deprecated Use buildFilterOptions() after loadAllHosts() instead.
-   */
-  getHostFilterOptions(): Observable<HostFilterOptions> {
-    return of(this.buildFilterOptions());
   }
 
   getHeartbeat(fingerprint: string): Observable<HostMetrics> {
@@ -332,7 +318,7 @@ export class HostService {
         return this.migrateCamera(id, newFingerprint).pipe(
           tap(() => results.succeeded.push(id)),
           catchError(err => {
-            console.error(`Error al migrar cámara ${id}:`, err);
+            this.logger.error(`Error al migrar cámara ${id}:`, err);
             results.failed.push({ cameraId: id, error: err });
             return of(null);
           })

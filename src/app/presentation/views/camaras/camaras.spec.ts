@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { CameraDetailDrawerService } from '../../../core/services/camera-detail-drawer.service';
 import { provideRouter, ActivatedRoute, Router } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -36,6 +37,8 @@ import { IReliabilityAlertRepository } from '../../../core/domain/repositories/r
 import { ReliabilityAlertHttpRepository } from '../../../data/repositories/reliability-alert-http.repository';
 import { IReportTypeRepository } from '../../../core/domain/repositories/report-type.repository';
 import { ReportTypeHttpRepository } from '../../../data/repositories/report-type-http.repository';
+import { ISceneRuleRepository } from '../../../core/domain/repositories/scene-rule.repository';
+import { SceneRuleHttpRepository } from '../../../data/repositories/scene-rule-http.repository';
 import { WebsocketService } from '../../../core/services/websocket.service';
 
 describe('Camaras', () => {
@@ -81,6 +84,7 @@ describe('Camaras', () => {
         { provide: IReliabilityAlertRepository, useClass: ReliabilityAlertHttpRepository },
 
         { provide: IReportTypeRepository, useClass: ReportTypeHttpRepository },
+        { provide: ISceneRuleRepository, useClass: SceneRuleHttpRepository },
         { provide: WebsocketService, useValue: mockWebsocketService },
         { provide: PermissionsService, useValue: mockPermissionsService },
         {
@@ -201,53 +205,18 @@ describe('Camaras', () => {
     expect(component.analytics().length).toBe(1);
     expect(component.analytics()[0].type).toBe('object_detection');
 
-    // Drawer panel visibility toggles
-    expect(component.showAiPanel()).toBe(false);
-    expect(component.selectedCamera()).toBeNull();
+    // El panel de detalle es el global del layout (CameraDetailDrawerService)
+    const drawer = TestBed.inject(CameraDetailDrawerService);
+    expect(drawer.isOpen()).toBe(false);
+    expect(component.activeCamera()).toBeNull();
 
     const cameraObj = component.cameras()[0];
     component.openAiPanel(cameraObj);
-    expect(component.showAiPanel()).toBe(true);
-    expect(component.selectedCamera()?.id).toBe('cam-1');
+    expect(drawer.isOpen()).toBe(true);
+    expect(component.activeCamera()?.id).toBe('cam-1');
 
     component.closeAiPanel();
-    expect(component.showAiPanel()).toBe(false);
-  });
-
-  it('should correctly evaluate if a schedule is active based on time', () => {
-    const start = new Date();
-    start.setHours(8, 0, 0);
-
-    const end = new Date();
-    end.setHours(18, 0, 0);
-
-    const schedule: Schedule = {
-      id: 'sched-1',
-      name: 'Horario de Oficina',
-      hostFingerprint: 'HOST-ABC123XYZ',
-      analyticIds: ['analytic-1'],
-      start: start,
-      end: end,
-      frequency: 'diario',
-      status: 'activo'
-    };
-
-    // 12:00 PM (Should be active)
-    const activeTime = new Date();
-    activeTime.setHours(12, 0, 0);
-    component.currentTime.set(activeTime);
-    expect(component.isScheduleActive(schedule)).toBe(true);
-
-    // 07:00 AM (Should be inactive)
-    const inactiveTime = new Date();
-    inactiveTime.setHours(7, 0, 0);
-    component.currentTime.set(inactiveTime);
-    expect(component.isScheduleActive(schedule)).toBe(false);
-
-    // If status is 'inactivo', should always be inactive
-    schedule.status = 'inactivo';
-    component.currentTime.set(activeTime);
-    expect(component.isScheduleActive(schedule)).toBe(false);
+    expect(drawer.isOpen()).toBe(false);
   });
 
   it('should return analytics for a specific camera', () => {
@@ -272,37 +241,6 @@ describe('Camaras', () => {
     expect(noResult.length).toBe(0);
   });
 
-  it('should link schedules to analytics', () => {
-    const mockAnalytic: Analytic = {
-      id: 'analytic-1',
-      hostFingerprint: 'HOST-ABC123XYZ',
-      type: 'object_detection',
-      status: 'active',
-      targetCameraIds: ['cam-1'],
-      targetCameraNames: ['Main Camera'],
-      detectionClasses: []
-    };
-
-    const mockSchedule: Schedule = {
-      id: 'sched-1',
-      name: 'Turno Mañana',
-      hostFingerprint: 'HOST-ABC123XYZ',
-      analyticIds: ['analytic-1'],
-      start: new Date(),
-      end: new Date(),
-      frequency: 'diario',
-      status: 'activo'
-    };
-
-    component.hostId.set('HOST-ABC123XYZ');
-    analyticService.analytics.set([mockAnalytic]);
-    scheduleService.schedules.set([mockSchedule]);
-
-    const schedules = component.getSchedulesForAnalytic('analytic-1');
-    expect(schedules.length).toBe(1);
-    expect(schedules[0].name).toBe('Turno Mañana');
-  });
-
   it('should calculate client-side pagination correctly', () => {
     component.hostId.set('HOST-ABC123XYZ');
     const mockCameras = Array.from({ length: 10 }, (_, i) => ({
@@ -321,13 +259,13 @@ describe('Camaras', () => {
     component.currentPage.set(1);
 
     expect(component.totalPages()).toBe(4);
-    expect(component.pages()).toEqual([1, 2, 3, 4]);
+    expect(component.visiblePages()).toEqual([1, 2, 3, 4]);
     expect(component.pagedCameras().length).toBe(3);
     expect(component.pagedCameras()[0].id).toBe('cam-1');
     expect(component.pagedCameras()[1].id).toBe('cam-2');
     expect(component.pagedCameras()[2].id).toBe('cam-3');
 
-    component.nextPage();
+    component.setPage(2);
     expect(component.currentPage()).toBe(2);
     expect(component.pagedCameras()[0].id).toBe('cam-4');
 
@@ -335,39 +273,10 @@ describe('Camaras', () => {
     expect(component.currentPage()).toBe(4);
     expect(component.pagedCameras().length).toBe(1);
 
-    component.prevPage();
-    expect(component.currentPage()).toBe(3);
-
-    component.onLimitChange({ target: { value: '5' } } as any);
+    component.onLimitValueChange('5');
     expect(component.limit()).toBe(5);
     expect(component.currentPage()).toBe(1);
     expect(component.totalPages()).toBe(2);
-  });
-
-  it('should correctly normalize and color analytic types, including Spanish variants with accents', () => {
-    // Test normalization
-    expect(component.normalizeAnalyticType('Detección de Objetos')).toBe('object_detection');
-    expect(component.normalizeAnalyticType('deteccion_de_objetos')).toBe('object_detection');
-    expect(component.normalizeAnalyticType('Reconocimiento Facial')).toBe('face_recognition');
-    expect(component.normalizeAnalyticType('Conteo de Personas')).toBe('people_counting');
-    expect(component.normalizeAnalyticType('Detección de Intrusión')).toBe('intrusion_detection');
-    expect(component.normalizeAnalyticType('Lectura de Placas')).toBe('plate_recognition');
-    expect(component.normalizeAnalyticType('Comportamiento humano')).toBe('comportamiento_humano');
-    expect(component.normalizeAnalyticType('Cruce de Linea')).toBe('cruce_de_linea');
-    expect(component.normalizeAnalyticType('Objeto en area')).toBe('objeto_en_area');
-
-    // Test colors
-    expect(component.getAnalyticColor('Detección de Objetos')).toBe('var(--color-analytic-object-detection)');
-    expect(component.getAnalyticColor('Reconocimiento Facial')).toBe('var(--color-analytic-face-recognition)');
-    expect(component.getAnalyticColor('Lectura de Placas')).toBe('var(--color-analytic-plate-recognition)');
-    expect(component.getAnalyticColor('Conteo de Personas')).toBe('var(--color-analytic-people-counting)');
-    expect(component.getAnalyticColor('Detección de Intrusión')).toBe('var(--color-analytic-intrusion-detection)');
-    expect(component.getAnalyticColor('Comportamiento humano')).toBe('var(--color-analytic-comportamiento-humano)');
-    expect(component.getAnalyticColor('Cruce de Linea')).toBe('var(--color-analytic-cruce-de-linea)');
-    expect(component.getAnalyticColor('Objeto en area')).toBe('var(--color-analytic-objeto-en-area)');
-
-    // Fallback color
-    expect(component.getAnalyticColor('Unknown analytic')).toBe('var(--color-analytic-unknown)');
   });
 
   it('should search cameras by name/id using includes and filter by advanced filters (status, streamType, decoder, analyticType)', async () => {
@@ -509,70 +418,6 @@ describe('Camaras', () => {
     expect(component.filteredCameras()[0].id).toBe('cam-4');
   });
 
-  it('should validate form fields correctly', () => {
-    // Valid state
-    component.editCameraName = 'Valid Camera';
-    component.editCameraLat = 40.7128;
-    component.editCameraLon = -74.006;
-    expect(component.isNameInvalid).toBe(false);
-    expect(component.isLatInvalid).toBe(false);
-    expect(component.isLonInvalid).toBe(false);
-    expect(component.isFormInvalid).toBe(false);
-
-    // Invalid name
-    component.editCameraName = '';
-    expect(component.isNameInvalid).toBe(true);
-    expect(component.isFormInvalid).toBe(true);
-    component.editCameraName = '   ';
-    expect(component.isNameInvalid).toBe(true);
-    expect(component.isFormInvalid).toBe(true);
-    component.editCameraName = 'Valid Camera';
-
-    // Invalid latitude range
-    component.editCameraLat = -90.1;
-    expect(component.isLatInvalid).toBe(true);
-    expect(component.isFormInvalid).toBe(true);
-    component.editCameraLat = 90.1;
-    expect(component.isLatInvalid).toBe(true);
-    expect(component.isFormInvalid).toBe(true);
-    component.editCameraLat = 40;
-    expect(component.isLatInvalid).toBe(false);
-
-    // Invalid longitude range
-    component.editCameraLon = -180.1;
-    expect(component.isLonInvalid).toBe(true);
-    expect(component.isFormInvalid).toBe(true);
-    component.editCameraLon = 180.1;
-    expect(component.isLonInvalid).toBe(true);
-    expect(component.isFormInvalid).toBe(true);
-    component.editCameraLon = -74;
-    expect(component.isLonInvalid).toBe(false);
-  });
-
-
-
-  it('should allow active status regardless of schedules and not auto-deactivate when no schedules exist', () => {
-    const mockAnalytic: Analytic = {
-      id: 'analytic-test',
-      hostFingerprint: 'HOST-ABC123XYZ',
-      type: 'object_detection',
-      status: 'active',
-      targetCameraIds: ['cam-abc'],
-      targetCameraNames: ['Test Camera'],
-      detectionClasses: []
-    };
-
-    component.hostId.set('HOST-ABC123XYZ');
-    analyticService.analytics.set([mockAnalytic]);
-    scheduleService.schedules.set([]);
-
-    const spyUpdateStatus = vi.spyOn(analyticService, 'updateAnalyticStatus').mockReturnValue(of(void 0));
-    
-    // toggleAnalyticStatus should succeed
-    component.toggleAnalyticStatus(mockAnalytic);
-    expect(spyUpdateStatus).toHaveBeenCalledWith('analytic-test', 'inactive');
-  });
-
   it('should calculate visiblePages correctly and support page jumping in Camaras', () => {
     component.hostId.set('HOST-ABC123XYZ');
     component.limit.set(3);
@@ -593,17 +438,6 @@ describe('Camaras', () => {
 
     expect(component.totalPages()).toBe(4);
     expect(component.visiblePages()).toEqual([1, 2, 3, 4]);
-
-    // Test onPageInput sanitization
-    const mockInput = { target: { value: 'abc34' } } as any;
-    component.onPageInput(mockInput);
-    expect(mockInput.target.value).toBe('34');
-
-    // Test jumpToPage navigation
-    const mockJumpInput = { target: { value: '3' } } as any;
-    component.jumpToPage(mockJumpInput);
-    expect(component.currentPage()).toBe(3);
-    expect(mockJumpInput.target.value).toBe('');
   });
 
   it('should open delete host modal and confirm deletion successfully', async () => {

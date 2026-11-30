@@ -247,7 +247,7 @@ body.is-box-selecting * {
   box-shadow: 0 0 0.35rem rgba(2, 132, 199, 0.6);
 }
 
-[data-bs-theme="dark"] .modal-camera-status-dot.pending {
+:host-context([data-bs-theme="dark"]) .modal-camera-status-dot.pending {
   background-color: #22d3ee;
   box-shadow: 0 0 0.35rem rgba(34, 211, 238, 0.6);
 }
@@ -610,7 +610,7 @@ body.is-box-selecting * {
   background-color: #0284c7;
 }
 
-[data-bs-theme="dark"] .status-dot-pulse.pending {
+:host-context([data-bs-theme="dark"]) .status-dot-pulse.pending {
   background-color: #22d3ee;
 }
 
@@ -628,7 +628,7 @@ body.is-box-selecting * {
   z-index: 1;
 }
 
-[data-bs-theme="dark"] .status-dot-pulse.pending::after {
+:host-context([data-bs-theme="dark"]) .status-dot-pulse.pending::after {
   background-color: #22d3ee;
 }
 
@@ -2070,74 +2070,62 @@ body.is-box-selecting .monitoring-grid-canvas-wrapper,
   height: clamp(10px, 1.2vw, 16px) !important;
 }
 
-/* Dark Mode overrides for HUD Canvas Control Dock (with ::ng-deep to bypass Angular View Encapsulation) */
-::ng-deep [data-bs-theme="dark"] .canvas-control-dock,
-::ng-deep .dark .canvas-control-dock {
+/* Dark Mode overrides for HUD Canvas Control Dock */
+:host-context([data-bs-theme="dark"]) .canvas-control-dock {
   background-color: #121212 !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .canvas-control-dock:hover,
-::ng-deep .dark .canvas-control-dock:hover {
+:host-context([data-bs-theme="dark"]) .canvas-control-dock:hover {
   border-color: rgba(255, 255, 255, 0.2) !important;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .zoom-dock-value,
-::ng-deep .dark .zoom-dock-value {
+:host-context([data-bs-theme="dark"]) .zoom-dock-value {
   color: rgba(255, 255, 255, 0.75) !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .btn-canvas-action,
-::ng-deep .dark .btn-canvas-action {
+:host-context([data-bs-theme="dark"]) .btn-canvas-action {
   color: rgba(255, 255, 255, 0.75) !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .btn-canvas-action:hover:not([disabled]),
-::ng-deep .dark .btn-canvas-action:hover:not([disabled]) {
+:host-context([data-bs-theme="dark"]) .btn-canvas-action:hover:not([disabled]) {
   background-color: rgba(255, 255, 255, 0.08) !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
   color: #ffffff !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .btn-canvas-action:active:not([disabled]),
-::ng-deep .dark .btn-canvas-action:active:not([disabled]) {
+:host-context([data-bs-theme="dark"]) .btn-canvas-action:active:not([disabled]) {
   background-color: rgba(255, 255, 255, 0.16) !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .btn-canvas-action.active,
-::ng-deep .dark .btn-canvas-action.active {
+:host-context([data-bs-theme="dark"]) .btn-canvas-action.active {
   background-color: var(--primary) !important;
   border-color: var(--primary) !important;
   color: #ffffff !important;
   box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.3) !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .btn-canvas-action[disabled],
-::ng-deep .dark .btn-canvas-action[disabled] {
+:host-context([data-bs-theme="dark"]) .btn-canvas-action[disabled] {
   color: rgba(255, 255, 255, 0.25) !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .btn-canvas-text-action,
-::ng-deep .dark .btn-canvas-text-action {
+:host-context([data-bs-theme="dark"]) .btn-canvas-text-action {
   color: rgba(255, 255, 255, 0.75) !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .btn-canvas-text-action:hover,
-::ng-deep .dark .btn-canvas-text-action:hover {
+:host-context([data-bs-theme="dark"]) .btn-canvas-text-action:hover {
   background-color: rgba(255, 255, 255, 0.08) !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
   color: #ffffff !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .btn-canvas-text-action:active,
-::ng-deep .dark .btn-canvas-text-action:active {
+:host-context([data-bs-theme="dark"]) .btn-canvas-text-action:active {
   background-color: rgba(255, 255, 255, 0.16) !important;
 }
 
-::ng-deep [data-bs-theme="dark"] .btn-canvas-text-action.active,
-::ng-deep .dark .btn-canvas-text-action.active {
+:host-context([data-bs-theme="dark"]) .btn-canvas-text-action.active {
   background-color: var(--primary) !important;
   border-color: var(--primary) !important;
   color: #ffffff !important;

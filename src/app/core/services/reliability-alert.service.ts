@@ -1,12 +1,17 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
-import { Observable, Subject } from 'rxjs';
+import { LoggerService } from './logger.service';
+import { Observable, Subject, Subscription, timer } from 'rxjs';
 import { ReliabilityAlert, ReliabilityAlertQueryParams } from '../domain/entities/reliability-alert.models';
 import { IReliabilityAlertRepository } from '../domain/repositories/reliability-alert.repository';
+
+/** Tiempo que el banner de alerta en vivo queda visible (ms). */
+const LIVE_TOAST_MS = 5500;
 
 @Injectable({
   providedIn: 'root'
 })
 export class ReliabilityAlertService {
+  private readonly logger = inject(LoggerService);
   private alertRepository = inject(IReliabilityAlertRepository);
 
   private readonly _alertReceived = new Subject<ReliabilityAlert>();
@@ -23,8 +28,7 @@ export class ReliabilityAlertService {
 
   // --- Control de Notificación Emergente (Live Toast) ---
   readonly latestLiveAlert = signal<ReliabilityAlert | null>(null);
-  readonly recentAlertIds = signal<Set<string>>(new Set());
-  private liveToastTimer: any = null;
+  private liveToastTimer: Subscription | null = null;
 
   // --- Computeds Globales ---
   readonly alertCounts = computed(() => {
@@ -53,9 +57,6 @@ export class ReliabilityAlertService {
   });
 
   readonly unresolvedCount = computed(() => this.alertCounts().unresolved);
-  readonly criticalCount = computed(() => this.alertCounts().critical);
-  readonly warningCount = computed(() => this.alertCounts().warning);
-  readonly infoCount = computed(() => this.alertCounts().info);
 
   /**
    * Carga todas las alertas de fiabilidad del sistema vía REST y las combina de manera inteligente.
@@ -90,7 +91,7 @@ export class ReliabilityAlertService {
         this.isLoading.set(false);
       },
       error: (err) => {
-        console.error('Error al cargar alertas globales:', err);
+        this.logger.error('Error al cargar alertas globales:', err);
         this.error.set('Ocurrió un error al cargar las alertas. Por favor, intente de nuevo.');
         this.isLoading.set(false);
       }
@@ -123,17 +124,6 @@ export class ReliabilityAlertService {
   }
 
   /**
-   * Oculta el toast emergente de alerta en vivo.
-   */
-  dismissLiveToast(): void {
-    this.latestLiveAlert.set(null);
-    if (this.liveToastTimer) {
-      clearTimeout(this.liveToastTimer);
-      this.liveToastTimer = null;
-    }
-  }
-
-  /**
    * Notifica la llegada de una alerta en tiempo real (vía WebSocket).
    */
   notifyAlert(alert: ReliabilityAlert): void {
@@ -150,71 +140,20 @@ export class ReliabilityAlertService {
       return [alert, ...alerts];
     });
 
-    // 2. Marcar como reciente para animación en modal
-    this.recentAlertIds.update(set => {
-      const next = new Set(set);
-      next.add(alert.id);
-      return next;
-    });
-    setTimeout(() => {
-      this.recentAlertIds.update(set => {
-        if (!set.has(alert.id)) return set;
-        const next = new Set(set);
-        next.delete(alert.id);
-        return next;
-      });
-    }, 3500);
-
-    // 3. Mostrar banner emergente (Live Toast) y programar su cierre automático a los 5.5 segundos
+    // 2. Mostrar banner emergente (Live Toast) y programar su cierre automático
     this.latestLiveAlert.set(alert);
-    if (this.liveToastTimer) {
-      clearTimeout(this.liveToastTimer);
-    }
-    this.liveToastTimer = setTimeout(() => {
+    this.liveToastTimer?.unsubscribe();
+    this.liveToastTimer = timer(LIVE_TOAST_MS).subscribe(() => {
       this.latestLiveAlert.set(null);
       this.liveToastTimer = null;
-    }, 5500);
+    });
 
-    // 4. Emitir en el Subject para componentes suscritos directamente
+    // 3. Emitir en el Subject para componentes suscritos directamente
     this._alertReceived.next(alert);
   }
 
   getAlerts(params?: ReliabilityAlertQueryParams): Observable<ReliabilityAlert[]> {
     return this.alertRepository.getAlerts(params);
-  }
-
-  getAlertsByHost(fingerprintHost: string, limit?: number): Observable<ReliabilityAlert[]> {
-    const params: ReliabilityAlertQueryParams = {
-      fingerprint_host: fingerprintHost
-    };
-    if (limit !== undefined && limit !== null) {
-      params.limit = limit;
-    }
-    return this.alertRepository.getAlerts(params);
-  }
-
-  getSeverityColor(severity: string): string {
-    switch ((severity || '').toLowerCase()) {
-      case 'critical':
-        return '#ef4444';
-      case 'warning':
-        return '#f59e0b';
-      case 'info':
-      default:
-        return '#0ea5e9';
-    }
-  }
-
-  getSeverityBgColor(severity: string): string {
-    switch ((severity || '').toLowerCase()) {
-      case 'critical':
-        return 'rgba(239, 68, 68, 0.12)';
-      case 'warning':
-        return 'rgba(245, 158, 11, 0.12)';
-      case 'info':
-      default:
-        return 'rgba(14, 165, 233, 0.12)';
-    }
   }
 
   getSeverityLabel(severity: string): string {

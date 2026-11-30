@@ -25,6 +25,9 @@ export const AppEnvironment = {
 
   dashboardDefaultUrl: '/app/dashboards',
 
+  // Timeout de cliente de POST /frontend/scene_rules/compile (el proxy de esa ruta espera más)
+  sceneRuleCompileTimeoutMs: 960000,
+
   // La API Key se inyecta exclusivamente por Nginx.
   apiKey: ''
 

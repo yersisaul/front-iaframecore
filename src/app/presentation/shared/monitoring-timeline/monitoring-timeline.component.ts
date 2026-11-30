@@ -11,6 +11,7 @@ import {
   OnChanges,
   SimpleChanges
 } from '@angular/core';
+import { getAnalyticEventColor } from '../../../core/utils/analytic-display.util';
 import { CommonModule } from '@angular/common';
 import { EventRecord } from '../../../core/domain/entities/event.models';
 
@@ -53,7 +54,7 @@ export class MonitoringTimelineComponent implements OnInit, OnDestroy, OnChanges
   readonly selectedCameraNamesSignal = signal<Set<string>>(new Set());
   readonly eventSearchQuerySignal = signal<string>('');
   readonly selectedFlagIdSignal = signal<string | null>(null);
-  readonly getAnalyticColorFnSignal = signal<(type: string) => string>(() => '#3b82f6');
+  readonly getAnalyticColorFnSignal = signal<(type: string) => string>(getAnalyticEventColor);
   readonly liveTickerClockSignal = signal<Date>(new Date());
 
   @Input() set events(val: EventRecord[] | null | undefined) {

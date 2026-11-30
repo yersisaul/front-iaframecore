@@ -3,12 +3,12 @@
 @let status = reportStatus();
 @let reportType = selectedReportType();
 
-<div class="row g-2.5 mt-1">
+<div class="row g-2 mt-1">
   <!-- Dominio de Azor Panel: solo IP o dominio; la ruta /azor-analytics/reports se agrega en segundo plano -->
   <div class="col-12">
     <div class="domain-label-row d-flex align-items-baseline justify-content-between gap-2">
       <label [attr.for]="'azor-domain-' + actionKey"
-        class="form-label text-muted small font-semibold mb-0 ps-2 flex-shrink-0">
+        class="action-ui form-label text-muted small font-semibold mb-0 ps-2 flex-shrink-0">
         URL Azor Panel
       </label>
       <!-- Estado del dominio (a la altura de la etiqueta) -->
@@ -40,7 +40,8 @@
         }
 
         @if ((state === 'ready' || state === 'empty') && lookupValue?.schemeFallback) {
-        <span class="is-hint feedback-note">Solo responde por {{ lookupValue?.scheme === 'https' ? 'HTTPS' : 'HTTP' }}.</span>
+        <span class="is-hint feedback-note">Solo responde por {{ lookupValue?.scheme === 'https' ? 'HTTPS' : 'HTTP'
+          }}.</span>
         }
         @if (clearedNotice()) {
         <span class="is-warning feedback-note">{{ clearedNotice() }}</span>
@@ -49,7 +50,7 @@
     </div>
     <div class="domain-input-wrapper position-relative">
       <input [id]="'azor-domain-' + actionKey" type="text"
-        class="form-control text-paragraph-sm font-monospace rounded-3"
+        class="action-ui form-control text-paragraph-sm font-monospace rounded-3"
         [class.is-invalid]="state === 'invalid' || state === 'error' || (highlightErrors && state === 'idle')"
         [class.is-valid-domain]="state === 'ready' || state === 'empty'" [value]="domainInput()"
         (input)="onDomainInput($any($event.target).value)" (blur)="onDomainBlur()"
@@ -69,12 +70,12 @@
 
   <!-- Tipo de reporte: se habilita cuando el dominio responde -->
   <div class="col-12 min-w-0">
-    <label class="form-label text-muted small font-semibold mb-1 ps-2">Tipo de Reporte</label>
+    <label class="action-ui form-label text-muted small font-semibold mb-1 ps-2">Tipo de Reporte</label>
 
     @if (!canOpenSelector()) {
     <!-- Bloqueado hasta que el dominio responda -->
     <button type="button"
-      class="btn-target-selector-trigger is-locked w-100 d-flex align-items-center justify-content-between px-3 py-2 rounded-3 border select-none"
+      class="action-ui btn-target-selector-trigger is-locked w-100 d-flex align-items-center justify-content-between px-3 py-2 rounded-3 border select-none"
       disabled [attr.aria-label]="'Tipo de reporte' + (reportTypeId ? ': ' + reportTypeId : '')">
       <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1 overflow-hidden me-2">
         <div class="target-trigger-icon-box d-flex align-items-center justify-content-center rounded-2 flex-shrink-0">
@@ -104,7 +105,7 @@
     @else if (state === 'empty') {
     <!-- Dominio sin tipos de reporte: se permite crear el primero -->
     <button type="button"
-      class="btn-target-selector-trigger is-create w-100 d-flex align-items-center justify-content-between px-3 py-2 rounded-3 border transition-all cursor-pointer select-none"
+      class="action-ui btn-target-selector-trigger is-create w-100 d-flex align-items-center justify-content-between px-3 py-2 rounded-3 border transition-all cursor-pointer select-none"
       [class.is-warning]="highlightErrors" (click)="openSelector()" title="Crear el primer tipo de reporte">
       <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1 overflow-hidden me-2">
         <div
@@ -121,7 +122,7 @@
     @else if (status === 'empty') {
     <!-- Dominio verificado, sin tipo de reporte asignado -->
     <button type="button"
-      class="btn-target-selector-trigger w-100 d-flex align-items-center justify-content-between px-3 py-2 rounded-3 border transition-all cursor-pointer select-none"
+      class="action-ui btn-target-selector-trigger w-100 d-flex align-items-center justify-content-between px-3 py-2 rounded-3 border transition-all cursor-pointer select-none"
       [class.is-warning]="highlightErrors" (click)="openSelector()"
       [title]="highlightErrors ? 'Selección requerida: Elige el tipo de reporte' : 'Seleccionar tipo de reporte'">
       <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1 overflow-hidden me-2">
@@ -143,7 +144,7 @@
     @else {
     <!-- Tipo de reporte asignado: encontrado o inexistente en este dominio -->
     <button type="button"
-      class="btn-target-selector-trigger is-selected w-100 d-flex align-items-center justify-content-between px-2 py-2 rounded-3 border transition-all cursor-pointer select-none text-start"
+      class="action-ui btn-target-selector-trigger is-selected w-100 d-flex align-items-center justify-content-between px-2 py-2 rounded-3 border transition-all cursor-pointer select-none text-start"
       [class.is-warning]="status === 'missing'" (click)="openSelector()" [title]="status === 'missing'
         ? 'No existe en este dominio. Clic para elegir otro.'
         : 'Cambiar tipo de reporte'">

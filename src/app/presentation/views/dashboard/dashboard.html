@@ -370,9 +370,9 @@
     <!-- Cuerpo del Modal -->
     <div class="modal-body-custom">
       @if (formError()) {
-      <div class="alert alert-danger d-flex align-items-center gap-2 py-2 px-3 mb-3 small" role="alert">
-        <span class="icon-svg icon-warning flex-shrink-0" style="width: 1rem; height: 1rem;"></span>
-        <span>{{ formError() }}</span>
+      <div class="app-alert is-danger mb-3" role="alert">
+        <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text" [title]="formError()">{{ formError() }}</span>
       </div>
       }
 

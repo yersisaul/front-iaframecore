@@ -1,3 +1,5 @@
+import { extractHttpErrorDetail, flattenHttpErrorDetail, getHttpErrorStatus } from './http-error.util';
+
 export type FaceUploadErrorCategory =
   | 'validation_rejected'
   | 'conflict'
@@ -18,50 +20,10 @@ export function extractErrorDetailText(err: unknown): string {
   if (typeof err === 'string') {
     return err;
   }
-  if (!err || typeof err !== 'object') {
-    return '';
-  }
-
-  const anyErr = err as Record<string, any>;
-  const detail = anyErr['error']?.detail;
-
-  if (typeof detail === 'string') {
-    return detail;
-  }
-  if (Array.isArray(detail)) {
-    return detail
-      .map(item => {
-        if (typeof item === 'string') return item;
-        if (item && typeof item === 'object') {
-          return item.msg || JSON.stringify(item);
-        }
-        return '';
-      })
-      .filter(Boolean)
-      .join(' ');
-  }
-  if (detail && typeof detail === 'object') {
-    return detail.message || JSON.stringify(detail);
-  }
-
-  if (typeof anyErr['error']?.message === 'string') {
-    return anyErr['error'].message;
-  }
-  if (typeof anyErr['error'] === 'string') {
-    return anyErr['error'];
-  }
-  if (typeof anyErr['message'] === 'string') {
-    return anyErr['message'];
-  }
-
-  return '';
-}
-
-function extractHttpStatus(err: unknown): number | undefined {
-  if (err && typeof err === 'object' && typeof (err as Record<string, any>)['status'] === 'number') {
-    return (err as Record<string, any>)['status'];
-  }
-  return undefined;
+  const messages = flattenHttpErrorDetail((err as { error?: { detail?: unknown } } | null)?.error?.detail, {
+    withLocation: false
+  });
+  return messages.length > 0 ? messages.join(' ') : extractHttpErrorDetail(err, '');
 }
 
 function mapValidationMessage(status: number, lowerDetail: string): string {
@@ -95,7 +57,7 @@ function mapValidationMessage(status: number, lowerDetail: string): string {
  * frente a fallos indeterminados (5xx, red, timeout o parseo) que requieren reconciliación.
  */
 export function classifyFaceUploadError(err: unknown): ClassifiedFaceUploadError {
-  const status = extractHttpStatus(err);
+  const status = getHttpErrorStatus(err);
   const rawDetail = extractErrorDetailText(err);
   const lower = rawDetail.toLowerCase();
   const errName = err && typeof err === 'object' ? String((err as Record<string, any>)['name'] || '') : '';

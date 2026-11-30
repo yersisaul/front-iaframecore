@@ -51,7 +51,24 @@ console.log(`   - /ws         -> ${wsTarget} (WebSocket)`);
 console.log(`   - /azor-proxy -> dominio dinámico de cada acción (sesión requerida, Auth X-API-Key: ${azorAnalyticsToken ? 'habilitada' : 'ninguna'})`);
 console.log(`=========================================`);
 
+// Compilación de reglas de escena (LLM en CPU): el proxy espera más que el timeout de cliente
+// (AppEnvironment.sceneRuleCompileTimeoutMs) para que sea el cliente quien informe el corte.
+const sceneRuleProxyTimeoutMs = Number(getEnvValue('SCENE_RULE_PROXY_TIMEOUT_MS')) || 1200000;
+
 module.exports = {
+  "/api/frontend/scene_rules/compile": {
+    "target": apiTarget,
+    "changeOrigin": true,
+    "secure": false,
+    "timeout": sceneRuleProxyTimeoutMs,
+    "proxyTimeout": sceneRuleProxyTimeoutMs,
+    "pathRewrite": {
+      "^/api": ""
+    },
+    "headers": {
+      ...(jwtSecret ? { "x-api-key": jwtSecret, "X-API-Key": jwtSecret } : {})
+    }
+  },
   "/api": {
     "target": apiTarget,
     "changeOrigin": true,

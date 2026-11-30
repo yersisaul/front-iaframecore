@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
+import { LoggerService } from '../../core/services/logger.service';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
-import { map, catchError, switchMap, tap } from 'rxjs/operators';
+import { map, catchError, switchMap } from 'rxjs/operators';
 import { AppEnvironment } from '../config/app-environment';
 import { EventRecord } from '../domain/entities/event.models';
 import { MediaFileService } from './media-file.service';
@@ -19,6 +20,7 @@ export interface FacialMatchInfo {
   providedIn: 'root'
 })
 export class FacialMatchService {
+  private readonly logger = inject(LoggerService);
   private http = inject(HttpClient);
   private mediaFileService = inject(MediaFileService);
 
@@ -118,7 +120,7 @@ export class FacialMatchService {
           );
         }),
         catchError(err => {
-          console.warn('[FacialMatchService] Error al obtener documento por detail_id:', err);
+          this.logger.warn('[FacialMatchService] Error al obtener documento por detail_id:', err);
           const fallback = this.getFallbackMatch(event);
           this.matchCache.set(cacheKey, fallback);
           return of(fallback);
@@ -150,7 +152,7 @@ export class FacialMatchService {
         }
         return of(null);
       }),
-      catchError(() => of(null))
+      this.logger.recover('FacialMatchService.getMatchInfo', of(null))
     );
 
     return fetchListPhoto$.pipe(
@@ -175,7 +177,7 @@ export class FacialMatchService {
         return result;
       }),
       catchError(err => {
-        console.warn('[FacialMatchService] Error al resolver coincidencia facial legacy desde OpenSearch:', err);
+        this.logger.warn('[FacialMatchService] Error al resolver coincidencia facial legacy desde OpenSearch:', err);
         const fallback = this.getFallbackMatch(event);
         this.matchCache.set(cacheKey, fallback);
         return of(fallback);

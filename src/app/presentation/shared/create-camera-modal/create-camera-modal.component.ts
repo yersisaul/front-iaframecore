@@ -2,11 +2,12 @@ import {
   Component, Input, Output, EventEmitter, OnInit, OnChanges, OnDestroy, SimpleChanges,
   inject, signal, computed, HostListener, ViewChild, ElementRef, DestroyRef
 } from '@angular/core';
+import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, merge, of, Observable, timer } from 'rxjs';
-import { debounceTime, switchMap, tap, catchError, takeUntil, map, filter, finalize } from 'rxjs/operators';
+import { switchMap, tap, takeUntil, map, filter, finalize } from 'rxjs/operators';
 import * as L from 'leaflet';
 import { CameraService } from '../../../core/services/camera.service';
 import { Host } from '../../../core/domain/entities/host.models';
@@ -22,6 +23,8 @@ import {
   OnvifProfilesProbeData,
   NxCameraInfo
 } from '../../../core/domain/entities/camera.models';
+import { MetricInputComponent } from '../metric-input/metric-input.component';
+import { CustomSelectComponent, SelectOption } from '../custom-select/custom-select.component';
 
 export interface StreamTypeOption {
   value: StreamType;
@@ -35,11 +38,12 @@ export const DEFAULT_LONGITUDE = '-76.975727';
 @Component({
   selector: 'app-create-camera-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, MetricInputComponent, CustomSelectComponent],
   templateUrl: './create-camera-modal.component.html',
   styleUrl: './create-camera-modal.component.css'
 })
 export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy {
+  private readonly logger = inject(LoggerService);
   private fb = inject(FormBuilder);
   private cameraService = inject(CameraService);
   private destroyRef = inject(DestroyRef);
@@ -49,7 +53,14 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
   @Input() show: boolean = false;
   @Input() preselectedHostId: string | null = null;
   @Input() preselectedHostName: string | null = null;
-  @Input() hosts: Host[] = [];
+  private readonly hostsSig = signal<Host[]>([]);
+  @Input()
+  set hosts(value: Host[]) {
+    this.hostsSig.set(value || []);
+  }
+  get hosts(): Host[] {
+    return this.hostsSig();
+  }
 
   private editingCameraSnapshot: Camera | null = null;
 
@@ -166,18 +177,6 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
 
   // Dropdowns state
   readonly activeDropdown = signal<'host' | 'streamType' | 'resolution' | 'ptzMode' | 'nxCamera' | 'onvifProfile' | null>(null);
-  readonly hostSearch = signal<string>('');
-  readonly nxCameraSearch = signal<string>('');
-  readonly filteredNxCameras = computed(() => {
-    const q = this.nxCameraSearch().trim().toLowerCase();
-    const list = this.nxCamerasList();
-    if (!q) return list;
-    return list.filter(c =>
-      (c.name && c.name.toLowerCase().includes(q)) ||
-      (c.id && c.id.toLowerCase().includes(q)) ||
-      (c.ipAddress && c.ipAddress.toLowerCase().includes(q))
-    );
-  });
 
   readonly streamTypeOptions: StreamTypeOption[] = [
     { value: 'rtsp', label: 'RTSP', description: 'Protocolo de streaming en tiempo real' },
@@ -187,12 +186,24 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
     { value: 'Archivo', label: 'Archivo de Video', description: 'Reproducción de video desde archivo local o red' }
   ];
 
+  readonly streamTypeSelectOptions: SelectOption[] = this.streamTypeOptions.map(o => ({
+    value: o.value,
+    label: o.label,
+    hint: o.description
+  }));
+
   readonly ptzModeOptions: { value: PtzMode; label: string; description: string }[] = [
     { value: 'auto', label: 'Automático', description: 'Detección automática de capacidades PTZ' },
     { value: 'completa', label: 'PTZ Completa', description: 'Control de paneo, inclinación y zoom' },
     { value: 'solo_zoom', label: 'Solo Zoom', description: 'Control de zoom óptico o digital' },
     { value: 'desactivado', label: 'Desactivado', description: 'Desactivar movimientos PTZ' }
   ];
+
+  readonly ptzModeSelectOptions: SelectOption[] = this.ptzModeOptions.map(o => ({
+    value: o.value,
+    label: o.label,
+    hint: o.description
+  }));
 
   readonly resolutionOptions = [
     { label: '1920x1080 — Full HD 1080p', value: '1920x1080' },
@@ -277,27 +288,64 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
     { value: 'ffmpeg', label: 'FFmpeg' }
   ];
 
-  readonly filteredHostOptions = computed(() => {
-    const query = this.hostSearch().trim().toLowerCase();
-    const list = this.hosts || [];
-    if (!query) return list;
-    return list.filter(h =>
-      (h.hostname && h.hostname.toLowerCase().includes(query)) ||
-      (h.ipAddress && h.ipAddress.toLowerCase().includes(query)) ||
-      (h.fingerprint && h.fingerprint.toLowerCase().includes(query))
-    );
+  /** Cámaras por host para el selector de host (se consultan al abrir el modal). */
+  readonly cameraCountsByHost = signal<Record<string, number>>({});
+
+  readonly hostSelectOptions = computed<SelectOption[]>(() => {
+    const counts = this.cameraCountsByHost();
+    return this.hostsSig().map(h => {
+      const camCount = h.fingerprint ? (counts[h.fingerprint] || 0) : 0;
+      const isOnline = h.status === 'online' || h.status === 'active';
+      return {
+        value: h.fingerprint,
+        label: h.hostname || `Nodo ${h.ipAddress}`,
+        hint: h.ipAddress || '',
+        color: isOnline ? '#10b981' : '#94a3b8',
+        badge: camCount,
+        badgeTone: camCount > 0 ? 'primary' : 'neutral'
+      };
+    });
   });
 
-  readonly cameraCountsByHost = computed<Record<string, number>>(() => {
-    const cams = this.cameraService.cameras();
-    const map: Record<string, number> = {};
-    for (const c of cams) {
-      if (c.hostFingerprint) {
-        map[c.hostFingerprint] = (map[c.hostFingerprint] || 0) + 1;
-      }
+  readonly nxCameraSelectOptions = computed<SelectOption[]>(() =>
+    this.nxCamerasList().map(cam => {
+      const cleanId = this.cleanNxId(cam.id);
+      return {
+        value: cleanId,
+        label: cam.name || cleanId,
+        hint: cleanId,
+        icon: 'icon-camara'
+      };
+    })
+  );
+
+  readonly onvifProfileSelectOptions = computed<SelectOption[]>(() => {
+    const tokens = this.onvifTokens();
+    const profiles = this.onvifProfiles();
+    if (tokens.length > 0) {
+      return tokens.map((token, idx) => {
+        const prof = profiles[idx];
+        return {
+          value: idx,
+          label: token,
+          badge: `#${idx}`,
+          badgeTone: 'primary',
+          hint: prof ? `${prof.codec || 'H264'} • ${prof.resolucion || 'HD'} • ${prof.fps || 25} FPS` : undefined
+        };
+      });
     }
-    return map;
+    const savedToken = this.selectedProfileTokenSig();
+    if (savedToken) {
+      const savedIdx = this.selectedOnvifIndex() ?? 0;
+      return [{ value: savedIdx, label: savedToken, badge: `#${savedIdx}`, badgeTone: 'primary' }];
+    }
+    return [];
   });
+
+  readonly resolutionSelectOptions = computed<SelectOption[]>(() => [
+    { label: 'Original (sin reescalar)', value: '' },
+    ...this.filteredResolutionOptions().map(o => ({ label: o.label, value: o.value }))
+  ]);
 
   getHostCameraCount(fingerprint?: string | null): number {
     if (!fingerprint) return 0;
@@ -325,17 +373,12 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
   ngOnInit(): void {
     this.initForm();
     this.setupAutoProbe();
-    if (this.cameraService.cameras().length === 0) {
-      this.cameraService.getAllCameras().subscribe();
-    }
   }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['show']) {
       if (this.show) {
-        if (this.cameraService.cameras().length === 0) {
-          this.cameraService.getAllCameras().subscribe();
-        }
+        this.cameraService.countCamerasByHost().subscribe(counts => this.cameraCountsByHost.set(counts));
         if (this.mode === 'edit' && this.camera) {
           this.editingCameraSnapshot = { ...this.camera };
           this.populateForm(this.editingCameraSnapshot);
@@ -416,24 +459,8 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
       this.isSubmitted.set(false);
       this.showPassword.set(false);
       this.activeDropdown.set(null);
-      this.hostSearch.set('');
-      this.nxCameraSearch.set('');
     } finally {
       this.isPopulatingForm = false;
-    }
-  }
-
-  @HostListener('document:click', ['$event'])
-  onDocumentClick(event: MouseEvent): void {
-    if (!this.activeDropdown()) return;
-    const target = event.target as HTMLElement | null;
-    if (!target) return;
-
-    const clickedInsideMenu = !!target.closest('.modal-dropdown-menu');
-    const clickedTrigger = !!target.closest('.dropdown-field-trigger');
-
-    if (!clickedInsideMenu && !clickedTrigger) {
-      this.closeDropdowns();
     }
   }
 
@@ -748,8 +775,6 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
       this.isSubmitted.set(false);
       this.showPassword.set(false);
       this.activeDropdown.set(null);
-      this.hostSearch.set('');
-      this.nxCameraSearch.set('');
       this.destroyMap();
     } finally {
       this.isPopulatingForm = false;
@@ -760,28 +785,9 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
     return this.cameraForm?.get('stream_type')?.value || '';
   }
 
-  get currentStreamTypeLabel(): string {
-    if (!this.currentStreamType) return 'Seleccionar tipo de flujo...';
-    const opt = this.streamTypeOptions.find(o => o.value === this.currentStreamType);
-    return opt ? opt.label : 'Seleccionar tipo de flujo...';
-  }
-
   get selectedHost(): Host | undefined {
     const fp = this.cameraForm?.get('fingerprint_host')?.value;
     return this.hosts.find(h => h.fingerprint === fp);
-  }
-
-  get selectedHostLabel(): string {
-    const h = this.selectedHost;
-    if (!h) return 'Seleccionar nodo...';
-    return `${h.hostname || 'Nodo ' + h.ipAddress} (${h.ipAddress})`;
-  }
-
-  get selectedNxCamera(): NxCameraInfo | undefined {
-    const rawId = this.cameraForm?.get('nx_id')?.value;
-    if (!rawId) return undefined;
-    const clean = this.cleanNxId(rawId);
-    return this.nxCamerasList().find(c => this.cleanNxId(c.id) === clean);
   }
 
   get currentNxCameraLabel(): string {
@@ -799,29 +805,6 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
       return 'Sin conexión con el servidor NX';
     }
     return 'Ingresa IP y credenciales para listar cámaras';
-  }
-
-  checkNxMarquee(event: MouseEvent): void {
-    const target = event.currentTarget as HTMLElement | null;
-    if (!target) return;
-    const textEl = target.querySelector('.nx-cam-name-marquee') as HTMLElement | null;
-    const containerEl = target.querySelector('.nx-cam-name-container') as HTMLElement | null;
-    if (!textEl || !containerEl) return;
-    const shift = textEl.scrollWidth - containerEl.clientWidth;
-    if (shift > 2) {
-      textEl.style.setProperty('--nx-marquee-shift', `-${shift + 4}px`);
-      textEl.classList.add('is-animating-marquee');
-    }
-  }
-
-  resetNxMarquee(event: MouseEvent): void {
-    const target = event.currentTarget as HTMLElement | null;
-    if (!target) return;
-    const textEl = target.querySelector('.nx-cam-name-marquee') as HTMLElement | null;
-    if (textEl) {
-      textEl.classList.remove('is-animating-marquee');
-      textEl.style.removeProperty('--nx-marquee-shift');
-    }
   }
 
   get currentOnvifProfileLabel(): string {
@@ -844,18 +827,6 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
       return 'Seleccionar perfil...';
     }
     return 'Ingresa IP y credenciales';
-  }
-
-  get currentResolutionLabel(): string {
-    const val = this.cameraForm?.get('forced_resolution')?.value;
-    const opt = this.filteredResolutionOptions().find(o => o.value === val) || this.resolutionOptions.find(o => o.value === val);
-    return opt ? opt.label : (val ? `${val} — Personalizada` : 'Seleccionar resolución...');
-  }
-
-  get currentPtzModeLabel(): string {
-    const val = this.cameraForm?.get('ptz_mode')?.value;
-    const opt = this.ptzModeOptions.find(o => o.value === val);
-    return opt ? opt.label : 'Automático';
   }
 
   get currentProveedorDetecciones(): ProveedorDetecciones {
@@ -905,17 +876,22 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
     this.setCompatibilityMode(!current);
   }
 
-  toggleDropdown(name: 'host' | 'streamType' | 'resolution' | 'ptzMode' | 'nxCamera' | 'onvifProfile', event?: MouseEvent): void {
-    event?.stopPropagation();
-    this.activeDropdown.update(curr => curr === name ? null : name);
+  onDropdownOpenChange(
+    name: 'host' | 'streamType' | 'resolution' | 'ptzMode' | 'nxCamera' | 'onvifProfile',
+    isOpen: boolean
+  ): void {
+    if (isOpen) {
+      this.activeDropdown.set(name);
+    } else if (this.activeDropdown() === name) {
+      this.activeDropdown.set(null);
+    }
   }
 
   closeDropdowns(): void {
     this.activeDropdown.set(null);
   }
 
-  selectHost(fingerprint: string, event?: MouseEvent): void {
-    event?.stopPropagation();
+  selectHost(fingerprint: string): void {
     const curr = this.cameraForm.get('fingerprint_host')?.value;
     this.cameraForm.get('fingerprint_host')?.setValue(curr === fingerprint ? '' : fingerprint);
     this.cameraForm.get('fingerprint_host')?.markAsDirty();
@@ -924,8 +900,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
     this.closeDropdowns();
   }
 
-  selectStreamType(type: StreamType | '', event?: MouseEvent): void {
-    event?.stopPropagation();
+  selectStreamType(type: StreamType | ''): void {
     const prevType = this.cameraForm.get('stream_type')?.value;
     if (prevType !== type) {
       this.cancelCurrentProbe();
@@ -937,8 +912,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
     this.closeDropdowns();
   }
 
-  selectResolution(res: string, event?: MouseEvent): void {
-    event?.stopPropagation();
+  selectResolution(res: string): void {
     const curr = this.cameraForm.get('forced_resolution')?.value;
     this.cameraForm.get('forced_resolution')?.setValue(curr === res ? '' : res);
     this.cameraForm.get('forced_resolution')?.markAsDirty();
@@ -946,18 +920,22 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
     this.closeDropdowns();
   }
 
-
-
-  selectPtzMode(mode: PtzMode, event?: MouseEvent): void {
-    event?.stopPropagation();
+  selectPtzMode(mode: PtzMode): void {
     this.cameraForm.get('ptz_mode')?.setValue(mode);
     this.cameraForm.get('ptz_mode')?.markAsDirty();
     this.closeDropdowns();
   }
 
-  onHostSearchInput(event: Event): void {
-    const val = (event.target as HTMLInputElement).value;
-    this.hostSearch.set(val);
+  onNxCameraSelected(cleanId: string): void {
+    const cam = this.nxCamerasList().find(c => this.cleanNxId(c.id) === cleanId);
+    if (cam) {
+      this.selectNxCamera(cam);
+    }
+  }
+
+  onOnvifProfileIndexSelected(index: number): void {
+    const token = this.onvifTokens()[index] || this.selectedProfileTokenSig() || '';
+    this.selectOnvifProfile(index, token);
   }
 
   isFieldInvalid(field: string): boolean {
@@ -1076,7 +1054,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
             this.probeMessage.set(err?.error?.detail || 'El nodo no pudo abrir el flujo de video indicado.');
           }
         }),
-        catchError(() => of(null))
+        this.logger.recover('CreateCameraModalComponent.executeProbe', of(null))
       );
     }
 
@@ -1129,7 +1107,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
             this.probeMessage.set(err?.error?.detail || 'El nodo no pudo leer el archivo de video en la ruta especificada.');
           }
         }),
-        catchError(() => of(null))
+        this.logger.recover('CreateCameraModalComponent.executeProbe', of(null))
       );
     }
 
@@ -1244,7 +1222,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
             }
           }
         }),
-        catchError(() => of(null))
+        this.logger.recover('CreateCameraModalComponent.executeProbe', of(null))
       );
     }
 
@@ -1305,7 +1283,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
             this.probeMessage.set(err?.error?.detail || 'No se pudo conectar al servidor Nx Witness desde el nodo.');
           }
         }),
-        catchError(() => of(null))
+        this.logger.recover('CreateCameraModalComponent.executeProbe', of(null))
       );
     }
 
@@ -1558,7 +1536,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
         },
         error: (err) => {
           this.isSubmitting.set(false);
-          console.error('Error updating camera:', err);
+          this.logger.error('Error updating camera:', err);
           const detail = err?.error?.detail || err?.error?.message || err?.message;
           if (typeof detail === 'string') {
             this.errorMessage.set(detail);
@@ -1627,7 +1605,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
       },
       error: (err) => {
         this.isSubmitting.set(false);
-        console.error('Error registering camera:', err);
+        this.logger.error('Error registering camera:', err);
         const detail = err?.error?.detail || err?.error?.message || err?.message;
         if (typeof detail === 'string') {
           this.errorMessage.set(detail);
@@ -1726,7 +1704,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
         this.resizeObserver.observe(this.mapContainer.nativeElement);
       }
     } catch (err) {
-      console.error('Error initializing Leaflet map:', err);
+      this.logger.error('Error initializing Leaflet map:', err);
     }
   }
 

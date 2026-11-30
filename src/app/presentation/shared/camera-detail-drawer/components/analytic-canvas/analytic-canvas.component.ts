@@ -1,714 +1,935 @@
-import { Component, Input, Output, EventEmitter, inject, signal, computed, ElementRef, ViewChild, HostListener, AfterViewInit, OnDestroy, OnChanges, SimpleChanges } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  EventEmitter,
+  HostListener,
+  Input,
+  OnChanges,
+  OnDestroy,
+  Output,
+  Signal,
+  SimpleChanges,
+  ViewChild,
+  WritableSignal,
+  computed,
+  inject,
+  input,
+  model,
+  signal
+} from '@angular/core';
+import { LoggerService } from '../../../../../core/services/logger.service';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { Subscription, fromEvent, map, of, switchMap, take } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { MediaFileService } from '../../../../../core/services/media-file.service';
+import type {
+  NormalizedPoint,
+  SceneZoneMap,
+  SceneZoneRename
+} from '../../../../../core/domain/entities/scene-rule.models';
+import {
+  SCENE_ZONE_CALIBRATION_DEFAULTS,
+  type SceneZoneCalibrationDraft,
+  toSceneZoneMap,
+  validateSceneZones
+} from '../../../../../core/domain/entities/scene-rule.models';
+import {
+  PointXY,
+  ZoneBadgeLayout,
+  averagePoint,
+  calculatePolygonArea,
+  calculatePolygonCentroid,
+  computeDragTooltipOrbit,
+  computeZoneBadgeLayout,
+  denormalizeToSvgPoint,
+  distanceBetweenPoints,
+  distanceToOtherPolygonEdges,
+  findNearestPolygonEdge,
+  isNearFirstVertex,
+  isPointInPolygon,
+  normalizeSvgPoint,
+  outwardEdgeBadgePosition,
+  roundNormalizedCoord,
+  translatePolygonNormalized,
+  trimSegment
+} from '../../../../../core/utils/canvas-geometry.util';
+import { createCanvasHistory } from '../../../../../core/utils/canvas-history.util';
+import {
+  ANALYTIC_GEOMETRY_DEFAULTS,
+  AnalyticGeometryPayload,
+  AnalyticGeometryType,
+  ImageBounds,
+  LineDirection,
+  PixelPoint,
+  buildAnalyticGeometryPayload,
+  calculateAnalysisZone,
+  calculateDirectionPoints,
+  calculateOuterArea,
+  parseAnalyticGeometry
+} from '../../../../../core/domain/entities/analytic.models';
 
-export interface Point2D {
-  x: number; // Normalizado 0..1000
-  y: number; // Normalizado 0..1000
+/* =========================================================================
+   LIENZO ÚNICO DEL DRAWER DE CÁMARA
+   Un solo motor de edición (figuras en coordenadas normalizadas 0..1) con dos perfiles:
+   - 'analytic': analítica tradicional. Polígonos, líneas con sentido A/B o cuadrilátero de velocidad. Las figuras se
+     convierten a píxeles reales de la imagen solo al cargar `initialData` y al emitir `geometryChanged`, con el
+     formato que guarda el formulario de la analítica.
+   - 'edit-zones': editor de zonas de escena y calibración del suelo; entrega el mapa de zonas con
+     `saveRequested`. Su formulario (columna derecha) lo controla con `SceneZonesCanvasController`.
+   - 'view': zonas de solo lectura (seleccionables) junto a las reglas de escena.
+   ========================================================================= */
+
+/**
+ * Bloqueo de la analítica sin captura de la cámara (solo lectura). Desactivado temporalmente a pedido del usuario
+ * para poder trazar sin imágenes; para reactivarlo basta con ponerlo a `true`.
+ */
+const ANALYTIC_LOCK_WITHOUT_CAPTURE = false;
+
+/** Resolución nativa por defecto de la captura mientras no se conoce la real. */
+const DEFAULT_NATURAL_WIDTH = 1920;
+const DEFAULT_NATURAL_HEIGHT = 1080;
+
+/** Calibración del suelo (lienzo y formulario de zonas) y sentido de las líneas de cruce. */
+export const CALIBRATION_COLOR = '#facc15';
+const DIRECTION_COLOR = '#f59e0b';
+
+/** Imán al primer vértice para cerrar un polígono. */
+const MAGNET_RADIUS_PX = 16;
+/** Punto (+) para partir una arista: distancia del cursor, lado mínimo y despejes de vértices y otras aristas. */
+const SPLIT_EDGE_HOVER_PX = 6;
+const SPLIT_EDGE_MIN_LENGTH_PX = 52;
+const SPLIT_EDGE_VERTEX_CLEARANCE_PX = 18;
+const SPLIT_EDGE_OTHER_EDGES_CLEARANCE_PX = 22;
+/** Pasos de deshacer que se conservan. */
+const HISTORY_LIMIT = 30;
+/** Arrastre: desplazamiento mínimo para empezar y pausa tras soltar que evita el clic fantasma. */
+const DRAG_START_THRESHOLD_PX = 3;
+const DRAG_COOLDOWN_MS = 100;
+/** Destello de la figura recién cerrada. */
+const CLOSE_FLASH_MS = 600;
+/** Menú contextual: margen al borde del lienzo y tamaño estimado para que no se salga. */
+const CONTEXT_MENU_MARGIN_PX = 8;
+const CONTEXT_MENU_WIDTH_PX = 240;
+const CONTEXT_MENU_SINGLE_HEIGHT_PX = 52;
+const CONTEXT_MENU_LIST_BASE_PX = 78;
+const CONTEXT_MENU_ITEM_HEIGHT_PX = 32;
+/** Líneas de cruce: separación de las insignias A/B en pantalla y recorte de la flecha. */
+const DIRECTION_BADGE_OFFSET_PX = 42;
+const DIRECTION_ARROW_TRIM_PX = 22;
+
+/** Perfil del lienzo: analítica tradicional, editor de zonas o vista de zonas de solo lectura. */
+export type AnalyticCanvasMode = 'analytic' | 'edit-zones' | 'view';
+
+/** Geometría emitida al drawer: el formato guardado y si la cambió el usuario. */
+export type AnalyticGeometryChange = AnalyticGeometryPayload & { hasUserModified: boolean };
+
+/** Overlays de una línea de cruce en coordenadas del SVG. */
+interface LineOverlay {
+  analysisZone: string;
+  arrow: { x1: number; y1: number; x2: number; y2: number };
+  badges: PointXY[];
 }
 
+/** Estado del indicador de la toolbar del lienzo. */
+export type CanvasStatus = 'locked' | 'drawing' | 'closed' | 'calibrated' | 'empty';
+
+const GEOMETRY_TYPE_LABELS: Record<AnalyticGeometryType, string> = {
+  polygon: 'Polígono',
+  speed_quad: 'Cuadrilátero',
+  line: 'Línea'
+};
+
+/** Figura de la analítica tradicional en píxeles reales de la imagen. */
 export interface CanvasShape {
   id: string;
-  points: Point2D[];
+  points: PixelPoint[];
   isClosed: boolean;
 }
 
-interface CanvasSnapshot {
-  shapes: CanvasShape[];
+/** Figura editable del lienzo (zona o área de la analítica), en coordenadas normalizadas 0..1. */
+export interface EditableSceneZone {
+  id: string;
+  originalName: string | null;
+  nombre: string;
+  tipo: string;
+  puntos: NormalizedPoint[];
+  isClosed: boolean;
 }
+
+export interface SceneZonesSaveEvent {
+  sceneZones: SceneZoneMap | null;
+  renames: SceneZoneRename[];
+}
+
+/** Lo que el formulario de zonas (`app-scene-zones-params-form`) lee y llama del lienzo. */
+export interface SceneZonesCanvasController {
+  readonly zones: Signal<EditableSceneZone[]>;
+  readonly hoveredZoneIndex: Signal<number | null>;
+  readonly isCalibrationHovered: Signal<boolean>;
+  readonly selectedZoneIndexes: Signal<Set<number>>;
+  readonly activeOpenZone: Signal<EditableSceneZone | null>;
+  readonly zoneTypeEntries: Signal<Array<{ key: string; label: string; description: string }>>;
+  readonly calibrationPoints: Signal<NormalizedPoint[]>;
+  readonly calibrationWidthM: WritableSignal<number>;
+  readonly calibrationLengthM: WritableSignal<number>;
+  readonly hasValidCalibration: Signal<boolean>;
+  readonly hasCalibrationError: Signal<boolean>;
+  readonly isCalibrationSelected: Signal<boolean>;
+  readonly calibrationErrorText: Signal<string | null>;
+  readonly lastClosedZoneId: Signal<string | null>;
+  readonly errorsByZone: Signal<string[][]>;
+  readonly generalErrorList: Signal<string[]>;
+
+  setHoveredZone(index: number | null): void;
+  setHoveredCalibration(hovered: boolean): void;
+  selectZone(index: number | null): void;
+  selectCalibration(): void;
+  toggleZoneSelection(index: number, event?: MouseEvent): void;
+  onZoneNameChange(index: number, newName: string): void;
+  onZoneTypeChange(index: number, newType: string): void;
+  getZoneColor(tipo: string): string;
+  generateDefaultCalibrationQuad(): void;
+  removeCalibration(): void;
+  onCalibrationDimensionChange(): void;
+}
+
+interface CanvasHistorySnapshot {
+  zones: EditableSceneZone[];
+  calibrationPoints: NormalizedPoint[];
+  calibrationWidthM: number;
+  calibrationLengthM: number;
+}
+
+type CanvasHitTarget =
+  | { kind: 'zone'; index: number; areaPx: number }
+  | { kind: 'calibration'; areaPx: number };
+
+interface ContextMenuCandidate {
+  kind: 'zone' | 'calibration';
+  zoneIndex?: number;
+  label: string;
+  color: string;
+  isSelected: boolean;
+}
+
+type OrderedFillSurface =
+  | { kind: 'zone'; id: string; zone: EditableSceneZone; index: number; areaPx: number; isSelected: boolean }
+  | { kind: 'calibration'; id: '__calibration__'; areaPx: number; isSelected: boolean };
+
+interface DragTooltipInfo {
+  x: number;
+  y: number;
+  ptX: string;
+  ptY: string;
+  transX: number;
+  transY: number;
+}
+
+const DEFAULT_ZONE_TYPES: Record<string, string> = {
+  acera: 'Acera o vereda peatonal',
+  calzada: 'Calzada o carril de circulación vehicular',
+  puerta: 'Puerta o acceso',
+  entrada: 'Entrada o umbral',
+  estacionamiento: 'Zona de estacionamiento',
+  perimetro: 'Perímetro',
+  patio: 'Patio o área abierta',
+  otro: 'Otra zona'
+};
+
+const ZONE_TYPE_COLORS: Record<string, string> = {
+  acera: '#06b6d4',
+  calzada: '#f59e0b',
+  puerta: '#10b981',
+  entrada: '#22c55e',
+  estacionamiento: '#6366f1',
+  perimetro: '#ef4444',
+  patio: '#3b82f6',
+  otro: '#a855f7'
+};
+
+const FALLBACK_PALETTE = ['#06b6d4', '#10b981', '#f59e0b', '#3b82f6', '#a855f7', '#ef4444', '#14b8a6', '#ec4899'];
+
+/** Colores por área de la analítica tradicional (las zonas se colorean por su tipo). */
+const SHAPE_PALETTE = [
+  '#3b82f6', // Azul
+  '#10b981', // Esmeralda
+  '#f59e0b', // Ámbar
+  '#a855f7', // Violeta
+  '#ec4899', // Rosa
+  '#06b6d4', // Cian
+  '#ef4444', // Rojo
+  '#84cc16', // Lima
+  '#6366f1', // Índigo
+  '#f97316' // Naranja
+];
 
 @Component({
   selector: 'app-analytic-canvas',
   standalone: true,
   imports: [CommonModule],
   templateUrl: './analytic-canvas.component.html',
-  styleUrls: ['./analytic-canvas.component.css']
+  styleUrl: './analytic-canvas.component.css',
+  host: {
+    '[attr.data-mode]': 'currentMode()'
+  }
 })
-export class AnalyticCanvasComponent implements AfterViewInit, OnDestroy, OnChanges {
+export class AnalyticCanvasComponent implements SceneZonesCanvasController, OnChanges, AfterViewInit, OnDestroy {
+  private readonly logger = inject(LoggerService);
   private mediaFileService = inject(MediaFileService);
 
-  @Input() imageUrl: string = '';
+  // ── Entradas comunes ──
+  readonly imageUrl = input<string>('');
+  @Input() mode: AnalyticCanvasMode = 'analytic';
+
+  // ── Entradas de la analítica tradicional ──
   @Input() cameraId: string = '';
-  @Input() strDirection: string = 'Bidireccional';
-  @Input() geometryType: 'polygon' | 'speed_quad' | 'line' = 'polygon';
-  @Input() maxShapes: number = 10;
-  @Input() scaleFactor: number = 1.2;
-  @Input() zoneWidth: number = 40;
-  @Input() speedDistAB: number = 14;
-  @Input() speedDistBC: number = 60;
-  @Input() initialData: any = null;
+  /** Sentido de la línea; las insignias A/B lo cambian y el padre lo recibe por `strDirectionChange`. */
+  readonly strDirection = model<LineDirection>('Bidireccional');
+  @Input() geometryType: AnalyticGeometryType = 'polygon';
+  readonly maxShapes = input<number>(10);
+  readonly scaleFactor = input<number>(ANALYTIC_GEOMETRY_DEFAULTS.scaleFactor);
+  readonly zoneWidth = input<number>(ANALYTIC_GEOMETRY_DEFAULTS.zoneWidthPx);
+  readonly speedDistAB = input<number>(ANALYTIC_GEOMETRY_DEFAULTS.speedDistAbM);
+  readonly speedDistBC = input<number>(ANALYTIC_GEOMETRY_DEFAULTS.speedDistBcM);
+  @Input() initialData: Record<string, any> | null | undefined = null;
   @Input() highlightError: boolean = false;
 
-  @Output() geometryChanged = new EventEmitter<any>();
-  @Output() strDirectionChanged = new EventEmitter<'Bidireccional' | 'De A a B' | 'De B a A'>();
+  // ── Entradas del editor de zonas ──
+  @Input() sceneZones: SceneZoneMap | null | undefined = null;
+  readonly zoneTypes = input<Record<string, string>>({});
+  readonly limits = input<{ max_zonas?: number; max_puntos_zona?: number } | null>(null);
+  readonly validationErrorsByZone = input<Record<number, string[]>>({});
+  readonly generalErrors = input<string[]>([]);
+  @Input() isSaving: boolean = false;
 
-  @ViewChild('canvasContainer', { static: false }) canvasContainer!: ElementRef<HTMLDivElement>;
+  @Output() geometryChanged = new EventEmitter<AnalyticGeometryChange>();
+  @Output() saveRequested = new EventEmitter<SceneZonesSaveEvent>();
+
+  @ViewChild('canvasContainer', { static: false }) canvasContainer?: ElementRef<HTMLDivElement>;
   @ViewChild('quickHelpBar', { static: false }) quickHelpBarRef?: ElementRef<HTMLDivElement>;
 
-  // Estado primario de formas/áreas en el lienzo
-  readonly shapes = signal<CanvasShape[]>([]);
-  readonly activeDragInfo = signal<{ shapeIndex: number; pointIndex: number } | null>(null);
-  readonly canvasAspectRatio = signal<number>(1.7778);
-  // Estados interactivos para UX/UI avanzadas
-  readonly currentMousePos = signal<Point2D | null>(null);
-  readonly hoverEdgeInfo = signal<{ shapeIndex: number; edgeIndex: number; splitPoint: Point2D } | null>(null);
-  readonly draggingGroupInfo = signal<{ shapeIndexes: number[]; startMouse: Point2D; initialShapesPoints: Map<number, Point2D[]> } | null>(null);
-  readonly selectedShapeIndexes = signal<Set<number>>(new Set());
-  readonly selectedShapeIndex = computed<number | null>(() => this.selectedShapeIndexes().size > 0 ? Array.from(this.selectedShapeIndexes())[0] : null);
-  readonly recentlyClosedShapeIndex = signal<number | null>(null);
-  readonly hoveredShapeIndex = signal<number | null>(null);
-  readonly contextMenuState = signal<{ shapeIndex: number; x: number; y: number } | null>(null);
-  readonly isMagnetSnapped = signal<boolean>(false);
-  readonly hasUserModifiedGeometry = signal<boolean>(false);
+  // =========================================================================
+  // ESTADO
+  // =========================================================================
 
-  // Desvanecimiento por Reacción Lejana (Proximity Dodge) de la Barra de Atajos
-  readonly isCursorNearHelpBar = signal<boolean>(false);
-  readonly isHelpBarDodgeActive = computed<boolean>(() =>
-    this.isCursorNearHelpBar() || this.activeDragInfo() !== null || this.draggingGroupInfo() !== null
-  );
+  readonly currentMode = signal<AnalyticCanvasMode>('analytic');
+  readonly isAnalytic = computed(() => this.currentMode() === 'analytic');
 
-  // Dimensiones del contenedor medidas dinámicamente para reactividad en cualquier resolución
   readonly containerWidth = signal<number>(800);
   readonly containerHeight = signal<number>(450);
   readonly imageAspectRatio = signal<number | null>(null);
-
-  // Resolución Nativa Real de la Captura de Cámara (Adaptable dinámicamente a la resolución original de la cámara)
-  readonly naturalImageWidth = signal<number>(1920);
-  readonly naturalImageHeight = signal<number>(1080);
-  readonly hasDeterminedResolution = signal<boolean>(false);
-
-  // Conversión entre Pixeles Reales de Imagen (0..naturalWidth / 0..naturalHeight) y Pixeles SVG del Contenedor (0..Width / 0..Height)
-  toSvgX(imgX: number): number {
-    const maxW = this.naturalImageWidth();
-    const containerW = this.containerWidth();
-    if (!maxW || !containerW) return 0;
-    return (imgX / maxW) * containerW;
-  }
-
-  toSvgY(imgY: number): number {
-    const maxH = this.naturalImageHeight();
-    const containerH = this.containerHeight();
-    if (!maxH || !containerH) return 0;
-    return (imgY / maxH) * containerH;
-  }
-
-  toNormX(svgX: number): number {
-    const w = this.containerWidth() || 800;
-    const maxW = this.naturalImageWidth() || 1920;
-    if (!w || !maxW) return 0;
-    const rawX = Math.round((svgX / w) * maxW);
-    return Math.max(0, Math.min(maxW, rawX));
-  }
-
-  toNormY(svgY: number): number {
-    const h = this.containerHeight() || 450;
-    const maxH = this.naturalImageHeight() || 1080;
-    if (!h || !maxH) return 0;
-    const rawY = Math.round((svgY / h) * maxH);
-    return Math.max(0, Math.min(maxH, rawY));
-  }
-
-  get magnetSnapThresholdReal(): number {
-    // 4% del ancho nativo real de la imagen
-    return (this.naturalImageWidth() || 1920) * 0.04;
-  }
-
-  formatSvgPoints(points: Point2D[]): string {
-    return points.map(p => `${this.toSvgX(p.x).toFixed(1)},${this.toSvgY(p.y).toFixed(1)}`).join(' ');
-  }
-
-  // Radios SVG dinámicos en pixeles reales (100% circulares, cero deformación)
-  readonly coreRadius = 6;
-  readonly haloRadius = 14;
-  readonly labelFontSizeValue = 13;
   readonly imageUrlSignal = signal<string>('');
+  readonly imageFailed = signal<boolean>(false);
+  readonly effectiveImageUrl = computed(() => this.imageUrlSignal() || this.imageUrl());
 
-  readonly effectiveImageUrl = computed(() => {
-    return this.imageUrlSignal() || this.imageUrl || '';
+  /** Proporción del lienzo: la de la imagen; sin imagen, la resolución nativa (analítica) o 16:9. */
+  readonly wrapperAspectRatio = computed<number | string>(() => {
+    const ratio = this.imageAspectRatio();
+    if (ratio) return ratio;
+    if (this.isAnalytic()) {
+      return this.naturalImageWidth() / this.naturalImageHeight();
+    }
+    return '1.7778';
   });
 
-  readonly imageFailed = signal<boolean>(false);
+  /** Figuras: zonas de escena o áreas de la analítica (el mismo motor de edición para ambas). */
+  readonly zones = signal<EditableSceneZone[]>([]);
+  readonly calibrationPoints = signal<NormalizedPoint[]>([]);
+  readonly calibrationWidthM = signal<number>(SCENE_ZONE_CALIBRATION_DEFAULTS.widthM);
+  readonly calibrationLengthM = signal<number>(SCENE_ZONE_CALIBRATION_DEFAULTS.lengthM);
 
-  // Estado de bloqueo total del lienzo cuando no hay imagen disponible (Prioridad 3)
-  readonly isCanvasLocked = computed<boolean>(() => !this.effectiveImageUrl() || this.imageFailed());
+  readonly hoveredZoneIndex = signal<number | null>(null);
+  readonly isCalibrationHovered = signal<boolean>(false);
+  readonly hoveredOverlapCount = signal<number>(0);
+  readonly selectedZoneIndexes = signal<Set<number>>(new Set());
+  readonly isCalibrationSelected = signal<boolean>(false);
 
-  // Historial Undo/Redo (deshabilitado cuando el lienzo está bloqueado)
-  readonly undoStack = signal<CanvasSnapshot[]>([]);
-  readonly redoStack = signal<CanvasSnapshot[]>([]);
-  readonly canUndo = computed(() => !this.isCanvasLocked() && this.undoStack().length > 0);
-  readonly canRedo = computed(() => !this.isCanvasLocked() && this.redoStack().length > 0);
+  private readonly history = createCanvasHistory<CanvasHistorySnapshot>(HISTORY_LIMIT, () => this.isCanvasLocked());
+  readonly undoStack = this.history.undoStack;
+  readonly redoStack = this.history.redoStack;
+  readonly canUndo = this.history.canUndo;
+  readonly canRedo = this.history.canRedo;
 
-  // Signal reactivo para cambios de tipo de geometría en tiempo real
-  readonly currentGeometryType = signal<'polygon' | 'speed_quad' | 'line'>('polygon');
+  readonly activeDrag = signal<{
+    kind: 'zone-vertex' | 'cal-vertex';
+    zoneIndex?: number;
+    pointIndex?: number;
+  } | null>(null);
+  readonly draggingGroupInfo = signal<{
+    zoneIndexes: number[];
+    startMouseNorm: NormalizedPoint;
+    initialZonesPoints: Map<number, NormalizedPoint[]>;
+  } | null>(null);
+  readonly draggingCalibrationBody = signal<{
+    startMouseNorm: NormalizedPoint;
+    initialPoints: NormalizedPoint[];
+  } | null>(null);
+  readonly isAnyDragActive = computed<boolean>(
+    () => this.activeDrag() !== null || this.draggingGroupInfo() !== null || this.draggingCalibrationBody() !== null
+  );
 
-  // Estado derivado
-  readonly totalShapesCount = computed(() => this.shapes().length);
-  readonly totalPointsCount = computed(() => this.shapes().reduce((acc, s) => acc + s.points.length, 0));
-  readonly isSpeedQuad = computed(() => this.currentGeometryType() === 'speed_quad');
-  readonly isLine = computed(() => this.currentGeometryType() === 'line');
+  readonly hoverEdge = signal<{
+    shapeIndex: number;
+    edgeIndex: number;
+    splitPointNorm: NormalizedPoint;
+  } | null>(null);
+  readonly currentMouseNorm = signal<NormalizedPoint | null>(null);
+  readonly isMagnetSnapped = signal<boolean>(false);
+  readonly contextMenuState = signal<
+    | { kind: 'zone'; zoneIndex: number; x: number; y: number; candidates: ContextMenuCandidate[] }
+    | { kind: 'calibration'; x: number; y: number; candidates: ContextMenuCandidate[] }
+    | null
+  >(null);
+  readonly recentlyClosedIndex = signal<number | null>(null);
+  readonly lastClosedZoneId = signal<string | null>(null);
 
-  readonly activeOpenShape = computed(() => {
-    if (this.isCanvasLocked()) return null;
-    const current = this.shapes();
-    if (current.length === 0) return null;
-    const last = current[current.length - 1];
+  // Desvanecimiento por proximidad de la barra flotante de atajos (Quick Help Bar)
+  readonly isCursorNearHelpBar = signal<boolean>(false);
+  readonly isHelpBarDodgeActive = computed<boolean>(() => this.isCursorNearHelpBar() || this.isAnyDragActive());
+
+  readonly localValidationErrors = signal<Record<number, string[]>>({});
+  readonly localCalibrationError = signal<string | null>(null);
+  readonly hasCalibrationError = computed<boolean>(() => this.localCalibrationError() !== null);
+  readonly calibrationErrorText = computed<string | null>(() => this.localCalibrationError());
+
+  readonly maxZonesLimit = computed(() => Math.max(1, this.limits()?.max_zonas ?? 64));
+  readonly maxPointsPerZoneLimit = computed(() => Math.max(3, this.limits()?.max_puntos_zona ?? 64));
+
+  readonly effectiveZoneTypes = computed<Record<string, string>>(() => {
+    const provided = this.zoneTypes();
+    return Object.keys(provided).length > 0 ? provided : DEFAULT_ZONE_TYPES;
+  });
+
+  readonly zoneTypeEntries = computed<Array<{ key: string; label: string; description: string }>>(() =>
+    Object.entries(this.effectiveZoneTypes()).map(([key, desc]) => ({
+      key,
+      label: desc ? `${key} — ${desc}` : key,
+      description: desc || ''
+    }))
+  );
+
+  readonly activeOpenZone = computed<EditableSceneZone | null>(() => {
+    const list = this.zones();
+    if (list.length === 0) return null;
+    const last = list[list.length - 1];
     return !last.isClosed ? last : null;
   });
 
-  readonly geometryStatusLabel = computed(() => {
-    if (this.isCanvasLocked()) {
-      return this.shapes().length > 0
-        ? `${this.shapes().length} ${this.shapes().length === 1 ? 'área' : 'áreas'} (Solo lectura)`
-        : 'Solo lectura · Sin captura';
+  readonly hasValidCalibration = computed(
+    () =>
+      this.calibrationPoints().length === 4 &&
+      Number(this.calibrationWidthM()) > 0 &&
+      Number(this.calibrationLengthM()) > 0
+  );
+
+  /**
+   * Superficies rellenas ordenadas estrictamente de MAYOR a MENOR área (nunca por selección),
+   * para evitar que una zona grande o la calibración seleccionada cubran zonas más pequeñas internas.
+   */
+  readonly orderedFillSurfaces = computed<OrderedFillSurface[]>(() => {
+    const selected = this.selectedZoneIndexes();
+    const calSelected = this.isCalibrationSelected();
+    const w = this.containerWidth();
+    const h = this.containerHeight();
+
+    const surfaces: OrderedFillSurface[] = [];
+
+    this.zones().forEach((zone, index) => {
+      if (!zone.isClosed || zone.puntos.length < 3) {
+        return;
+      }
+      const ptsPx = zone.puntos.map(p => denormalizeToSvgPoint(p, w, h));
+      surfaces.push({
+        kind: 'zone',
+        id: zone.id,
+        zone,
+        index,
+        areaPx: calculatePolygonArea(ptsPx),
+        isSelected: selected.has(index)
+      });
+    });
+
+    const calPts = this.calibrationPoints();
+    if (calPts.length === 4) {
+      const calPx = calPts.map(p => denormalizeToSvgPoint(p, w, h));
+      surfaces.push({
+        kind: 'calibration',
+        id: '__calibration__',
+        areaPx: calculatePolygonArea(calPx),
+        isSelected: calSelected
+      });
     }
-    const gType = this.currentGeometryType();
-    const typeName = gType === 'polygon' ? 'Polígono'
-      : gType === 'speed_quad' ? 'Cuadrilátero'
-        : 'Línea';
-    const count = this.totalShapesCount();
-    const max = this.maxShapes || 10;
-    const pts = this.totalPointsCount();
-    const activeOpen = this.activeOpenShape();
-    if (activeOpen) {
-      return `Trazando (${activeOpen.points.length} pts) — Clic en 1er punto para cerrar`;
-    }
-    if (count === 0) return `${typeName} · 0/${max}`;
-    return `${typeName} · ${count}/${max} (${pts} pts)`;
+
+    surfaces.sort((a, b) => {
+      if (Math.abs(b.areaPx - a.areaPx) > 1e-3) {
+        return b.areaPx - a.areaPx;
+      }
+      if (a.kind !== b.kind) {
+        return a.kind === 'calibration' ? -1 : 1;
+      }
+      if (a.kind === 'zone' && b.kind === 'zone') {
+        return b.index - a.index;
+      }
+      return 0;
+    });
+
+    return surfaces;
   });
 
-  private resizeObserver: ResizeObserver | null = null;
+  readonly orderedZones = computed<
+    Array<{ zone: EditableSceneZone; index: number; areaPx: number; isSelected: boolean }>
+  >(() => {
+    const selected = this.selectedZoneIndexes();
+    const w = this.containerWidth();
+    const h = this.containerHeight();
 
-  onImageError(event: Event): void {
-    this.imageFailed.set(true);
-  }
+    const items = this.zones()
+      .map((zone, index) => {
+        if (zone.puntos.length === 0) {
+          return null;
+        }
+        const ptsPx = zone.puntos.map(p => denormalizeToSvgPoint(p, w, h));
+        return {
+          zone,
+          index,
+          areaPx: calculatePolygonArea(ptsPx),
+          isSelected: selected.has(index)
+        };
+      })
+      .filter(
+        (entry): entry is { zone: EditableSceneZone; index: number; areaPx: number; isSelected: boolean } =>
+          entry !== null
+      );
 
-  // --- Lifecycle ---
+    items.sort((a, b) => {
+      if (a.zone.isClosed !== b.zone.isClosed) {
+        return a.zone.isClosed ? -1 : 1;
+      }
+      if (a.isSelected !== b.isSelected) {
+        return a.isSelected ? 1 : -1;
+      }
+      if (Math.abs(b.areaPx - a.areaPx) > 1e-3) {
+        return b.areaPx - a.areaPx;
+      }
+      return a.index - b.index;
+    });
 
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['imageUrl']) {
-      const raw = this.imageUrl || '';
-      if (!raw) {
-        this.imageUrlSignal.set('');
-        this.imageFailed.set(false);
-      } else {
-        this.mediaFileService.getFileUrl(raw).subscribe({
-          next: (resolved) => {
-            this.imageUrlSignal.set(resolved || raw);
-            this.imageFailed.set(false);
-          },
-          error: () => {
-            this.imageUrlSignal.set(raw);
-          }
-        });
+    return items;
+  });
+
+
+  // ── Perfil de la analítica tradicional ──
+
+  readonly naturalImageWidth = signal<number>(DEFAULT_NATURAL_WIDTH);
+  readonly naturalImageHeight = signal<number>(DEFAULT_NATURAL_HEIGHT);
+  readonly hasDeterminedResolution = signal<boolean>(false);
+  readonly hasUserModifiedGeometry = signal<boolean>(false);
+  readonly currentGeometryType = signal<AnalyticGeometryType>('polygon');
+  readonly isSpeedQuad = computed(() => this.currentGeometryType() === 'speed_quad');
+  readonly isLine = computed(() => this.currentGeometryType() === 'line');
+
+  /** Analítica en solo lectura sin captura (hoy desactivado: ver ANALYTIC_LOCK_WITHOUT_CAPTURE). */
+  readonly isCanvasLocked = computed<boolean>(
+    () => ANALYTIC_LOCK_WITHOUT_CAPTURE && this.isAnalytic() && (!this.effectiveImageUrl() || this.imageFailed())
+  );
+
+  /** Áreas de la analítica en píxeles reales de la imagen (lo que se guarda). */
+  readonly shapes = computed<CanvasShape[]>(() => {
+    if (!this.isAnalytic()) return [];
+    const w = this.naturalImageWidth();
+    const h = this.naturalImageHeight();
+    return this.zones().map(z => ({
+      id: z.id,
+      points: z.puntos.map(p => ({
+        x: Math.max(0, Math.min(w, Math.round(p.x * w))),
+        y: Math.max(0, Math.min(h, Math.round(p.y * h)))
+      })),
+      isClosed: z.isClosed
+    }));
+  });
+
+  /** Se pueden trazar y mover figuras: editor de zonas o analítica sin bloqueo. */
+  readonly isEditable = computed(
+    () => this.currentMode() === 'edit-zones' || (this.isAnalytic() && !this.isCanvasLocked())
+  );
+
+  // ── Toolbar: la misma API en los tres perfiles ──
+
+  readonly shapesCount = computed(() => this.zones().length);
+  readonly canClear = computed(
+    () => this.isEditable() && (this.zones().length > 0 || this.calibrationPoints().length > 0)
+  );
+
+  readonly status = computed<CanvasStatus>(() => {
+    if (this.isCanvasLocked()) return 'locked';
+    if (this.isEditable() && this.activeOpenZone()) return 'drawing';
+    if (this.zones().length > 0) return 'closed';
+    return this.calibrationPoints().length > 0 ? 'calibrated' : 'empty';
+  });
+
+  readonly statusLabel = computed(() => {
+    const count = this.zones().length;
+    const open = this.isEditable() ? this.activeOpenZone() : null;
+    if (open) {
+      const name = this.isAnalytic() ? '' : open.nombre.trim();
+      return `Trazando ${name ? `"${name}" ` : ''}(${open.puntos.length} pts) · Clic en 1er punto para cerrar`;
+    }
+    switch (this.currentMode()) {
+      case 'view':
+        return `${count === 0 ? 'Sin zonas' : `${count} ${count === 1 ? 'zona' : 'zonas'}`} · Solo lectura`;
+      case 'edit-zones':
+        return `${count}/${this.maxZonesLimit()} ${count === 1 ? 'zona' : 'zonas'}${
+          this.hasValidCalibration() ? ' · Calibrada' : ''
+        }`;
+      default: {
+        if (this.isCanvasLocked()) {
+          return count > 0 ? `${count} ${count === 1 ? 'área' : 'áreas'} (Solo lectura)` : 'Solo lectura · Sin captura';
+        }
+        const points = this.zones().reduce((acc, z) => acc + z.puntos.length, 0);
+        const typeName = GEOMETRY_TYPE_LABELS[this.currentGeometryType()];
+        return `${typeName} · ${count}/${this.shapesLimit()}${count > 0 ? ` (${points} pts)` : ''}`;
       }
     }
+  });
+
+  private readonly imageBounds = computed<ImageBounds>(() => ({
+    width: this.naturalImageWidth(),
+    height: this.naturalImageHeight()
+  }));
+  private readonly analysisHalfWidth = computed(
+    () => (this.zoneWidth() > 0 ? this.zoneWidth() : ANALYTIC_GEOMETRY_DEFAULTS.zoneWidthPx) / 2
+  );
+
+  /** outer_area punteada: solo con una única área cerrada seleccionada. */
+  readonly selectedOuterArea = computed<{ index: number; points: string } | null>(() => {
+    const selected = this.selectedZoneIndexes();
+    if (!this.isAnalytic() || this.isLine() || selected.size !== 1) return null;
+    const [index] = selected;
+    const shape = this.shapes()[index];
+    if (!shape?.isClosed || shape.points.length < 3) return null;
+    return { index, points: this.formatPxPoints(calculateOuterArea(shape.points, this.scaleFactor(), this.imageBounds())) };
+  });
+
+  /** Líneas de cruce (por figura): franja de análisis, flecha de sentido e insignias A/B en coordenadas del SVG. */
+  readonly lineOverlays = computed<Array<LineOverlay | null>>(() => {
+    if (!this.isAnalytic() || !this.isLine()) return [];
+    const bounds = this.imageBounds();
+    const halfWidth = this.analysisHalfWidth();
+    return this.shapes().map(shape => {
+      if (shape.points.length < 2) return null;
+      const [p1, p2] = shape.points;
+      const [a, b] = calculateDirectionPoints(p1, p2, DIRECTION_BADGE_OFFSET_PX, bounds).map(p => ({
+        x: this.pxToSvgX(p.x),
+        y: this.pxToSvgY(p.y)
+      }));
+      return {
+        analysisZone: this.formatPxPoints(calculateAnalysisZone(p1, p2, halfWidth, bounds)),
+        arrow: trimSegment(a, b, DIRECTION_ARROW_TRIM_PX),
+        badges: [a, b]
+      };
+    });
+  });
+
+  readonly directionColor = DIRECTION_COLOR;
+  readonly magnetRadiusPx = MAGNET_RADIUS_PX;
+  readonly calibrationColor = CALIBRATION_COLOR;
+
+  /** Errores de cada zona (por índice): los de la validación local y los del backend (422). */
+  readonly errorsByZone = computed<string[][]>(() => {
+    const local = this.localValidationErrors();
+    const remote = this.validationErrorsByZone();
+    return this.zones().map((_, index) => [...(local[index] ?? []), ...(remote[index] ?? [])]);
+  });
+
+  /** Errores generales: el de la calibración y los del backend que no son de una zona. */
+  readonly generalErrorList = computed<string[]>(() => {
+    const calibration = this.localCalibrationError();
+    return calibration ? [calibration, ...this.generalErrors()] : this.generalErrors();
+  });
+
+  /** Área de la analítica en trazado (la última, abierta). */
+  readonly activeOpenShape = computed<EditableSceneZone | null>(() =>
+    this.isAnalytic() && !this.isCanvasLocked() ? this.activeOpenZone() : null
+  );
+
+
+  private dragStartSnapshot: CanvasHistorySnapshot | null = null;
+  private dragMoved = false;
+  private justFinishedDrag = false;
+  private pendingCycleTarget: CanvasHitTarget | null = null;
+  private dragStartPx: PointXY | null = null;
+  private dragCooldownTimer: ReturnType<typeof setTimeout> | null = null;
+  private closeAnimTimer: ReturnType<typeof setTimeout> | null = null;
+  private dragTracking: Subscription | null = null;
+  private zoneSeq = 0;
+  private resizeObserver: ResizeObserver | null = null;
+  private cachedInitialData: Record<string, any> | null = null;
+  private hasAppliedInitialData = false;
+
+  // =========================================================================
+  // CICLO DE VIDA
+  // =========================================================================
+
+  constructor() {
+    // URL de la captura: se resuelve con el servicio de medios (data:/blob:/http pasan tal cual) y cada cambio
+    // cancela la resolución anterior
+    toObservable(this.imageUrl)
+      .pipe(
+        switchMap(raw =>
+          raw ? this.mediaFileService.getFileUrl(raw).pipe(map(resolved => resolved || raw), this.logger.recover('AnalyticCanvasComponent.constructor', of(raw))) : of('')
+        ),
+        takeUntilDestroyed()
+      )
+      .subscribe(url => {
+        this.imageUrlSignal.set(url);
+        this.imageFailed.set(false);
+      });
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['mode'] && this.mode) {
+      this.currentMode.set(this.mode);
+      this.closeContextMenu();
+    }
+
+    // ── Editor de zonas ──
+    if (changes['sceneZones']) {
+      this.loadFromSceneZonesInput(this.sceneZones ?? null);
+    }
+
+    // ── Analítica tradicional ──
+    if (changes['geometryType']) {
+      this.applyGeometryTypeChange(changes['geometryType'].previousValue, changes['geometryType'].firstChange);
+    }
     if (changes['initialData']) {
-      this.cachedInitialData = this.initialData;
+      this.cachedInitialData = this.initialData ?? null;
       if (this.initialData) {
-        // Si la resolución nativa de la imagen ya está determinada (o no hay imagen externa), cargar datos de inmediato
+        // Con la resolución real ya conocida (o sin imagen externa) se carga de inmediato
         if (this.hasDeterminedResolution() || !this.effectiveImageUrl()) {
           this.loadInitialData(this.initialData);
         }
       } else {
-        this.shapes.set([]);
+        this.zones.set([]);
         this.hasAppliedInitialData = false;
         this.hasUserModifiedGeometry.set(false);
       }
     }
     if (changes['maxShapes']) {
-      const limit = this.maxShapes || 10;
-      if (this.shapes().length > limit) {
-        this.shapes.update(list => list.slice(0, limit));
+      const limit = this.maxShapes() || 10;
+      if (this.zones().length > limit) {
+        this.zones.update(list => list.slice(0, limit));
         this.emitGeometry(true);
       }
     }
-    if (changes['zoneWidth']) {
-      if (this.shapes().length > 0) {
-        this.emitGeometry(!changes['zoneWidth'].firstChange);
-      }
+    if (changes['zoneWidth'] && this.zones().length > 0) {
+      this.emitGeometry(!changes['zoneWidth'].firstChange);
     }
-    if (changes['scaleFactor']) {
-      if (this.shapes().length > 0) {
-        this.emitGeometry(!changes['scaleFactor'].firstChange);
-      }
+    if (changes['scaleFactor'] && this.zones().length > 0) {
+      this.emitGeometry(!changes['scaleFactor'].firstChange);
     }
-    if (changes['strDirection']) {
-      if (this.geometryType === 'line' && this.shapes().length > 0) {
-        this.emitGeometry(false);
-      }
-    }
-    if (changes['geometryType']) {
-      const newType = this.geometryType || 'polygon';
-      const oldType = changes['geometryType'].previousValue;
-      this.currentGeometryType.set(newType);
-      if (!changes['geometryType'].firstChange && oldType && oldType !== newType) {
-        const current = this.shapes();
-        const isCompatible = (newType === 'polygon' && current.some(s => s.points.length >= 3)) ||
-          (newType === 'line' && current.some(s => s.points.length === 2)) ||
-          (newType === 'speed_quad' && current.some(s => s.points.length === 4));
-        if (!isCompatible) {
-          // Reiniciar el lienzo únicamente cuando el tipo de analítica cambie de verdad a un tipo incompatible
-          this.shapes.set([]);
-          this.activeDragInfo.set(null);
-          this.draggingGroupInfo.set(null);
-          this.hoverEdgeInfo.set(null);
-          this.selectedShapeIndexes.set(new Set());
-          this.undoStack.set([]);
-          this.redoStack.set([]);
-          this.closeContextMenu();
-          this.emitGeometry(true);
-        }
-      }
+    if (changes['strDirection'] && this.geometryType === 'line' && this.zones().length > 0) {
+      this.emitGeometry(false);
     }
   }
 
   ngAfterViewInit(): void {
-    if (this.canvasContainer?.nativeElement) {
-      this.updateCanvasAspectRatio();
-      this.resizeObserver = new ResizeObserver(() => this.updateCanvasAspectRatio());
+    this.measureContainer();
+    if (typeof ResizeObserver !== 'undefined' && this.canvasContainer?.nativeElement) {
+      this.resizeObserver = new ResizeObserver(() => this.measureContainer());
       this.resizeObserver.observe(this.canvasContainer.nativeElement);
     }
   }
 
   ngOnDestroy(): void {
+    this.dragTracking?.unsubscribe();
     this.resizeObserver?.disconnect();
-  }
-
-  updateCanvasAspectRatio(): void {
-    if (this.canvasContainer?.nativeElement) {
-      const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        this.containerWidth.set(rect.width);
-        this.containerHeight.set(rect.height);
-        this.canvasAspectRatio.set(rect.width / rect.height);
-      }
+    this.resizeObserver = null;
+    if (this.dragCooldownTimer !== null) {
+      clearTimeout(this.dragCooldownTimer);
+      this.dragCooldownTimer = null;
+    }
+    if (this.closeAnimTimer !== null) {
+      clearTimeout(this.closeAnimTimer);
+      this.closeAnimTimer = null;
     }
   }
 
-  private cachedInitialData: any = null;
-  private hasAppliedInitialData = false;
+  // =========================================================================
+  // INFRAESTRUCTURA COMÚN
+  // =========================================================================
+
+  private measureContainer(): void {
+    const el = this.canvasContainer?.nativeElement;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      this.containerWidth.set(Math.round(rect.width));
+      this.containerHeight.set(Math.round(rect.height));
+    }
+  }
 
   onImageLoad(event: Event): void {
-    const img = event.target as HTMLImageElement;
-    if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      const newW = img.naturalWidth;
-      const newH = img.naturalHeight;
-      const wasResolutionDetermined = this.hasDeterminedResolution();
-      const oldW = this.naturalImageWidth();
-      const oldH = this.naturalImageHeight();
-
-      this.naturalImageWidth.set(newW);
-      this.naturalImageHeight.set(newH);
-      this.imageAspectRatio.set(newW / newH);
-      this.hasDeterminedResolution.set(true);
-
-      // Si tenemos datos iniciales guardados y el usuario no ha modificado activamente los trazos
-      if (this.cachedInitialData && (!this.hasAppliedInitialData || !this.hasUserModifiedGeometry())) {
-        this.loadInitialData(this.cachedInitialData);
-      } else if (this.hasUserModifiedGeometry() && wasResolutionDetermined && oldW > 0 && oldH > 0 && (oldW !== newW || oldH !== newH)) {
-        // Si el usuario modificó manualmente las formas y en tiempo real la foto cambió de resolución
-        this.shapes.update(shapesList =>
-          shapesList.map(s => ({
-            ...s,
-            points: s.points.map(p => ({
-              x: Math.max(0, Math.min(newW, Math.round((p.x / oldW) * newW))),
-              y: Math.max(0, Math.min(newH, Math.round((p.y / oldH) * newH)))
-            }))
-          }))
-        );
-        this.emitGeometry(true);
+    const img = event.target as HTMLImageElement | null;
+    if (!img) return;
+    this.imageFailed.set(false);
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      this.imageAspectRatio.set(img.naturalWidth / img.naturalHeight);
+      if (this.isAnalytic()) {
+        this.applyNaturalResolution(img.naturalWidth, img.naturalHeight);
       }
     }
-    this.updateCanvasAspectRatio();
   }
 
-  private normalizePoints(rawPts: any[]): Point2D[] {
-    if (!Array.isArray(rawPts)) return [];
-    return rawPts.map(pt => {
-      if (pt && typeof pt === 'object') {
-        if ('x' in pt && 'y' in pt) {
-          return { x: Number(pt.x), y: Number(pt.y) };
-        }
-        if (Array.isArray(pt) && pt.length >= 2) {
-          return { x: Number(pt[0]), y: Number(pt[1]) };
-        }
-      }
-      return { x: 0, y: 0 };
+  onImageError(): void {
+    this.imageFailed.set(true);
+  }
+
+  /** Coordenadas SVG de un punto normalizado 0..1. */
+  toSvgX(normX: number): number {
+    return denormalizeToSvgPoint({ x: normX, y: 0 }, this.containerWidth(), this.containerHeight()).x;
+  }
+
+  toSvgY(normY: number): number {
+    return denormalizeToSvgPoint({ x: 0, y: normY }, this.containerWidth(), this.containerHeight()).y;
+  }
+
+  formatSvgPoints(points: NormalizedPoint[]): string {
+    return points.map(p => `${this.toSvgX(p.x).toFixed(1)},${this.toSvgY(p.y).toFixed(1)}`).join(' ');
+  }
+
+  /** Coordenadas SVG de un punto en píxeles reales de la imagen (capas propias de la analítica). */
+  pxToSvgX(px: number): number {
+    return (px / this.naturalImageWidth()) * this.containerWidth();
+  }
+
+  pxToSvgY(px: number): number {
+    return (px / this.naturalImageHeight()) * this.containerHeight();
+  }
+
+  formatPxPoints(points: PixelPoint[]): string {
+    return points.map(p => `${this.pxToSvgX(p.x).toFixed(1)},${this.pxToSvgY(p.y).toFixed(1)}`).join(' ');
+  }
+
+  /** Límite de figuras: `maxShapes` en la analítica, `max_zonas` en zonas. */
+  private shapesLimit(): number {
+    return this.isAnalytic() ? this.maxShapes() || 10 : this.maxZonesLimit();
+  }
+
+  /** Límite de puntos por figura: 2 en la línea, 4 en el cuadrilátero, `max_puntos_zona` en polígonos. */
+  private pointsLimit(): number {
+    if (this.isAnalytic() && this.isLine()) return 2;
+    if (this.isAnalytic() && this.isSpeedQuad()) return 4;
+    return this.maxPointsPerZoneLimit();
+  }
+
+  /** Solo los polígonos libres se cierran a mano (imán, doble clic) y admiten el punto (+). */
+  private isFreePolygonProfile(): boolean {
+    return !this.isAnalytic() || this.currentGeometryType() === 'polygon';
+  }
+
+  /** Línea y cuadrilátero muestran siempre sus vértices (extremos A/B y etiquetas A-B-C-D). */
+  readonly alwaysShowVertices = computed(() => this.isAnalytic() && this.currentGeometryType() !== 'polygon');
+
+  /** Coordenadas SVG formateadas y memorizadas por ID de zona/figura para no recalcular en cada mousemove. */
+  readonly svgPointsByZoneId = computed<Record<string, string>>(() => {
+    const w = this.containerWidth();
+    const h = this.containerHeight();
+    const result: Record<string, string> = {};
+    for (const z of this.zones()) {
+      result[z.id] = z.puntos
+        .map(p => {
+          const svg = denormalizeToSvgPoint(p, w, h);
+          return `${svg.x.toFixed(1)},${svg.y.toFixed(1)}`;
+        })
+        .join(' ');
+    }
+    return result;
+  });
+
+  readonly calibrationSvgPoints = computed<string>(() => {
+    const w = this.containerWidth();
+    const h = this.containerHeight();
+    return this.calibrationPoints()
+      .map(p => {
+        const svg = denormalizeToSvgPoint(p, w, h);
+        return `${svg.x.toFixed(1)},${svg.y.toFixed(1)}`;
+      })
+      .join(' ');
+  });
+
+  readonly figureStyleByZoneId = computed<
+    Record<string, { color: string; fillSelected: string; fillUnselected: string }>
+  >(() => {
+    const isAnalytic = this.isAnalytic();
+    const result: Record<string, { color: string; fillSelected: string; fillUnselected: string }> = {};
+    this.zones().forEach((zone, index) => {
+      const color = isAnalytic ? this.getShapeColor(index) : this.getZoneColor(zone.tipo || 'acera');
+      result[zone.id] = {
+        color,
+        fillSelected: `${color}40`,
+        fillUnselected: `${color}24`
+      };
     });
-  }
+    return result;
+  });
 
-  private loadInitialData(data: any): void {
-    if (!data) return;
-    this.cachedInitialData = data;
-    this.hasAppliedInitialData = true;
-    this.hasUserModifiedGeometry.set(false);
-
-    const currentW = this.naturalImageWidth() || 1920;
-    const currentH = this.naturalImageHeight() || 1080;
-
-    // Obtener resolución original con la que se guardó el trazado (si viene en metadatos)
-    const savedResolution = data.canvas_resolution || data.resolution || data.image_resolution || data.imageResolution || null;
-    const savedW = savedResolution?.width ? Number(savedResolution.width) : null;
-    const savedH = savedResolution?.height ? Number(savedResolution.height) : null;
-
-    const parseAndScalePoints = (rawPts: any[]): Point2D[] => {
-      const raw = this.normalizePoints(rawPts);
-      if (raw.length === 0) return [];
-
-      // 1. Detectar si los puntos vienen normalizados 0..1 (ratios flotantes)
-      const isNormalized01 = raw.every(p => p.x <= 1.05 && p.y <= 1.05 && p.x >= 0 && p.y >= 0);
-      if (isNormalized01) {
-        return raw.map(p => ({
-          x: Math.max(0, Math.min(currentW, Math.round(p.x * currentW))),
-          y: Math.max(0, Math.min(currentH, Math.round(p.y * currentH)))
-        }));
-      }
-
-      // 2. Si la geometría tiene registrada la resolución original y difiere de la resolución real actual:
-      if (savedW && savedH && savedW > 0 && savedH > 0 && this.hasDeterminedResolution() && (savedW !== currentW || savedH !== currentH)) {
-        return raw.map(p => ({
-          x: Math.max(0, Math.min(currentW, Math.round((p.x / savedW) * currentW))),
-          y: Math.max(0, Math.min(currentH, Math.round((p.y / savedH) * currentH)))
-        }));
-      }
-
-      // 3. Si no hay resolución guardada pero los puntos exceden las dimensiones actuales de la imagen (p. ej. guardados en 1920x1080 cargados en snapshot menor)
-      const maxX = Math.max(...raw.map(p => p.x));
-      const maxY = Math.max(...raw.map(p => p.y));
-      if (maxX > currentW || maxY > currentH) {
-        const refW = maxX > 1280 || maxY > 720 ? 1920 : (maxX > 1000 || maxY > 1000 ? 1280 : 1000);
-        const refH = refW === 1920 ? 1080 : (refW === 1280 ? 720 : 1000);
-        return raw.map(p => ({
-          x: Math.max(0, Math.min(currentW, Math.round((p.x / refW) * currentW))),
-          y: Math.max(0, Math.min(currentH, Math.round((p.y / refH) * currentH)))
-        }));
-      }
-
-      // 4. Preservar coordenadas nativas exactas de la cámara (sin reducir ni deformar)
-      return raw.map(p => ({
-        x: Math.max(0, Math.min(currentW, Math.round(p.x))),
-        y: Math.max(0, Math.min(currentH, Math.round(p.y)))
-      }));
-    };
-
-    const polyList = data.polygons || data.poligonos || data.speed_quads || data.areas;
-    const lineList = data.lines || data.lineas;
-    const pointsList = data.points || data.puntos;
-
-    if (Array.isArray(polyList) && polyList.length > 0) {
-      const loaded: CanvasShape[] = polyList.map((p: any, idx: number) => {
-        const raw = p.original_area || p.outer_area || p.points || [];
-        return {
-          id: `shape_init_${idx}`,
-          points: parseAndScalePoints(raw),
-          isClosed: p.isClosed ?? true
-        };
-      });
-      this.shapes.set(loaded);
-      this.emitGeometry(false);
-    } else if (Array.isArray(lineList) && lineList.length > 0) {
-      const loaded: CanvasShape[] = lineList.map((l: any, idx: number) => {
-        const raw = l.extreme_points || l.points || l.analysis_zone || [];
-        const pts = parseAndScalePoints(raw);
-        return {
-          id: `shape_init_${idx}`,
-          points: pts,
-          isClosed: pts.length >= 2
-        };
-      });
-      this.shapes.set(loaded);
-      this.emitGeometry(false);
-    } else if (Array.isArray(pointsList) && pointsList.length > 0) {
-      this.shapes.set([{
-        id: 'shape_init_0',
-        points: parseAndScalePoints(pointsList),
-        isClosed: data.isClosed ?? true
-      }]);
-      this.emitGeometry(false);
+  /** Las figuras cambiaron: la analítica emite su geometría; las zonas se entregan al guardar (requestSave). */
+  private emitChange(): void {
+    if (this.isAnalytic()) {
+      this.emitGeometry(true);
     }
   }
 
-  // --- Historial Undo/Redo ---
+  // --- Historial deshacer/rehacer (últimos 30 pasos) ---
 
-  private pushUndoSnapshot(): void {
-    const snapshot: CanvasSnapshot = {
-      shapes: this.shapes().map(s => ({
-        id: s.id,
-        points: s.points.map(p => ({ x: p.x, y: p.y })),
-        isClosed: s.isClosed
-      }))
+  private captureSnapshot(): CanvasHistorySnapshot {
+    return {
+      zones: this.zones().map(z => ({ ...z, puntos: z.puntos.map(p => ({ x: p.x, y: p.y })) })),
+      calibrationPoints: this.calibrationPoints().map(p => ({ x: p.x, y: p.y })),
+      calibrationWidthM: this.calibrationWidthM(),
+      calibrationLengthM: this.calibrationLengthM()
     };
-    this.undoStack.update(stack => [...stack, snapshot]);
-    this.redoStack.set([]);
+  }
+
+  private pushUndoSnapshot(snapshot: CanvasHistorySnapshot = this.captureSnapshot()): void {
+    this.history.push(snapshot);
   }
 
   undo(): void {
-    if (this.isCanvasLocked()) return;
-    const stack = this.undoStack();
-    if (stack.length === 0) return;
-
-    // Guardar estado actual en redo
-    const currentSnapshot: CanvasSnapshot = {
-      shapes: this.shapes().map(s => ({
-        id: s.id,
-        points: s.points.map(p => ({ x: p.x, y: p.y })),
-        isClosed: s.isClosed
-      }))
-    };
-    this.redoStack.update(s => [...s, currentSnapshot]);
-
-    // Restaurar estado anterior
-    const prev = stack[stack.length - 1];
-    this.undoStack.update(s => s.slice(0, -1));
-    this.shapes.set(prev.shapes.map(s => ({
-      id: s.id,
-      points: s.points.map(p => ({ x: p.x, y: p.y })),
-      isClosed: s.isClosed
-    })));
-    this.hoverEdgeInfo.set(null);
-    this.isMagnetSnapped.set(false);
-    this.closeContextMenu();
-    this.emitGeometry(true);
+    const prev = this.history.undo(this.captureSnapshot());
+    if (prev) {
+      this.restoreSnapshot(prev);
+    }
   }
 
   redo(): void {
-    if (this.isCanvasLocked()) return;
-    const stack = this.redoStack();
-    if (stack.length === 0) return;
-
-    // Guardar estado actual en undo
-    const currentSnapshot: CanvasSnapshot = {
-      shapes: this.shapes().map(s => ({
-        id: s.id,
-        points: s.points.map(p => ({ x: p.x, y: p.y })),
-        isClosed: s.isClosed
-      }))
-    };
-    this.undoStack.update(s => [...s, currentSnapshot]);
-
-    // Restaurar estado siguiente
-    const next = stack[stack.length - 1];
-    this.redoStack.update(s => s.slice(0, -1));
-    this.shapes.set(next.shapes.map(s => ({
-      id: s.id,
-      points: s.points.map(p => ({ x: p.x, y: p.y })),
-      isClosed: s.isClosed
-    })));
-    this.hoverEdgeInfo.set(null);
-    this.isMagnetSnapped.set(false);
-    this.closeContextMenu();
-    this.emitGeometry(true);
+    const next = this.history.redo(this.captureSnapshot());
+    if (next) {
+      this.restoreSnapshot(next);
+    }
   }
 
-  private justFinishedDrag = false;
-
-  // --- Acciones del Lienzo ---
-
-  onCanvasContextMenu(event: MouseEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (this.isCanvasLocked()) return;
-  }
-
-  private startNewShape(normX: number, normY: number, isHoldDrag: boolean = false): void {
-    if (this.isCanvasLocked()) return;
-    const currentShapes = this.shapes();
-    if (currentShapes.length >= (this.maxShapes || 10)) {
-      return; // Límite máximo de áreas alcanzado
-    }
-
-    this.pushUndoSnapshot();
-    const newShape: CanvasShape = {
-      id: `shape_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      points: [{ x: normX, y: normY }],
-      isClosed: false
-    };
-    this.shapes.update(s => [...s, newShape]);
-    const newShapeIdx = this.shapes().length - 1;
-    this.selectedShapeIndexes.set(new Set()); // Limpiar selección durante trazado activo
-
-    if (isHoldDrag) {
-      this.activeDragInfo.set({ shapeIndex: newShapeIdx, pointIndex: 0 });
-    } else {
-      this.activeDragInfo.set(null);
-    }
-
-    this.emitGeometry(true);
-  }
-
-  onCanvasDblClick(event: MouseEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (this.isCanvasLocked()) return;
-  }
-
-  onCanvasMouseDown(event: MouseEvent): void {
-    event.preventDefault();
-    if (this.isCanvasLocked()) return;
-    // Deshabilitar menú de contexto nativo del navegador en clic derecho
-    if (event.button === 2) {
-      return;
-    }
-
-    this.closeContextMenu();
-
-    if (this.activeDragInfo() !== null || this.draggingGroupInfo() !== null || this.justFinishedDrag) return;
-
-    // Solo des-seleccionar si NO hay una figura activa en construcción y hay figuras cerradas seleccionadas
-    const hasClosedSelectedShapes = this.activeOpenShape() === null && this.selectedShapeIndexes().size > 0;
-
-    // Desseleccionar todas las formas si se hace clic simple en fondo vacío (sin Shift)
-    if (!event.shiftKey && !event.ctrlKey) {
-      this.selectedShapeIndexes.set(new Set());
-    }
-
-    // REGLA DE DESSELECCIÓN EXPLICITA: Si había áreas cerradas seleccionadas antes de este clic,
-    // el clic sirve ÚNICAMENTE para des-seleccionar las áreas. RETORNAR SIN CREAR PUNTO NUEVO.
-    if (hasClosedSelectedShapes) {
-      return;
-    }
-
-    // Si se hizo clic sobre un punto fantasma de división de arista:
-    const edgeCandidate = this.hoverEdgeInfo();
-    if (edgeCandidate) {
-      this.splitEdge(event);
-      return;
-    }
-
-    const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
-    const clickX = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
-    const clickY = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
-
-    const normX = this.toNormX(clickX);
-    const normY = this.toNormY(clickY);
-
-    const currentShapes = this.shapes();
-    const activeShape = currentShapes.length > 0 ? currentShapes[currentShapes.length - 1] : null;
-
-    // Si NO hay forma activa abierta en trazado, el clic simple INICIA la creación de una nueva área
-    if (!activeShape || activeShape.isClosed) {
-      this.startNewShape(normX, normY, event.buttons === 1);
-      return;
-    }
-
-    // Si HAY una forma activa abierta en trazado:
-    // 1) Si es polígono y se presiona mousedown cerca del primer punto (dist < magnetSnapThresholdReal), cerrar
-    if (this.geometryType === 'polygon' && activeShape.points.length >= 3) {
-      const first = activeShape.points[0];
-      const dist = Math.hypot(normX - first.x, normY - first.y);
-      if (dist < this.magnetSnapThresholdReal) {
-        this.pushUndoSnapshot();
-        const activeShapeIdx = currentShapes.length - 1;
-        this.shapes.update(shapesList => {
-          const copy = shapesList.map(s => ({ ...s, points: [...s.points] }));
-          copy[activeShapeIdx].isClosed = true;
-          return copy;
-        });
-        this.triggerCloseAnimation(activeShapeIdx);
-        this.emitGeometry(true);
-        return;
-      }
-    }
-
-    // 2) Clic simple para agregar nuevo punto a la forma abierta e iniciar su arrastre
-    this.pushUndoSnapshot();
-    let newPointIdx = -1;
-    const activeShapeIdx = currentShapes.length - 1;
-
-    this.shapes.update(shapesList => {
-      const copy = shapesList.map(s => ({ ...s, points: [...s.points] }));
-      const active = copy[activeShapeIdx];
-      active.points.push({ x: normX, y: normY });
-      newPointIdx = active.points.length - 1;
-
-      if (this.isSpeedQuad() && active.points.length === 4) {
-        active.isClosed = true;
-        this.triggerCloseAnimation(activeShapeIdx);
-        this.selectedShapeIndexes.set(new Set());
-      } else if (this.isLine() && active.points.length === 2) {
-        active.isClosed = true;
-        this.triggerCloseAnimation(activeShapeIdx);
-        this.selectedShapeIndexes.set(new Set());
-      }
-
-      return copy;
-    });
-
-    if (newPointIdx >= 0 && event.buttons === 1) {
-      this.activeDragInfo.set({ shapeIndex: activeShapeIdx, pointIndex: newPointIdx });
-    } else {
-      this.activeDragInfo.set(null);
-    }
-
-    this.isMagnetSnapped.set(false);
-    this.emitGeometry(true);
-  }
-
-  removeLastPoint(): void {
-    if (this.isCanvasLocked()) return;
-    const currentShapes = this.shapes();
-    if (currentShapes.length === 0) return;
-
-    this.pushUndoSnapshot();
-
-    this.shapes.update(shapesList => {
-      const copy = shapesList.map(s => ({ ...s, points: [...s.points] }));
-      const active = copy[copy.length - 1];
-
-      if (active.isClosed) {
-        active.isClosed = false;
-      } else if (active.points.length > 0) {
-        active.points.pop();
-      }
-
-      if (active.points.length === 0) {
-        copy.pop();
-      }
-
-      return copy;
-    });
-
-    this.emitGeometry(true);
-  }
-
-  clearCanvas(): void {
-    if (this.isCanvasLocked()) return;
-    if (this.shapes().length === 0) return;
-
-    this.pushUndoSnapshot();
-    this.shapes.set([]);
-    this.activeDragInfo.set(null);
+  private restoreSnapshot(snapshot: CanvasHistorySnapshot): void {
+    this.zones.set(snapshot.zones.map(z => ({ ...z, puntos: z.puntos.map(p => ({ x: p.x, y: p.y })) })));
+    this.calibrationPoints.set(snapshot.calibrationPoints.map(p => ({ x: p.x, y: p.y })));
+    this.calibrationWidthM.set(snapshot.calibrationWidthM);
+    this.calibrationLengthM.set(snapshot.calibrationLengthM);
+    this.hoverEdge.set(null);
+    this.activeDrag.set(null);
     this.draggingGroupInfo.set(null);
-    this.hoverEdgeInfo.set(null);
-    this.selectedShapeIndexes.set(new Set());
+    this.draggingCalibrationBody.set(null);
     this.isMagnetSnapped.set(false);
+    this.selectedZoneIndexes.set(new Set());
+    this.isCalibrationSelected.set(false);
+    this.hoveredZoneIndex.set(null);
+    this.isCalibrationHovered.set(false);
+    this.hoveredOverlapCount.set(0);
+    this.pendingCycleTarget = null;
+    this.dragStartPx = null;
+    this.localValidationErrors.set({});
     this.closeContextMenu();
-    this.emitGeometry(true);
-  }
-
-  // --- Menú Contextual (Click Derecho) ---
-
-  onShapeContextMenu(shapeIndex: number, event: MouseEvent): void {
-    event.preventDefault();
-    event.stopPropagation();
-    if (this.isCanvasLocked()) return;
-
-    // Si hay una figura activa en trazado, deshabilitar selección y menú contextual en otras áreas
-    if (this.activeOpenShape() !== null) return;
-
-    if (!this.canvasContainer) return;
-    const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
-    const x = Math.round(event.clientX - rect.left);
-    const y = Math.round(event.clientY - rect.top);
-
-    // Si la figura donde se hizo clic derecho no está en la selección actual, seleccionar solo esta figura.
-    // Si ya forma parte de la selección múltiple (ej. 7 áreas), mantener la selección intacta para borrar las 7 en grupo.
-    const currentSelected = this.selectedShapeIndexes();
-    if (!currentSelected.has(shapeIndex)) {
-      this.selectedShapeIndexes.set(new Set([shapeIndex]));
-    }
-
-    this.contextMenuState.set({ shapeIndex, x, y });
+    this.emitChange();
   }
 
   closeContextMenu(): void {
@@ -717,385 +938,120 @@ export class AnalyticCanvasComponent implements AfterViewInit, OnDestroy, OnChan
     }
   }
 
-  // --- Borrado de Área Individual y Selección Múltiple ---
-
-  deleteShape(shapeIndex: number, event?: MouseEvent): void {
-    if (event) {
-      event.stopPropagation();
-      event.preventDefault();
+  triggerCloseAnimation(index: number): void {
+    if (this.closeAnimTimer !== null) {
+      clearTimeout(this.closeAnimTimer);
     }
-    if (this.isCanvasLocked()) return;
-
-    if (shapeIndex < 0 || shapeIndex >= this.shapes().length) return;
-
-    this.pushUndoSnapshot();
-    this.shapes.update(list => list.filter((_, idx) => idx !== shapeIndex));
-    this.selectedShapeIndexes.update(set => {
-      const copy = new Set(set);
-      copy.delete(shapeIndex);
-      return copy;
-    });
-    this.hoverEdgeInfo.set(null);
-    this.isMagnetSnapped.set(false);
-    this.closeContextMenu();
-    this.emitGeometry(true);
+    this.recentlyClosedIndex.set(index);
+    this.closeAnimTimer = setTimeout(() => {
+      if (this.recentlyClosedIndex() === index) {
+        this.recentlyClosedIndex.set(null);
+      }
+      this.closeAnimTimer = null;
+    }, CLOSE_FLASH_MS);
   }
 
-  deleteSelectedShapes(): void {
-    if (this.isCanvasLocked()) return;
-    const selectedSet = this.selectedShapeIndexes();
-    if (selectedSet.size === 0) return;
+  // --- Colores de las figuras ---
 
-    this.pushUndoSnapshot();
-    this.shapes.update(list => list.filter((_, idx) => !selectedSet.has(idx)));
-    this.selectedShapeIndexes.set(new Set());
-    this.activeDragInfo.set(null);
-    this.draggingGroupInfo.set(null);
-    this.hoverEdgeInfo.set(null);
-    this.isMagnetSnapped.set(false);
-    this.closeContextMenu();
-    this.emitGeometry(true);
+  getZoneColor(tipo: string): string {
+    const key = (tipo || '').trim().toLowerCase();
+    if (ZONE_TYPE_COLORS[key]) {
+      return ZONE_TYPE_COLORS[key];
+    }
+    let hash = 0;
+    for (let i = 0; i < key.length; i++) {
+      hash = (hash * 31 + key.charCodeAt(i)) | 0;
+    }
+    return FALLBACK_PALETTE[Math.abs(hash) % FALLBACK_PALETTE.length];
   }
 
-  toggleShapeSelection(shapeIndex: number, event?: MouseEvent): void {
-    if (this.isCanvasLocked()) return;
-    if (event?.shiftKey || event?.ctrlKey) {
-      this.selectedShapeIndexes.update(set => {
-        const copy = new Set(set);
-        if (copy.has(shapeIndex)) {
-          copy.delete(shapeIndex);
-        } else {
-          copy.add(shapeIndex);
-        }
-        return copy;
-      });
+  /** Relleno de una figura a partir de su color: 14 % (25 % seleccionada), igual para zonas y analítica. */
+  private fillFromColor(hex: string, isSelected: boolean): string {
+    return isSelected ? `${hex}40` : `${hex}24`;
+  }
+
+  getCalibrationFill(isSelected: boolean): string {
+    return this.fillFromColor(CALIBRATION_COLOR, isSelected);
+  }
+
+  getZoneFill(tipo: string, isSelected: boolean): string {
+    return this.fillFromColor(this.getZoneColor(tipo), isSelected);
+  }
+
+  getShapeColor(shapeIndex: number): string {
+    return SHAPE_PALETTE[shapeIndex % SHAPE_PALETTE.length];
+  }
+
+  /** Relleno suave (12 %) de las capas propias de la analítica: outer_area y franja de análisis. */
+  getShapeFill(shapeIndex: number): string {
+    return `${this.getShapeColor(shapeIndex)}1f`;
+  }
+
+  /** Color de una figura (perfil): por índice en la analítica, por tipo en zonas. */
+  getFigureColor(index: number, zone?: EditableSceneZone | null): string {
+    return this.isAnalytic() ? this.getShapeColor(index) : this.getZoneColor(zone?.tipo || 'acera');
+  }
+
+  getFigureFill(index: number, zone: EditableSceneZone, isSelected: boolean): string {
+    return this.fillFromColor(this.getFigureColor(index, zone), isSelected);
+  }
+
+  // --- Tooltip y badges ---
+
+  /** Tooltip de coordenadas en órbita opuesta a las aristas conectadas al punto arrastrado. */
+  readonly dragTooltip = computed<DragTooltipInfo | null>(() => {
+    const drag = this.activeDrag();
+    if (!drag) return null;
+    let points: NormalizedPoint[];
+    let isClosed: boolean;
+    if (drag.kind === 'zone-vertex' && drag.zoneIndex !== undefined) {
+      const zone = this.zones()[drag.zoneIndex];
+      if (!zone) return null;
+      points = zone.puntos;
+      // La línea (2 puntos) no une el último con el primero
+      isClosed = zone.isClosed && !(this.isAnalytic() && this.isLine());
+    } else if (drag.kind === 'cal-vertex') {
+      points = this.calibrationPoints();
+      isClosed = points.length === 4;
     } else {
-      this.selectedShapeIndexes.set(new Set([shapeIndex]));
+      return null;
     }
-  }
+    const ptIndex = drag.pointIndex ?? -1;
+    const pt = points[ptIndex];
+    if (!pt) return null;
 
-  // --- Borrado de Punto Individual por Doble Clic ---
+    // Píxeles reales en la analítica; 0..1 en zonas
+    const ptX = this.isAnalytic() ? `${Math.round(pt.x * this.naturalImageWidth())}px` : pt.x.toFixed(3);
+    const ptY = this.isAnalytic() ? `${Math.round(pt.y * this.naturalImageHeight())}px` : pt.y.toFixed(3);
+    const vx = this.toSvgX(pt.x);
+    const vy = this.toSvgY(pt.y);
+    const numPoints = points.length;
+    const neighborSvgs: PointXY[] = [];
 
-  deletePoint(shapeIndex: number, pointIndex: number, event: MouseEvent): void {
-    event.stopPropagation();
-    event.preventDefault();
-    if (this.isCanvasLocked()) return;
-
-    // En cuadrilátero de velocidad (4 puntos A,B,C,D) o líneas (2 puntos P1,P2), eliminar un punto borra la forma completa
-    if (this.isSpeedQuad() || this.isLine()) {
-      this.deleteShape(shapeIndex, event);
-      return;
-    }
-
-    const shapesList = this.shapes();
-    const targetShape = shapesList[shapeIndex];
-    if (!targetShape) return;
-
-    this.pushUndoSnapshot();
-
-    const minRequired = 3;
-
-    if (targetShape.points.length > minRequired) {
-      // Eliminar sólo ese punto específico
-      this.shapes.update(list => {
-        const copy = list.map(s => ({ ...s, points: [...s.points] }));
-        copy[shapeIndex].points.splice(pointIndex, 1);
-        return copy;
-      });
-    } else {
-      // Si la figura tiene el número mínimo de puntos requeridos (ej. 3 puntos en polígono), eliminar la forma completa
-      this.shapes.update(list => list.filter((_, idx) => idx !== shapeIndex));
-      this.selectedShapeIndexes.update(set => {
-        const copy = new Set(set);
-        copy.delete(shapeIndex);
-        return copy;
-      });
-    }
-
-    this.activeDragInfo.set(null);
-    this.hoverEdgeInfo.set(null);
-    this.isMagnetSnapped.set(false);
-    this.emitGeometry(true);
-  }
-
-  // --- Dividir Arista e Insertar Punto (Edge Splitting) ---
-
-  splitEdge(event: MouseEvent): void {
-    event.stopPropagation();
-    event.preventDefault();
-    if (this.isCanvasLocked()) return;
-
-    const info = this.hoverEdgeInfo();
-    if (!info) return;
-
-    const newPointIdx = info.edgeIndex + 1;
-
-    this.pushUndoSnapshot();
-    this.shapes.update(list => {
-      const copy = list.map(s => ({ ...s, points: [...s.points] }));
-      const target = copy[info.shapeIndex];
-      if (target) {
-        target.points.splice(newPointIdx, 0, info.splitPoint);
-      }
-      return copy;
-    });
-
-    this.hoverEdgeInfo.set(null);
-    // Activar inmediatamente el arrastre (drag) del nuevo punto creado al presionar '+'
-    this.activeDragInfo.set({ shapeIndex: info.shapeIndex, pointIndex: newPointIdx });
-    this.emitGeometry(true);
-  }
-
-  // --- Mover Formas Seleccionadas en Grupo (Group Dragging) ---
-
-  startDragShape(shapeIndex: number, event: MouseEvent): void {
-    if (this.isCanvasLocked()) return;
-    this.closeContextMenu();
-
-    // Si se está trazando una nueva área activa (activeOpenShape() !== null), bloquear selección/arrastre de otras áreas
-    // y redirigir el clic a la colocación de puntos para el área activa
-    if (this.activeOpenShape() !== null) {
-      this.onCanvasMouseDown(event);
-      return;
-    }
-
-    event.stopPropagation();
-
-    // Deshabilitar arrastrar formas con clic derecho (el clic derecho sólo abre menú contextual)
-    if (event.button === 2) {
-      this.onShapeContextMenu(shapeIndex, event);
-      return;
-    }
-
-    // PRIORIDAD ABSOLUTA: Si el botón '+' de división de arista está activo cerca del cursor, ejecutar la creación y arrastre del nuevo punto en lugar de mover el área completa
-    const edgeCandidate = this.hoverEdgeInfo();
-    if (edgeCandidate) {
-      this.splitEdge(event);
-      return;
-    }
-
-    const targetShape = this.shapes()[shapeIndex];
-    if (!targetShape || !targetShape.isClosed) return;
-
-    // Manejar selección al iniciar arrastre:
-    // 1) Si Shift/Ctrl está presionado -> alternar selección múltiple
-    // 2) Si NO está presionado Shift/Ctrl, pero la forma YA PERTENECE al grupo seleccionado -> conservar todo el grupo para moverlas en bloque
-    // 3) Si NO está presionado y la forma NO estaba en la selección -> seleccionar sólo esta forma
-    if (event.shiftKey || event.ctrlKey) {
-      this.toggleShapeSelection(shapeIndex, event);
-    } else if (!this.selectedShapeIndexes().has(shapeIndex)) {
-      this.selectedShapeIndexes.set(new Set([shapeIndex]));
-    }
-
-    const selectedIndexes = Array.from(this.selectedShapeIndexes());
-    const initialShapesPoints = new Map<number, Point2D[]>();
-    const allShapes = this.shapes();
-
-    for (const idx of selectedIndexes) {
-      if (allShapes[idx] && allShapes[idx].isClosed) {
-        initialShapesPoints.set(idx, allShapes[idx].points.map(p => ({ ...p })));
+    if (numPoints > 1) {
+      const neighbours: number[] = [];
+      if (ptIndex > 0 || isClosed) neighbours.push((ptIndex - 1 + numPoints) % numPoints);
+      if (ptIndex < numPoints - 1 || isClosed) neighbours.push((ptIndex + 1) % numPoints);
+      for (const idx of neighbours) {
+        const other = points[idx];
+        if (!other) continue;
+        neighborSvgs.push({ x: this.toSvgX(other.x), y: this.toSvgY(other.y) });
       }
     }
 
-    if (!this.canvasContainer) return;
-    const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
-    const clickX = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
-    const clickY = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+    const { x: anchorX, y: anchorY, transX, transY } = computeDragTooltipOrbit(
+      { x: vx, y: vy },
+      neighborSvgs,
+      this.containerWidth(),
+      this.containerHeight()
+    );
 
-    const normX = this.toNormX(clickX);
-    const normY = this.toNormY(clickY);
-
-    this.justFinishedDrag = false;
-    this.pushUndoSnapshot();
-    this.draggingGroupInfo.set({
-      shapeIndexes: selectedIndexes,
-      startMouse: { x: normX, y: normY },
-      initialShapesPoints
-    });
-  }
-
-  // --- Drag & Drop de Puntos de Control ---
-
-  startDrag(shapeIndex: number, pointIndex: number, event: MouseEvent): void {
-    if (this.isCanvasLocked()) return;
-    this.closeContextMenu();
-
-    // Si se está dibujando una nueva figura y el punto pertenece a OTRA figura existente, ignorar y colocar punto nuevo
-    const activeOpen = this.activeOpenShape();
-    if (activeOpen !== null && shapeIndex !== (this.shapes().length - 1)) {
-      this.onCanvasMouseDown(event);
-      return;
-    }
-
-    event.stopPropagation();
-
-    // Deshabilitar arrastrar puntos con clic derecho
-    if (event.button === 2) {
-      event.preventDefault();
-      return;
-    }
-
-    event.preventDefault();
-
-    const shape = this.shapes()[shapeIndex];
-    // Si se hace clic en el primer punto de un polígono abierto con >= 3 puntos, cerrar el polígono
-    if (shape && pointIndex === 0 && !shape.isClosed && this.geometryType === 'polygon' && shape.points.length >= 3) {
-      this.pushUndoSnapshot();
-      this.shapes.update(shapesList => {
-        const copy = shapesList.map(s => ({ ...s, points: [...s.points] }));
-        copy[shapeIndex].isClosed = true;
-        return copy;
-      });
-      this.triggerCloseAnimation(shapeIndex);
-      this.selectedShapeIndexes.set(new Set());
-      this.emitGeometry(true);
-      return;
-    }
-
-    this.justFinishedDrag = false;
-    this.pushUndoSnapshot();
-    this.activeDragInfo.set({ shapeIndex, pointIndex });
-  }
-
-  @HostListener('document:mousemove', ['$event'])
-  onMouseMove(event: MouseEvent): void {
-    if (this.isCanvasLocked() || !this.canvasContainer) return;
-
-    const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
-    const clickX = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
-    const clickY = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
-
-    const normX = this.toNormX(clickX);
-    const normY = this.toNormY(clickY);
-
-    this.currentMousePos.set({ x: normX, y: normY });
-    this.checkHelpBarProximity(event.clientX, event.clientY);
-
-    // 1) Caso: Arrastre de un punto de control individual (con Imán magnético al primer punto)
-    const dragPoint = this.activeDragInfo();
-    if (dragPoint) {
-      this.shapes.update(shapesList => {
-        const copy = shapesList.map(s => ({ ...s, points: [...s.points] }));
-        const active = copy[dragPoint.shapeIndex];
-        if (active && active.points[dragPoint.pointIndex]) {
-          let targetX = normX;
-          let targetY = normY;
-
-          // Atracción magnética al primer punto si es un polígono abierto con >= 3 puntos:
-          if (this.geometryType === 'polygon' && !active.isClosed && active.points.length >= 3 && dragPoint.pointIndex > 0) {
-            const first = active.points[0];
-            const distNorm = Math.hypot(normX - first.x, normY - first.y);
-            if (distNorm < this.magnetSnapThresholdReal) {
-              targetX = first.x;
-              targetY = first.y;
-              this.isMagnetSnapped.set(true);
-            } else {
-              this.isMagnetSnapped.set(false);
-            }
-          } else {
-            this.isMagnetSnapped.set(false);
-          }
-
-          active.points[dragPoint.pointIndex] = { x: targetX, y: targetY };
-        }
-        return copy;
-      });
-      this.emitGeometry(true);
-      return;
-    }
-
-    // 2) Caso: Arrastre de grupo de formas seleccionadas
-    const dragGroup = this.draggingGroupInfo();
-    if (dragGroup) {
-      const dx = normX - dragGroup.startMouse.x;
-      const dy = normY - dragGroup.startMouse.y;
-      const maxW = this.naturalImageWidth();
-      const maxH = this.naturalImageHeight();
-
-      this.shapes.update(shapesList => {
-        const copy = shapesList.map(s => ({ ...s, points: [...s.points] }));
-        for (const idx of dragGroup.shapeIndexes) {
-          const initialPts = dragGroup.initialShapesPoints.get(idx);
-          if (copy[idx] && initialPts) {
-            copy[idx].points = initialPts.map(p => ({
-              x: Math.max(0, Math.min(maxW, Math.round(p.x + dx))),
-              y: Math.max(0, Math.min(maxH, Math.round(p.y + dy)))
-            }));
-          }
-        }
-        return copy;
-      });
-      this.emitGeometry(true);
-      return;
-    }
-
-    // 3) Caso: Detección de arista cercana en pixeles reales para mostrar punto fantasma (+)
-    this.updateEdgeSplitCandidate(clickX, clickY);
-  }
-
-  private updateEdgeSplitCandidate(clickX: number, clickY: number): void {
-    // Solo permitir dividir aristas en polígonos libres (deshabilitado en líneas y cuadrilátero de velocidad)
-    if (this.isLine() || this.isSpeedQuad() || this.activeOpenShape() !== null || this.activeDragInfo() !== null || this.draggingGroupInfo() !== null || this.contextMenuState() !== null) {
-      if (this.hoverEdgeInfo() !== null) this.hoverEdgeInfo.set(null);
-      return;
-    }
-
-    let closestCandidate: { shapeIndex: number; edgeIndex: number; splitPoint: Point2D } | null = null;
-    let minDistance = 18; // 18 pixeles reales de margen de detección estable sin brincos
-
-    const allShapes = this.shapes();
-    for (let sIdx = 0; sIdx < allShapes.length; sIdx++) {
-      const shape = allShapes[sIdx];
-      if (!shape.isClosed || shape.points.length < 2) continue;
-
-      const numEdges = this.geometryType === 'line' ? shape.points.length - 1 : shape.points.length;
-
-      for (let eIdx = 0; eIdx < numEdges; eIdx++) {
-        const p1Norm = shape.points[eIdx];
-        const p2Norm = shape.points[(eIdx + 1) % shape.points.length];
-
-        const x1 = this.toSvgX(p1Norm.x);
-        const y1 = this.toSvgY(p1Norm.y);
-        const x2 = this.toSvgX(p2Norm.x);
-        const y2 = this.toSvgY(p2Norm.y);
-
-        const vx = x2 - x1;
-        const vy = y2 - y1;
-        const lenSq = vx * vx + vy * vy;
-
-        if (lenSq === 0) continue;
-
-        const wx = clickX - x1;
-        const wy = clickY - y1;
-        const t = (wx * vx + wy * vy) / lenSq;
-
-        // Limitar t a un rango entre 0.08 y 0.92 para no solapar con los vértices existentes
-        if (t >= 0.08 && t <= 0.92) {
-          const projX = x1 + t * vx;
-          const projY = y1 + t * vy;
-          const dist = Math.hypot(clickX - projX, clickY - projY);
-
-          if (dist < minDistance) {
-            minDistance = dist;
-            closestCandidate = {
-              shapeIndex: sIdx,
-              edgeIndex: eIdx,
-              splitPoint: {
-                x: this.toNormX(projX),
-                y: this.toNormY(projY)
-              }
-            };
-          }
-        }
-      }
-    }
-
-    this.hoverEdgeInfo.set(closestCandidate);
-  }
+    return { x: anchorX, y: anchorY, ptX, ptY, transX, transY };
+  });
 
   private checkHelpBarProximity(clientX: number, clientY: number): void {
     const el = this.quickHelpBarRef?.nativeElement;
-    if (!el || !this.canvasContainer) {
+    if (!el || !this.canvasContainer?.nativeElement) {
       if (this.isCursorNearHelpBar()) this.isCursorNearHelpBar.set(false);
       return;
     }
@@ -1103,7 +1059,6 @@ export class AnalyticCanvasComponent implements AfterViewInit, OnDestroy, OnChan
     const helpRect = el.getBoundingClientRect();
     const canvasRect = this.canvasContainer.nativeElement.getBoundingClientRect();
 
-    // Si el cursor está fuera de los límites del canvas, restaurar
     if (
       clientX < canvasRect.left ||
       clientX > canvasRect.right ||
@@ -1114,596 +1069,169 @@ export class AnalyticCanvasComponent implements AfterViewInit, OnDestroy, OnChan
       return;
     }
 
-    // Radio de proximidad cercano (se oculta únicamente al aproximarse a corta distancia de la barra)
+    // Se oculta solo al acercarse a corta distancia; 8px de histéresis para salir sin parpadeo
     const baseProximity = Math.max(12, Math.min(22, canvasRect.height * 0.04));
     const isCurrentlyNear = this.isCursorNearHelpBar();
-    // Margen de histéresis reducido: 8px extra para salir limpiamente sin parpadeo
     const proximityMargin = isCurrentlyNear ? baseProximity + 8 : baseProximity;
 
-    const isInsideProximityBox =
-      clientX >= (helpRect.left - proximityMargin) &&
-      clientX <= (helpRect.right + proximityMargin) &&
-      clientY >= (helpRect.top - proximityMargin) &&
-      clientY <= (helpRect.bottom + proximityMargin);
+    const isInside =
+      clientX >= helpRect.left - proximityMargin &&
+      clientX <= helpRect.right + proximityMargin &&
+      clientY >= helpRect.top - proximityMargin &&
+      clientY <= helpRect.bottom + proximityMargin;
 
-    if (isInsideProximityBox !== isCurrentlyNear) {
-      this.isCursorNearHelpBar.set(isInsideProximityBox);
+    if (isInside !== isCurrentlyNear) {
+      this.isCursorNearHelpBar.set(isInside);
     }
   }
 
-  @HostListener('document:mouseleave')
-  onDocumentMouseLeave(): void {
-    if (this.isCursorNearHelpBar()) {
-      this.isCursorNearHelpBar.set(false);
-    }
+  // =========================================================================
+  // ANALÍTICA TRADICIONAL: adaptador píxeles ⇄ 0..1, geometría y emisión
+  // =========================================================================
+
+  private pxToNorm(p: PixelPoint, w = this.naturalImageWidth(), h = this.naturalImageHeight()): NormalizedPoint {
+    return { x: roundNormalizedCoord(p.x / w), y: roundNormalizedCoord(p.y / h) };
   }
 
-  @HostListener('document:mouseup')
-  onMouseUp(): void {
-    const dragPoint = this.activeDragInfo();
-    if (dragPoint) {
-      const shape = this.shapes()[dragPoint.shapeIndex];
-      if (shape && !shape.isClosed && this.geometryType === 'polygon' && shape.points.length >= 3) {
-        const first = shape.points[0];
-        const currentPt = shape.points[dragPoint.pointIndex];
+  /** Reemplaza las áreas de la analítica a partir de figuras en píxeles reales de la imagen. */
+  setShapes(list: CanvasShape[]): void {
+    this.zones.set(
+      list.map(s => ({
+        id: s.id,
+        originalName: null,
+        nombre: '',
+        tipo: '',
+        puntos: s.points.map(p => this.pxToNorm(p)),
+        isClosed: s.isClosed
+      }))
+    );
+  }
 
-        // Cierre definitivo del polígono al soltar mouseup en estado de atracción magnética:
-        if (this.isMagnetSnapped() || (currentPt && Math.hypot(currentPt.x - first.x, currentPt.y - first.y) < this.magnetSnapThresholdReal)) {
-          this.shapes.update(shapesList => {
-            const copy = shapesList.map(s => ({ ...s, points: [...s.points] }));
-            const active = copy[dragPoint.shapeIndex];
-            active.isClosed = true;
-            // Si el punto arrastrado era el punto de cola duplicado, removerlo para dejar polígono limpio
-            if (dragPoint.pointIndex === active.points.length - 1 && active.points.length > 3) {
-              active.points.pop();
-            }
-            return copy;
-          });
-          this.triggerCloseAnimation(dragPoint.shapeIndex);
-          this.selectedShapeIndexes.set(new Set());
-        }
-      }
+  private applyGeometryTypeChange(oldType: AnalyticGeometryType | undefined, firstChange: boolean): void {
+    const newType = this.geometryType || 'polygon';
+    this.currentGeometryType.set(newType);
+    if (firstChange || !oldType || oldType === newType) return;
 
-      this.justFinishedDrag = true;
-      this.activeDragInfo.set(null);
-      this.isMagnetSnapped.set(false);
-      setTimeout(() => {
-        this.justFinishedDrag = false;
-      }, 100);
-      this.emitGeometry(true);
-      return;
-    }
-
-    if (this.draggingGroupInfo() !== null) {
-      this.justFinishedDrag = true;
+    const current = this.zones();
+    const isCompatible =
+      (newType === 'polygon' && current.some(z => z.puntos.length >= 3)) ||
+      (newType === 'line' && current.some(z => z.puntos.length === 2)) ||
+      (newType === 'speed_quad' && current.some(z => z.puntos.length === 4));
+    if (!isCompatible) {
+      // Reiniciar el lienzo solo cuando el tipo de analítica cambia de verdad a uno incompatible
+      this.zones.set([]);
+      this.activeDrag.set(null);
       this.draggingGroupInfo.set(null);
-      this.isMagnetSnapped.set(false);
-      setTimeout(() => {
-        this.justFinishedDrag = false;
-      }, 100);
+      this.hoverEdge.set(null);
+      this.selectedZoneIndexes.set(new Set());
+      this.history.clear();
+      this.closeContextMenu();
       this.emitGeometry(true);
     }
   }
 
-  triggerCloseAnimation(shapeIndex: number): void {
-    this.recentlyClosedShapeIndex.set(shapeIndex);
-    setTimeout(() => {
-      if (this.recentlyClosedShapeIndex() === shapeIndex) {
-        this.recentlyClosedShapeIndex.set(null);
-      }
-    }, 600);
-  }
+  /** Al conocer la resolución real se recargan los datos guardados (las figuras 0..1 no necesitan reescalarse). */
+  private applyNaturalResolution(newW: number, newH: number): void {
+    this.naturalImageWidth.set(newW);
+    this.naturalImageHeight.set(newH);
+    this.hasDeterminedResolution.set(true);
 
-  // --- Cálculo de Centroide de una Forma ---
-
-  getShapeCentroid(shapeIndex: number): Point2D {
-    const shape = this.shapes()[shapeIndex];
-    const defaultX = Math.round((this.naturalImageWidth() || 1920) / 2);
-    const defaultY = Math.round((this.naturalImageHeight() || 1080) / 2);
-    if (!shape || shape.points.length === 0) return { x: defaultX, y: defaultY };
-    const sumX = shape.points.reduce((acc, p) => acc + p.x, 0);
-    const sumY = shape.points.reduce((acc, p) => acc + p.y, 0);
-    return {
-      x: Math.round(sumX / shape.points.length),
-      y: Math.round(sumY / shape.points.length)
-    };
-  }
-
-  // --- Keyboard Shortcuts ---
-
-  @HostListener('window:keydown', ['$event'])
-  onKeydown(event: KeyboardEvent): void {
-    if (this.isCanvasLocked()) return;
-    const key = event.key.toLowerCase();
-
-    // Tecla Supr / Delete -> Eliminar áreas seleccionadas
-    if (key === 'delete' || key === 'del') {
-      if (this.selectedShapeIndexes().size > 0) {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-        this.deleteSelectedShapes();
-        return;
-      }
-    }
-
-    if (event.ctrlKey || event.metaKey) {
-      if (key === 'z' && !event.shiftKey) {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-        this.undo();
-      } else if ((key === 'z' && event.shiftKey) || key === 'y') {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-        this.redo();
-      }
+    if (this.cachedInitialData && (!this.hasAppliedInitialData || !this.hasUserModifiedGeometry())) {
+      this.loadInitialData(this.cachedInitialData);
+    } else if (this.zones().length > 0) {
+      this.emitGeometry(this.hasUserModifiedGeometry());
     }
   }
 
-  // --- Utilidades ---
+  private loadInitialData(data: Record<string, any>): void {
+    this.cachedInitialData = data;
+    this.hasAppliedInitialData = true;
+    this.hasUserModifiedGeometry.set(false);
 
-  formatPoints(points: Point2D[]): string {
-    return points.map(p => `${p.x},${p.y}`).join(' ');
-  }
-
-  // Muestra etiquetas A/B/C/D en cuadrilátero de velocidad o P1/P2 en líneas
-  getLabelForPoint(shapeIndex: number, pointIndex: number): string {
-    if (this.isSpeedQuad()) {
-      const labels: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
-      return labels[pointIndex] || '';
+    const loaded = parseAnalyticGeometry(data, this.imageBounds(), this.hasDeterminedResolution());
+    if (loaded) {
+      this.setShapes(loaded.map((shape, idx) => ({ id: `shape_init_${idx}`, ...shape })));
+      this.emitGeometry(false);
     }
-    return '';
   }
 
-  // Genera un cuadrilátero de velocidad centrado y estructurado A-B-C-D por defecto
+  /** Cuadrilátero de velocidad A-B-C-D centrado por defecto. */
   generateDefaultSpeedQuad(): void {
     if (this.isCanvasLocked()) return;
-    const maxW = this.naturalImageWidth() || 1920;
-    const maxH = this.naturalImageHeight() || 1080;
+    const maxW = this.naturalImageWidth();
+    const maxH = this.naturalImageHeight();
 
     const marginX = Math.round(maxW * 0.28);
     const marginY = Math.round(maxH * 0.28);
     const width = Math.round(maxW * 0.44);
     const height = Math.round(maxH * 0.44);
 
-    const quadShape: CanvasShape = {
-      id: `shape_speed_${Date.now()}`,
-      points: [
-        { x: marginX, y: marginY },                   // A: Superior Izquierdo
-        { x: marginX + width, y: marginY },           // B: Superior Derecho
-        { x: marginX + width, y: marginY + height },  // C: Inferior Derecho
-        { x: marginX, y: marginY + height }           // D: Inferior Izquierdo
-      ],
-      isClosed: true
-    };
-
     this.pushUndoSnapshot();
-    this.shapes.set([quadShape]);
-    this.selectedShapeIndexes.set(new Set()); // No seleccionar por defecto al crear área
-    this.activeDragInfo.set(null);
+    this.setShapes([
+      {
+        id: `shape_speed_${Date.now()}`,
+        points: [
+          { x: marginX, y: marginY }, // A: superior izquierdo
+          { x: marginX + width, y: marginY }, // B: superior derecho
+          { x: marginX + width, y: marginY + height }, // C: inferior derecho
+          { x: marginX, y: marginY + height } // D: inferior izquierdo
+        ],
+        isClosed: true
+      }
+    ]);
+    this.selectZone(null);
+    this.activeDrag.set(null);
     this.triggerCloseAnimation(0);
     this.emitGeometry(true);
   }
 
-  // --- Cálculo Matemático Inteligente de Posicionamiento Exterior (Smart Outward Offset) ---
-
-  getSmartPointLabelInfo(shapeIndex: number, pointIndex: number): { x: number; y: number; label: string } | null {
-    const shape = this.shapes()[shapeIndex];
-    if (!shape || shape.points.length <= pointIndex) return null;
-
-    const label = this.getLabelForPoint(shapeIndex, pointIndex);
-    if (!label) return null;
-
-    const ptNorm = shape.points[pointIndex];
-    const vx = this.toSvgX(ptNorm.x);
-    const vy = this.toSvgY(ptNorm.y);
-
-    const numPoints = shape.points.length;
-    if (numPoints < 3) {
-      // Para líneas (2 puntos), desplazar de forma exterior al segmento
-      const otherIdx = pointIndex === 0 ? 1 : 0;
-      const otherPt = shape.points[otherIdx];
-      if (!otherPt) return { x: vx + 22, y: vy - 18, label };
-      const dx = vx - this.toSvgX(otherPt.x);
-      const dy = vy - this.toSvgY(otherPt.y);
-      const len = Math.hypot(dx, dy) || 1;
-      return {
-        x: Math.round(vx + (dx / len) * 24),
-        y: Math.round(vy + (dy / len) * 24),
-        label
-      };
-    }
-
-    // Centroide de la forma en pixeles SVG
-    const centroid = this.getShapeCentroidSvg(shapeIndex);
-
-    // Vector exterior desde centroide hacia el vértice
-    let dirX = vx - centroid.x;
-    let dirY = vy - centroid.y;
-    let len = Math.hypot(dirX, dirY);
-
-    if (len === 0) {
-      dirX = 0;
-      dirY = -1;
-      len = 1;
-    }
-
-    // Offset exterior (32px) para separar el badge del vértice y de la arista
-    const offsetDist = 32;
-    const smartX = Math.round(vx + (dirX / len) * offsetDist);
-    const smartY = Math.round(vy + (dirY / len) * offsetDist);
-
-    return {
-      x: smartX,
-      y: smartY,
-      label
-    };
+  /** Etiquetas A/B/C/D del cuadrilátero de velocidad. */
+  getLabelForPoint(pointIndex: number): string {
+    return this.isSpeedQuad() ? ['A', 'B', 'C', 'D'][pointIndex] || '' : '';
   }
 
-  getSmartEdgeInfo(shapeIndex: number, edgeIndex: number): { x: number; y: number; title: string; distanceMeters: number } | null {
-    const shape = this.shapes()[shapeIndex];
-    if (!shape || shape.points.length < 2) return null;
-    const numPoints = shape.points.length;
+  /** Badges de metros de las aristas de cada cuadrilátero de velocidad cerrado, fuera del polígono. */
+  readonly speedEdgeBadges = computed(() => {
+    if (!this.isAnalytic() || !this.isSpeedQuad()) return [];
+    const ab = this.speedDistAB() > 0 ? this.speedDistAB() : ANALYTIC_GEOMETRY_DEFAULTS.speedDistAbM;
+    const bc = this.speedDistBC() > 0 ? this.speedDistBC() : ANALYTIC_GEOMETRY_DEFAULTS.speedDistBcM;
+    return this.shapes().flatMap(shape => {
+      if (!shape.isClosed || shape.points.length !== 4) return [];
+      const svgPts = shape.points.map(p => ({ x: this.pxToSvgX(p.x), y: this.pxToSvgY(p.y) }));
+      const centroid = averagePoint(svgPts);
+      return [0, 1, 2, 3].map(edgeIndex => {
+        // Más separación en los lados izquierdo y derecho del cuadrilátero (38px) que arriba/abajo (30px)
+        const isVerticalEdge = edgeIndex === 1 || edgeIndex === 3;
+        const pos = outwardEdgeBadgePosition(
+          svgPts[edgeIndex],
+          svgPts[(edgeIndex + 1) % 4],
+          centroid,
+          isVerticalEdge ? 38 : 30
+        );
+        return { key: `${shape.id}-${edgeIndex}`, edgeIndex, x: pos.x, y: pos.y, distanceMeters: isVerticalEdge ? bc : ab };
+      });
+    });
+  });
 
-    const numEdges = (this.isLine() || !shape.isClosed) ? numPoints - 1 : numPoints;
-    if (edgeIndex >= numEdges) return null;
-
-    const p1Norm = shape.points[edgeIndex];
-    const p2Norm = shape.points[(edgeIndex + 1) % numPoints];
-    if (!p1Norm || !p2Norm) return null;
-
-    // Puntos en pixeles SVG
-    const x1 = this.toSvgX(p1Norm.x);
-    const y1 = this.toSvgY(p1Norm.y);
-    const x2 = this.toSvgX(p2Norm.x);
-    const y2 = this.toSvgY(p2Norm.y);
-
-    const midX = (x1 + x2) / 2;
-    const midY = (y1 + y2) / 2;
-
-    const edgeDx = x2 - x1;
-    const edgeDy = y2 - y1;
-
-    // Vector perpendicular a la arista
-    let perpX = -edgeDy;
-    let perpY = edgeDx;
-
-    if (numPoints >= 3 && shape.isClosed) {
-      // Centroide SVG de la forma
-      const centroid = this.getShapeCentroidSvg(shapeIndex);
-      const toMidX = midX - centroid.x;
-      const toMidY = midY - centroid.y;
-
-      // Orientar vector perpendicular para que apunte hacia el EXTERIOR del polígono
-      if (perpX * toMidX + perpY * toMidY < 0) {
-        perpX = -perpX;
-        perpY = -perpY;
-      }
-    }
-
-    const perpLen = Math.hypot(perpX, perpY) || 1;
-    // Offset exterior ampliado para los lados izquierdo y derecho (38px) y arriba/abajo (30px)
-    const isVerticalEdge = this.isSpeedQuad() && (edgeIndex === 1 || edgeIndex === 3);
-    const offsetDist = isVerticalEdge ? 38 : 30;
-
-    const smartX = Math.round(midX + (perpX / perpLen) * offsetDist);
-    const smartY = Math.round(midY + (perpY / perpLen) * offsetDist);
-
-    let title = `Arista ${edgeIndex + 1}`;
-    let distanceMeters = 0;
-
-    if (this.isSpeedQuad() && numPoints === 4) {
-      const titles = [
-        'Ancho A-B',
-        'Largo B-C',
-        'Ancho C-D',
-        'Largo D-A'
-      ];
-      title = titles[edgeIndex] || `Arista ${edgeIndex + 1}`;
-      distanceMeters = (edgeIndex === 0 || edgeIndex === 2)
-        ? (this.speedDistAB && this.speedDistAB > 0 ? this.speedDistAB : 14)
-        : (this.speedDistBC && this.speedDistBC > 0 ? this.speedDistBC : 60);
-    } else if (this.isLine()) {
-      title = `Línea ${shapeIndex + 1}`;
-    }
-
-    return {
-      x: smartX,
-      y: smartY,
-      title,
-      distanceMeters
-    };
-  }
-
-  getShapeCentroidSvg(shapeIndex: number): { x: number; y: number } {
-    const shape = this.shapes()[shapeIndex];
-    if (!shape || shape.points.length === 0) return { x: this.containerWidth() / 2, y: this.containerHeight() / 2 };
-    const sumX = shape.points.reduce((acc, p) => acc + this.toSvgX(p.x), 0);
-    const sumY = shape.points.reduce((acc, p) => acc + this.toSvgY(p.y), 0);
-    return {
-      x: sumX / shape.points.length,
-      y: sumY / shape.points.length
-    };
-  }
-
-  private distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-    const dx = bx - ax;
-    const dy = by - ay;
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq === 0) return Math.hypot(px - ax, py - ay);
-
-    let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-
-    const projX = ax + t * dx;
-    const projY = ay + t * dy;
-
-    return Math.hypot(px - projX, py - projY);
-  }
-
-  getSmartDragTooltipInfo(): { x: number; y: number; ptX: number; ptY: number; transX: number; transY: number } | null {
-    const drag = this.activeDragInfo();
-    if (!drag) return null;
-
-    const shape = this.shapes()[drag.shapeIndex];
-    if (!shape || !shape.points[drag.pointIndex]) return null;
-
-    const ptIndex = drag.pointIndex;
-    const pt = shape.points[ptIndex];
-    const vx = this.toSvgX(pt.x);
-    const vy = this.toSvgY(pt.y);
-
-    const numPoints = shape.points.length;
-    let netLinesX = 0;
-    let netLinesY = 0;
-
-    // 1. Sumar los vectores unitarios de todas las aristas conectadas al punto actual
-    if (numPoints > 1) {
-      // Arista previa (hacia el punto anterior)
-      const hasPrev = ptIndex > 0 || (shape.isClosed && !this.isLine());
-      if (hasPrev) {
-        const prevIdx = (ptIndex - 1 + numPoints) % numPoints;
-        const prevPt = shape.points[prevIdx];
-        if (prevPt) {
-          const dx = this.toSvgX(prevPt.x) - vx;
-          const dy = this.toSvgY(prevPt.y) - vy;
-          const len = Math.hypot(dx, dy) || 1;
-          netLinesX += dx / len;
-          netLinesY += dy / len;
-        }
-      }
-
-      // Arista siguiente (hacia el punto siguiente)
-      const hasNext = ptIndex < numPoints - 1 || (shape.isClosed && !this.isLine());
-      if (hasNext) {
-        const nextIdx = (ptIndex + 1) % numPoints;
-        const nextPt = shape.points[nextIdx];
-        if (nextPt) {
-          const dx = this.toSvgX(nextPt.x) - vx;
-          const dy = this.toSvgY(nextPt.y) - vy;
-          const len = Math.hypot(dx, dy) || 1;
-          netLinesX += dx / len;
-          netLinesY += dy / len;
-        }
-      }
-    }
-
-    // 2. Vector Órbita Opuesto (Dar la contra a las líneas conectadas)
-    let orbitX = -netLinesX;
-    let orbitY = -netLinesY;
-    let lenOrbit = Math.hypot(orbitX, orbitY);
-
-    // Si no hay líneas conectadas (1er punto colocado) o las aristas son simétricas, mostrar centrado recto arriba (0, -1)
-    if (lenOrbit < 0.1) {
-      orbitX = 0;
-      orbitY = -1;
-      lenOrbit = 1;
-    } else {
-      orbitX /= lenOrbit;
-      orbitY /= lenOrbit;
-    }
-
-    // Distancia de órbita fluida fuera del nodo del punto (26px)
-    const gapDist = 26;
-    let anchorX = Math.round(vx + orbitX * gapDist);
-    let anchorY = Math.round(vy + orbitY * gapDist);
-
-    // Mapeo 100% continuo e interpolado de transX (-100% a 0%) y transY (-100% a 0%)
-    // Elimina cualquier salto o "teletransportación" brusca al orbitar 360°
-    const transX = Math.round((-50 + orbitX * 45) * 10) / 10;
-    const transY = Math.round((-50 + orbitY * 45) * 10) / 10;
-
-    // Clamping dinámico de seguridad dentro de los bordes del lienzo
-    const marginX = 15;
-    const marginY = 15;
-    const canvasW = this.containerWidth() || 800;
-    const canvasH = this.containerHeight() || 450;
-
-    if (anchorX < marginX || anchorX > canvasW - marginX) {
-      orbitX = -orbitX;
-      anchorX = Math.round(vx + orbitX * gapDist);
-    }
-    if (anchorY < marginY || anchorY > canvasH - marginY) {
-      orbitY = -orbitY;
-      anchorY = Math.round(vy + orbitY * gapDist);
-    }
-
-    anchorX = Math.max(marginX, Math.min(canvasW - marginX, anchorX));
-    anchorY = Math.max(marginY, Math.min(canvasH - marginY, anchorY));
-
-    return {
-      x: anchorX,
-      y: anchorY,
-      ptX: pt.x,
-      ptY: pt.y,
-      transX,
-      transY
-    };
-  }
-
-  // Devuelve el color CSS para el borde/arista de un shape según su índice
-  getShapeColor(shapeIndex: number): string {
-    const colors = [
-      'rgba(59, 130, 246, 1)',    // Azul
-      'rgba(16, 185, 129, 1)',    // Esmeralda
-      'rgba(245, 158, 11, 1)',    // Ámbar
-      'rgba(168, 85, 247, 1)',    // Violeta
-      'rgba(236, 72, 153, 1)',    // Rosa
-      'rgba(6, 182, 212, 1)',     // Cian
-      'rgba(239, 68, 68, 1)',     // Rojo
-      'rgba(132, 204, 22, 1)',    // Lima
-      'rgba(99, 102, 241, 1)',    // Índigo
-      'rgba(249, 115, 22, 1)',    // Naranja
-    ];
-    return colors[shapeIndex % colors.length];
-  }
-
-  getShapeFill(shapeIndex: number): string {
-    const fills = [
-      'rgba(59, 130, 246, 0.12)',
-      'rgba(16, 185, 129, 0.12)',
-      'rgba(245, 158, 11, 0.12)',
-      'rgba(168, 85, 247, 0.12)',
-      'rgba(236, 72, 153, 0.12)',
-      'rgba(6, 182, 212, 0.12)',
-      'rgba(239, 68, 68, 0.12)',
-      'rgba(132, 204, 22, 0.12)',
-      'rgba(99, 102, 241, 0.12)',
-      'rgba(249, 115, 22, 0.12)',
-    ];
-    return fills[shapeIndex % fills.length];
-  }
-
-  // --- Funciones Matemáticas de Geometría y Coordenadas ---
-
-  calculateCentroid(points: Point2D[]): Point2D {
-    if (!points || points.length === 0) return { x: 0, y: 0 };
-    const sumX = points.reduce((acc, p) => acc + p.x, 0);
-    const sumY = points.reduce((acc, p) => acc + p.y, 0);
-    return {
-      x: sumX / points.length,
-      y: sumY / points.length
-    };
-  }
-
-  calculateOuterArea(originalPoints: Point2D[], scale: number): Point2D[] {
-    if (!originalPoints || originalPoints.length < 3) return originalPoints || [];
-
-    const factor = scale !== undefined && scale !== null && scale > 0 ? Number(scale) : 1.2;
-
-    if (Math.abs(factor - 1.0) < 0.001) {
-      return originalPoints.map(p => ({ x: p.x, y: p.y }));
-    }
-
-    const centroid = this.calculateCentroid(originalPoints);
-    const maxW = this.naturalImageWidth() || 1920;
-    const maxH = this.naturalImageHeight() || 1080;
-
-    return originalPoints.map(p => ({
-      x: Math.max(0, Math.min(maxW, Math.round(centroid.x + factor * (p.x - centroid.x)))),
-      y: Math.max(0, Math.min(maxH, Math.round(centroid.y + factor * (p.y - centroid.y))))
-    }));
-  }
-
-  calculateWorldPointsToSpeed(distAB: number, distBC: number): Point2D[] {
-    const ab = distAB && distAB > 0 ? distAB : 14;
-    const bc = distBC && distBC > 0 ? distBC : 60;
-    return [
-      { x: 0, y: 0 },
-      { x: ab, y: 0 },
-      { x: ab, y: bc },
-      { x: 0, y: bc }
-    ];
-  }
-
-  calculateDirectionPoints(p1: Point2D, p2: Point2D, offsetDistance: number = 15): Point2D[] {
-    if (!p1 || !p2) return [];
-
-    const mx = (p1.x + p2.x) / 2;
-    const my = (p1.y + p2.y) / 2;
-
-    const vx = p2.x - p1.x;
-    const vy = p2.y - p1.y;
-    const len = Math.hypot(vx, vy);
-
-    const maxW = this.naturalImageWidth() || 1920;
-    const maxH = this.naturalImageHeight() || 1080;
-    const clamp = (val: number, maxVal: number) => Math.max(0, Math.min(maxVal, Math.round(val)));
-
-    if (len === 0) {
-      return [{ x: clamp(mx, maxW), y: clamp(my, maxH) }, { x: clamp(mx, maxW), y: clamp(my, maxH) }];
-    }
-
-    const nx = -vy / len;
-    const ny = vx / len;
-
-    const dist = offsetDistance > 0 ? offsetDistance : 15;
-
-    const pA = {
-      x: clamp(mx + nx * dist, maxW),
-      y: clamp(my + ny * dist, maxH)
-    };
-    const pB = {
-      x: clamp(mx - nx * dist, maxW),
-      y: clamp(my - ny * dist, maxH)
-    };
-
-    return [pA, pB];
-  }
-
-  getDirectionArrowLine(p1: Point2D, p2: Point2D, offsetDistance: number = 35, trimRadius: number = 20): { x1: number; y1: number; x2: number; y2: number } | null {
-    const dirPts = this.calculateDirectionPoints(p1, p2, offsetDistance);
-    if (dirPts.length !== 2) return null;
-
-    const pAx = this.toSvgX(dirPts[0].x);
-    const pAy = this.toSvgY(dirPts[0].y);
-    const pBx = this.toSvgX(dirPts[1].x);
-    const pBy = this.toSvgY(dirPts[1].y);
-
-    const dx = pBx - pAx;
-    const dy = pBy - pAy;
-    const dist = Math.hypot(dx, dy);
-
-    if (dist <= trimRadius * 2) {
-      return { x1: pAx, y1: pAy, x2: pBx, y2: pBy };
-    }
-
-    const ux = dx / dist;
-    const uy = dy / dist;
-
-    return {
-      x1: Math.round(pAx + ux * trimRadius),
-      y1: Math.round(pAy + uy * trimRadius),
-      x2: Math.round(pBx - ux * trimRadius),
-      y2: Math.round(pBy - uy * trimRadius)
-    };
-  }
-
-  // --- Interacción con Insignias de Dirección A y B ---
+  // --- Insignias de dirección A y B ---
 
   isDirectionSideActive(side: 'A' | 'B'): boolean {
-    if (side === 'A') {
-      return this.strDirection !== 'De A a B';
-    }
-    return this.strDirection !== 'De B a A';
+    return side === 'A' ? this.strDirection() !== 'De A a B' : this.strDirection() !== 'De B a A';
   }
 
-  getNextDirectionForToggle(side: 'A' | 'B'): 'Bidireccional' | 'De A a B' | 'De B a A' {
+  getNextDirectionForToggle(side: 'A' | 'B'): LineDirection {
     if (side === 'A') {
-      return this.strDirection === 'De A a B' ? 'Bidireccional' : 'De A a B';
+      return this.strDirection() === 'De A a B' ? 'Bidireccional' : 'De A a B';
     }
-    return this.strDirection === 'De B a A' ? 'Bidireccional' : 'De B a A';
+    return this.strDirection() === 'De B a A' ? 'Bidireccional' : 'De B a A';
   }
 
   getDirectionBadgeTooltip(side: 'A' | 'B'): string {
-    const isActive = this.isDirectionSideActive(side);
     const otherSide = side === 'A' ? 'B' : 'A';
-    if (!isActive) {
+    if (!this.isDirectionSideActive(side)) {
       return `Lado ${side} desactivado · Clic para activar ${side} (Bidireccional)`;
     }
-    if (this.strDirection === 'Bidireccional') {
+    if (this.strDirection() === 'Bidireccional') {
       return `Dirección actual: Bidireccional · Clic para desactivar ${side} (solo De ${side} a ${otherSide})`;
     }
     return `Lado ${side} activo (recibe la flecha) · Clic para invertir a De ${side} a ${otherSide}`;
@@ -1722,107 +1250,1367 @@ export class AnalyticCanvasComponent implements AfterViewInit, OnDestroy, OnChan
     }
 
     const nextDirection = this.getNextDirectionForToggle(side);
-    this.strDirection = nextDirection;
-    this.strDirectionChanged.emit(nextDirection);
+    this.strDirection.set(nextDirection);
     this.emitGeometry(false);
   }
 
-  calculateAnalysisZone(p1: Point2D, p2: Point2D, halfWidth: number = 20): Point2D[] {
-    if (!p1 || !p2) return [];
-
-    const vx = p2.x - p1.x;
-    const vy = p2.y - p1.y;
-    const len = Math.hypot(vx, vy);
-
-    const maxW = this.naturalImageWidth() || 1920;
-    const maxH = this.naturalImageHeight() || 1080;
-    const clamp = (val: number, maxVal: number) => Math.max(0, Math.min(maxVal, Math.round(val)));
-
-    if (len === 0) return [p1, p1, p2, p2];
-
-    const nx = -vy / len;
-    const ny = vx / len;
-
-    const hw = halfWidth > 0 ? halfWidth : 20;
-
-    const ox = nx * hw;
-    const oy = ny * hw;
-
-    const v1 = {
-      x: clamp(p1.x - ox, maxW),
-      y: clamp(p1.y - oy, maxH)
-    };
-    const v2 = {
-      x: clamp(p1.x + ox, maxW),
-      y: clamp(p1.y + oy, maxH)
-    };
-    const v3 = {
-      x: clamp(p2.x + ox, maxW),
-      y: clamp(p2.y + oy, maxH)
-    };
-    const v4 = {
-      x: clamp(p2.x - ox, maxW),
-      y: clamp(p2.y - oy, maxH)
-    };
-
-    return [v1, v2, v3, v4];
-  }
-
+  /** Emite la geometría en píxeles reales con el formato que guarda la analítica (polygons o lines). */
   emitGeometry(isUserAction: boolean = false): void {
     if (isUserAction) {
       this.hasUserModifiedGeometry.set(true);
     }
+    const payload = buildAnalyticGeometryPayload(
+      this.shapes().map(s => s.points),
+      {
+        geometryType: this.geometryType,
+        bounds: this.imageBounds(),
+        scaleFactor: this.scaleFactor(),
+        zoneWidthPx: this.zoneWidth(),
+        speedDistAbM: this.speedDistAB(),
+        speedDistBcM: this.speedDistBC(),
+        cameraId: this.cameraId,
+        direction: this.strDirection()
+      }
+    );
+    this.geometryChanged.emit({ ...payload, hasUserModified: this.hasUserModifiedGeometry() });
+  }
 
-    const allShapes = this.shapes();
-    const maxW = this.naturalImageWidth() || 1920;
-    const maxH = this.naturalImageHeight() || 1080;
-    const clamp = (val: number, maxVal: number) => Math.max(0, Math.min(maxVal, Math.round(val)));
+  // =========================================================================
+  // EDITOR DE ZONAS Y CALIBRACIÓN
+  // =========================================================================
 
-    if (this.geometryType === 'polygon' || this.geometryType === 'speed_quad') {
-      const polygons = allShapes.map((s, idx) => {
-        const origArea = s.points.map(p => ({ x: clamp(p.x, maxW), y: clamp(p.y, maxH) }));
-        const outerArea = this.calculateOuterArea(origArea, this.scaleFactor).map(p => ({ x: clamp(p.x, maxW), y: clamp(p.y, maxH) }));
-        const item: any = {
-          label: `Polygon${idx}`,
-          original_area: origArea,
-          outer_area: outerArea
-        };
-        if (this.geometryType === 'speed_quad') {
-          item.world_points_to_speed = this.calculateWorldPointsToSpeed(this.speedDistAB, this.speedDistBC);
-        }
-        return item;
-      });
+  private nextZoneId(): string {
+    this.zoneSeq += 1;
+    return `sz-${Date.now()}-${this.zoneSeq}`;
+  }
 
-      const payload = {
-        canvas_resolution: { width: maxW, height: maxH },
-        polygons,
-        lines: [],
-        hasUserModified: this.hasUserModifiedGeometry()
-      };
-      this.geometryChanged.emit(payload);
-    } else if (this.geometryType === 'line') {
-      const lines = allShapes.map((s, idx) => {
-        const p1 = s.points[0] || { x: 0, y: 0 };
-        const p2 = s.points[1] || p1;
-        const halfW = (this.zoneWidth && this.zoneWidth > 0 ? this.zoneWidth : 40) / 2;
+  private getDefaultZoneType(): string {
+    if (this.isAnalytic()) return '';
+    const keys = Object.keys(this.effectiveZoneTypes());
+    return keys.length > 0 ? keys[0] : 'acera';
+  }
 
-        return {
-          camera_id: this.cameraId || '',
-          label: `Linea${idx}`,
-          str_direction: this.strDirection || 'Bidireccional',
-          extreme_points: s.points.map(p => ({ x: clamp(p.x, maxW), y: clamp(p.y, maxH) })),
-          direction_points: this.calculateDirectionPoints(p1, p2, 15).map(p => ({ x: clamp(p.x, maxW), y: clamp(p.y, maxH) })),
-          analysis_zone: this.calculateAnalysisZone(p1, p2, halfW).map(p => ({ x: clamp(p.x, maxW), y: clamp(p.y, maxH) }))
-        };
-      });
+  private loadFromSceneZonesInput(map: SceneZoneMap | null): void {
+    const loaded: EditableSceneZone[] = (map?.zonas || []).map((z, idx) => ({
+      id: `sz-loaded-${idx}-${this.nextZoneId()}`,
+      originalName: z.nombre || '',
+      nombre: z.nombre || '',
+      tipo: z.tipo || this.getDefaultZoneType(),
+      puntos: Array.isArray(z.puntos)
+        ? z.puntos.map(p => ({ x: roundNormalizedCoord(p.x), y: roundNormalizedCoord(p.y) }))
+        : [],
+      isClosed: true
+    }));
 
-      const payload = {
-        canvas_resolution: { width: maxW, height: maxH },
-        polygons: [],
-        lines,
-        hasUserModified: this.hasUserModifiedGeometry()
-      };
-      this.geometryChanged.emit(payload);
+    this.zones.set(loaded);
+
+    if (map?.calibracion && Array.isArray(map.calibracion.puntos)) {
+      this.calibrationPoints.set(
+        map.calibracion.puntos.slice(0, 4).map(p => ({ x: roundNormalizedCoord(p.x), y: roundNormalizedCoord(p.y) }))
+      );
+      this.calibrationWidthM.set(Number(map.calibracion.ancho_m) > 0 ? Number(map.calibracion.ancho_m) : SCENE_ZONE_CALIBRATION_DEFAULTS.widthM);
+      this.calibrationLengthM.set(Number(map.calibracion.largo_m) > 0 ? Number(map.calibracion.largo_m) : SCENE_ZONE_CALIBRATION_DEFAULTS.lengthM);
+    } else {
+      this.calibrationPoints.set([]);
+      this.calibrationWidthM.set(SCENE_ZONE_CALIBRATION_DEFAULTS.widthM);
+      this.calibrationLengthM.set(SCENE_ZONE_CALIBRATION_DEFAULTS.lengthM);
     }
+
+    this.history.clear();
+    this.hoverEdge.set(null);
+    this.activeDrag.set(null);
+    this.draggingGroupInfo.set(null);
+    this.draggingCalibrationBody.set(null);
+    this.isMagnetSnapped.set(false);
+    this.closeContextMenu();
+    this.localValidationErrors.set({});
+    this.localCalibrationError.set(null);
+    this.selectedZoneIndexes.set(new Set());
+    this.isCalibrationSelected.set(false);
+    this.hoveredZoneIndex.set(null);
+    this.isCalibrationHovered.set(false);
+    this.hoveredOverlapCount.set(0);
+    this.pendingCycleTarget = null;
+    this.dragStartPx = null;
+    this.lastClosedZoneId.set(null);
+  }
+
+
+  setHoveredZone(index: number | null): void {
+    this.hoveredZoneIndex.set(index);
+  }
+
+  setHoveredCalibration(hovered: boolean): void {
+    this.isCalibrationHovered.set(hovered);
+  }
+
+  selectZone(index: number | null): void {
+    this.pendingCycleTarget = null;
+    if (index === null) {
+      this.selectedZoneIndexes.set(new Set());
+      this.hoverEdge.set(null);
+      return;
+    }
+    this.isCalibrationSelected.set(false);
+    this.selectedZoneIndexes.set(new Set([index]));
+    this.hoverEdge.set(null);
+  }
+
+  selectCalibration(): void {
+    if (this.currentMode() === 'view' || this.calibrationPoints().length === 0) return;
+    this.pendingCycleTarget = null;
+    this.selectedZoneIndexes.set(new Set());
+    this.hoverEdge.set(null);
+    this.closeContextMenu();
+    this.isCalibrationSelected.set(true);
+  }
+
+  toggleZoneSelection(zoneIndex: number, event?: MouseEvent): void {
+    this.isCalibrationSelected.set(false);
+    if (event?.shiftKey || event?.ctrlKey) {
+      this.selectedZoneIndexes.update(set => {
+        const copy = new Set(set);
+        if (copy.has(zoneIndex)) {
+          copy.delete(zoneIndex);
+        } else {
+          copy.add(zoneIndex);
+        }
+        return copy;
+      });
+      this.hoverEdge.set(null);
+      return;
+    }
+    this.selectZone(zoneIndex);
+  }
+
+  cancelOpenZone(): void {
+    if (!this.activeOpenZone()) return;
+    this.zones.update(list => list.slice(0, -1));
+    this.activeDrag.set(null);
+    this.isMagnetSnapped.set(false);
+    this.selectZone(null);
+    this.emitChange();
+  }
+
+  deleteZone(index: number, event?: MouseEvent): void {
+    if (event) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+    if (index < 0 || index >= this.zones().length) return;
+    this.pushUndoSnapshot();
+    this.zones.update(curr => curr.filter((_, i) => i !== index));
+    this.resetZoneSelectionAfterDelete();
+  }
+
+  deleteSelectedZones(): void {
+    const selectedSet = this.selectedZoneIndexes();
+    if (selectedSet.size === 0) return;
+    this.pushUndoSnapshot();
+    this.zones.update(curr => curr.filter((_, idx) => !selectedSet.has(idx)));
+    this.resetZoneSelectionAfterDelete();
+  }
+
+  private resetZoneSelectionAfterDelete(): void {
+    this.selectedZoneIndexes.set(new Set());
+    this.hoveredZoneIndex.set(null);
+    this.hoveredOverlapCount.set(0);
+    this.pendingCycleTarget = null;
+    this.dragStartPx = null;
+    this.localValidationErrors.set({});
+    this.activeDrag.set(null);
+    this.draggingGroupInfo.set(null);
+    this.hoverEdge.set(null);
+    this.isMagnetSnapped.set(false);
+    this.closeContextMenu();
+    this.emitChange();
+  }
+
+  /**
+   * Doble clic en un vértice: lo borra; si el polígono quedaría con <3 puntos se borra la figura entera
+   * (en la línea y el cuadrilátero de la analítica, siempre la figura entera).
+   */
+  deleteZonePoint(zoneIndex: number, pointIndex: number, event: MouseEvent): void {
+    event.stopPropagation();
+    event.preventDefault();
+    if (!this.isEditable()) return;
+
+    const targetZone = this.zones()[zoneIndex];
+    if (!targetZone) return;
+
+    if (targetZone.puntos.length > 3 && this.isFreePolygonProfile()) {
+      this.pushUndoSnapshot();
+      this.zones.update(list =>
+        list.map((z, i) => (i === zoneIndex ? { ...z, puntos: z.puntos.filter((_, pIdx) => pIdx !== pointIndex) } : z))
+      );
+      this.activeDrag.set(null);
+      this.hoverEdge.set(null);
+      this.pendingCycleTarget = null;
+      this.dragStartPx = null;
+      this.isMagnetSnapped.set(false);
+      this.closeContextMenu();
+      this.emitChange();
+    } else {
+      this.deleteZone(zoneIndex);
+    }
+  }
+
+  /** Botón «Limpiar» de la toolbar: borra las figuras y la calibración. */
+  clear(): void {
+    if (!this.canClear()) return;
+    this.pushUndoSnapshot();
+    this.zones.set([]);
+    this.calibrationPoints.set([]);
+    this.localValidationErrors.set({});
+    this.localCalibrationError.set(null);
+    this.selectedZoneIndexes.set(new Set());
+    this.isCalibrationSelected.set(false);
+    this.hoveredZoneIndex.set(null);
+    this.isCalibrationHovered.set(false);
+    this.hoveredOverlapCount.set(0);
+    this.pendingCycleTarget = null;
+    this.dragStartPx = null;
+    this.activeDrag.set(null);
+    this.draggingGroupInfo.set(null);
+    this.draggingCalibrationBody.set(null);
+    this.hoverEdge.set(null);
+    this.isMagnetSnapped.set(false);
+    this.closeContextMenu();
+    this.lastClosedZoneId.set(null);
+    this.emitChange();
+  }
+
+  generateDefaultCalibrationQuad(): void {
+    if (this.currentMode() === 'view' || this.isAnalytic()) return;
+    this.pushUndoSnapshot();
+    this.calibrationPoints.set([
+      { x: 0.3, y: 0.55 },
+      { x: 0.7, y: 0.55 },
+      { x: 0.82, y: 0.88 },
+      { x: 0.18, y: 0.88 }
+    ]);
+    if (!this.calibrationWidthM() || this.calibrationWidthM() <= 0) {
+      this.calibrationWidthM.set(SCENE_ZONE_CALIBRATION_DEFAULTS.widthM);
+    }
+    if (!this.calibrationLengthM() || this.calibrationLengthM() <= 0) {
+      this.calibrationLengthM.set(SCENE_ZONE_CALIBRATION_DEFAULTS.lengthM);
+    }
+    this.selectedZoneIndexes.set(new Set());
+    this.hoverEdge.set(null);
+    this.isCalibrationSelected.set(true);
+    this.draggingCalibrationBody.set(null);
+    this.localCalibrationError.set(null);
+    this.closeContextMenu();
+    this.emitChange();
+  }
+
+  removeCalibration(): void {
+    if (this.calibrationPoints().length === 0) return;
+    this.pushUndoSnapshot();
+    this.calibrationPoints.set([]);
+    this.activeDrag.set(null);
+    this.draggingCalibrationBody.set(null);
+    this.isCalibrationSelected.set(false);
+    this.isCalibrationHovered.set(false);
+    this.hoveredOverlapCount.set(0);
+    this.pendingCycleTarget = null;
+    this.dragStartPx = null;
+    this.localCalibrationError.set(null);
+    this.closeContextMenu();
+    this.emitChange();
+  }
+
+  onZoneNameChange(index: number, newName: string): void {
+    this.zones.update(list => list.map((z, i) => (i === index ? { ...z, nombre: newName } : z)));
+    this.clearZoneErrorAt(index);
+    this.emitChange();
+  }
+
+  onZoneTypeChange(index: number, newType: string): void {
+    this.zones.update(list => list.map((z, i) => (i === index ? { ...z, tipo: newType } : z)));
+    this.clearZoneErrorAt(index);
+    this.emitChange();
+  }
+
+  onCalibrationDimensionChange(): void {
+    this.localCalibrationError.set(null);
+    this.emitChange();
+  }
+
+  private clearZoneErrorAt(index: number): void {
+    this.localValidationErrors.update(curr => {
+      if (!curr[index]) return curr;
+      const next = { ...curr };
+      delete next[index];
+      return next;
+    });
+  }
+
+  /** Etiqueta del nombre de cada zona (por índice). */
+  readonly zoneBadgeLayouts = computed(() => this.zones().map((_, i) => this.zoneBadgeLayout(i)));
+
+  /** Etiqueta del nombre de la zona: centrada si cabe; si la zona es pequeña, compacta encima o debajo. */
+  private zoneBadgeLayout(zoneIndex: number): ZoneBadgeLayout | null {
+    const zone = this.zones()[zoneIndex];
+    if (!zone || !zone.isClosed || zone.puntos.length < 3) {
+      return null;
+    }
+
+    const w = this.containerWidth() || 800;
+    const h = this.containerHeight() || 450;
+    const ptsPx = zone.puntos.map(p => denormalizeToSvgPoint(p, w, h));
+    const isHighlighted = this.selectedZoneIndexes().has(zoneIndex) || this.hoveredZoneIndex() === zoneIndex;
+    return computeZoneBadgeLayout(ptsPx, w, h, isHighlighted);
+  }
+
+  getCalibrationLabel(pointIndex: number): string {
+    return ['A', 'B', 'C', 'D'][pointIndex] || String(pointIndex + 1);
+  }
+
+  /** Badges de metros de las aristas de la calibración (ancho A-B / C-D, largo B-C / D-A), fuera del cuadrilátero. */
+  readonly calibrationEdgeBadges = computed(() => {
+    const pts = this.calibrationPoints();
+    return pts.length === 4 ? [0, 1, 2, 3].map(edgeIndex => this.calibrationEdgeBadge(pts, edgeIndex)) : [];
+  });
+
+  private calibrationEdgeBadge(pts: NormalizedPoint[], edgeIndex: number): { x: number; y: number; distanceMeters: number } {
+    const w = this.containerWidth();
+    const h = this.containerHeight();
+    const ptsSvg = pts.map(p => denormalizeToSvgPoint(p, w, h));
+    const isVerticalEdge = edgeIndex === 1 || edgeIndex === 3;
+    const pos = outwardEdgeBadgePosition(
+      ptsSvg[edgeIndex],
+      ptsSvg[(edgeIndex + 1) % 4],
+      calculatePolygonCentroid(ptsSvg),
+      isVerticalEdge ? 38 : 30
+    );
+
+    const distanceMeters =
+      edgeIndex === 0 || edgeIndex === 2
+        ? Number(this.calibrationWidthM()) > 0
+          ? Number(this.calibrationWidthM())
+          : SCENE_ZONE_CALIBRATION_DEFAULTS.widthM
+        : Number(this.calibrationLengthM()) > 0
+          ? Number(this.calibrationLengthM())
+          : SCENE_ZONE_CALIBRATION_DEFAULTS.lengthM;
+
+    return { x: pos.x, y: pos.y, distanceMeters };
+  }
+
+  /** Posición del evento en el lienzo, en píxeles del SVG y normalizada 0..1 (una sola medición del rect). */
+  private getEventPoint(event: MouseEvent): { px: PointXY; norm: NormalizedPoint } | null {
+    const rect = this.canvasContainer?.nativeElement?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    const px = {
+      x: Math.max(0, Math.min(rect.width, event.clientX - rect.left)),
+      y: Math.max(0, Math.min(rect.height, event.clientY - rect.top))
+    };
+    return { px, norm: normalizeSvgPoint(px.x, px.y, rect.width, rect.height) };
+  }
+
+  private getEventSvgCoords(event: MouseEvent): PointXY | null {
+    return this.getEventPoint(event)?.px ?? null;
+  }
+
+  private getEventNormalizedCoords(event: MouseEvent): NormalizedPoint | null {
+    return this.getEventPoint(event)?.norm ?? null;
+  }
+
+
+  // =========================================================================
+  // INTERACCIÓN (un solo motor para zonas y analítica)
+  // =========================================================================
+
+  onCanvasMouseDown(event: MouseEvent): void {
+    if (!this.isEditable()) {
+      return;
+    }
+    if (event.button === 2) {
+      event.preventDefault();
+      this.handleRightClick(event);
+      return;
+    }
+    if (event.button !== 0) {
+      return;
+    }
+
+    this.closeContextMenu();
+
+    if (
+      this.activeDrag() !== null ||
+      this.draggingGroupInfo() !== null ||
+      this.draggingCalibrationBody() !== null ||
+      this.justFinishedDrag
+    ) {
+      return;
+    }
+
+    const normPt = this.getEventNormalizedCoords(event);
+    const pxPt = this.getEventSvgCoords(event);
+    if (!normPt || !pxPt) return;
+
+    // Prioridad al punto fantasma (+) sobre la única figura seleccionada antes de deseleccionar
+    const edgeCandidate = this.hoverEdge();
+    if (
+      edgeCandidate &&
+      this.activeOpenZone() === null &&
+      this.selectedZoneIndexes().size === 1 &&
+      this.selectedZoneIndexes().has(edgeCandidate.shapeIndex)
+    ) {
+      this.splitEdge(event);
+      return;
+    }
+
+    // Con la calibración seleccionada, el clic vacío solo la deselecciona
+    if (this.activeOpenZone() === null && this.isCalibrationSelected()) {
+      this.isCalibrationSelected.set(false);
+      return;
+    }
+
+    // Con figuras cerradas seleccionadas, el clic vacío solo las deselecciona
+    if (this.activeOpenZone() === null && this.selectedZoneIndexes().size > 0) {
+      if (!event.shiftKey && !event.ctrlKey) {
+        this.selectZone(null);
+      }
+      return;
+    }
+
+    const open = this.activeOpenZone();
+    if (open) {
+      if (open.puntos.length >= 3 && this.isFreePolygonProfile()) {
+        const firstPx = denormalizeToSvgPoint(open.puntos[0], this.containerWidth(), this.containerHeight());
+        if (isNearFirstVertex(pxPt, firstPx, MAGNET_RADIUS_PX)) {
+          this.closeOpenPolygon();
+          return;
+        }
+      }
+      if (open.puntos.length >= this.pointsLimit()) {
+        return;
+      }
+      this.pushUndoSnapshot();
+      const idx = this.zones().length - 1;
+      let newPtIdx = -1;
+      this.zones.update(list =>
+        list.map((z, i) => {
+          if (i !== idx) return z;
+          const nextPts = [...z.puntos, normPt];
+          newPtIdx = nextPts.length - 1;
+          return { ...z, puntos: nextPts };
+        })
+      );
+      // La línea (2 puntos) y el cuadrilátero de velocidad (4) se cierran solos al completarse
+      if (this.isAnalytic() && !this.isFreePolygonProfile() && newPtIdx + 1 >= this.pointsLimit()) {
+        this.zones.update(list => list.map((z, i) => (i === idx ? { ...z, isClosed: true } : z)));
+        this.triggerCloseAnimation(idx);
+        this.selectZone(null);
+      }
+      if (newPtIdx >= 0 && event.buttons === 1) {
+        this.dragStartSnapshot = null;
+        this.dragMoved = false;
+        this.activeDrag.set({ kind: 'zone-vertex', zoneIndex: idx, pointIndex: newPtIdx });
+        this.trackDragUntilRelease();
+      } else {
+        this.activeDrag.set(null);
+      }
+      this.isMagnetSnapped.set(false);
+      this.emitChange();
+      return;
+    }
+
+    // Iniciar una figura nueva (las zonas, sin nombre por defecto)
+    if (this.zones().length < this.shapesLimit()) {
+      this.pushUndoSnapshot();
+      const newZone: EditableSceneZone = {
+        id: this.nextZoneId(),
+        originalName: null,
+        nombre: '',
+        tipo: this.getDefaultZoneType(),
+        puntos: [normPt],
+        isClosed: false
+      };
+      this.zones.update(list => [...list, newZone]);
+      const newIdx = this.zones().length - 1;
+      this.selectZone(null);
+      this.hoverEdge.set(null);
+      if (event.buttons === 1) {
+        this.dragStartSnapshot = null;
+        this.dragMoved = false;
+        this.activeDrag.set({ kind: 'zone-vertex', zoneIndex: newIdx, pointIndex: 0 });
+        this.trackDragUntilRelease();
+      }
+      this.emitChange();
+    }
+  }
+
+  onCanvasDblClick(event: MouseEvent): void {
+    if (!this.isEditable() || !this.isFreePolygonProfile()) return;
+    const open = this.activeOpenZone();
+    if (open && open.puntos.length >= 3) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeOpenPolygon();
+    }
+  }
+
+  /** El menú contextual nativo del navegador nunca se abre sobre el lienzo. */
+  onCanvasContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  /** Clic derecho: quita el último punto de la figura en trazado. */
+  private handleRightClick(event: MouseEvent): void {
+    if (!this.isEditable()) return;
+    const open = this.activeOpenZone();
+    if (!open) return;
+    event.stopPropagation();
+    this.pushUndoSnapshot();
+    const lastIdx = this.zones().length - 1;
+    if (open.puntos.length <= 1) {
+      this.zones.update(list => list.slice(0, -1));
+      this.selectZone(null);
+    } else {
+      this.zones.update(list => list.map((z, i) => (i === lastIdx ? { ...z, puntos: z.puntos.slice(0, -1) } : z)));
+    }
+    this.activeDrag.set(null);
+    this.isMagnetSnapped.set(false);
+    this.emitChange();
+  }
+
+  private compareHitTargets(a: CanvasHitTarget, b: CanvasHitTarget): number {
+    if (Math.abs(a.areaPx - b.areaPx) > 1e-3) {
+      return a.areaPx - b.areaPx;
+    }
+    if (a.kind !== b.kind) {
+      return a.kind === 'zone' ? -1 : 1;
+    }
+    if (a.kind === 'zone' && b.kind === 'zone') {
+      return a.index - b.index;
+    }
+    return 0;
+  }
+
+  /** Figuras y calibración bajo un punto, de menor a mayor área. */
+  getHitTargetsAtPoint(pxPt: PointXY): CanvasHitTarget[] {
+    const w = this.containerWidth();
+    const h = this.containerHeight();
+    const hits: CanvasHitTarget[] = [];
+
+    this.zones().forEach((zone, index) => {
+      if (!zone.isClosed || zone.puntos.length < 3) return;
+      const ptsPx = zone.puntos.map(p => denormalizeToSvgPoint(p, w, h));
+      if (isPointInPolygon(pxPt, ptsPx)) {
+        hits.push({ kind: 'zone', index, areaPx: calculatePolygonArea(ptsPx) });
+      }
+    });
+
+    const calPts = this.calibrationPoints();
+    if (calPts.length === 4) {
+      const calPx = calPts.map(p => denormalizeToSvgPoint(p, w, h));
+      if (isPointInPolygon(pxPt, calPx)) {
+        hits.push({ kind: 'calibration', areaPx: calculatePolygonArea(calPx) });
+      }
+    }
+
+    hits.sort((a, b) => this.compareHitTargets(a, b));
+    return hits;
+  }
+
+  private resolveHitTargetsForEvent(event: MouseEvent, fallback: CanvasHitTarget): CanvasHitTarget[] {
+    const pxPt = this.getEventSvgCoords(event);
+    const hits = pxPt ? this.getHitTargetsAtPoint(pxPt) : [];
+    const hasFallback = hits.some(
+      h => h.kind === fallback.kind && (h.kind !== 'zone' || (fallback.kind === 'zone' && h.index === fallback.index))
+    );
+    if (!hasFallback) {
+      hits.push(fallback);
+      hits.sort((a, b) => this.compareHitTargets(a, b));
+    }
+    return hits;
+  }
+
+  private applyHitTargetSelection(target: CanvasHitTarget): void {
+    if (target.kind === 'calibration') {
+      this.selectCalibration();
+    } else {
+      this.selectZone(target.index);
+    }
+  }
+
+  private isTargetSinglySelected(target: CanvasHitTarget): boolean {
+    if (target.kind === 'calibration') {
+      return this.isCalibrationSelected() && this.selectedZoneIndexes().size === 0;
+    }
+    return (
+      !this.isCalibrationSelected() &&
+      this.selectedZoneIndexes().size === 1 &&
+      this.selectedZoneIndexes().has(target.index)
+    );
+  }
+
+  private zoneAreaPx(zone: EditableSceneZone): number {
+    const w = this.containerWidth();
+    const h = this.containerHeight();
+    return calculatePolygonArea(zone.puntos.map(p => denormalizeToSvgPoint(p, w, h)));
+  }
+
+  private calibrationAreaPx(): number {
+    const w = this.containerWidth();
+    const h = this.containerHeight();
+    return calculatePolygonArea(this.calibrationPoints().map(p => denormalizeToSvgPoint(p, w, h)));
+  }
+
+  onZoneContextMenu(zoneIndex: number, event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.isEditable() || this.activeOpenZone() !== null) return;
+    const zone = this.zones()[zoneIndex];
+    if (!zone || !zone.isClosed) return;
+    this.openContextMenuAtPoint(event, { kind: 'zone', index: zoneIndex, areaPx: this.zoneAreaPx(zone) });
+  }
+
+  onCalibrationContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.currentMode() === 'view' || this.activeOpenZone() !== null || this.calibrationPoints().length !== 4) {
+      return;
+    }
+    this.openContextMenuAtPoint(event, { kind: 'calibration', areaPx: this.calibrationAreaPx() });
+  }
+
+  /** Nombre de una figura en el menú contextual: el de la zona, o «Área N» / «Línea N» en la analítica. */
+  private figureLabel(index: number, zone: EditableSceneZone | undefined): string {
+    if (this.isAnalytic()) {
+      return `${this.isLine() ? 'Línea' : 'Área'} ${index + 1}`;
+    }
+    return zone?.nombre?.trim() || 'Sin nombre';
+  }
+
+  /** Menú contextual con las figuras superpuestas bajo el cursor (para elegir) y la acción de borrar. */
+  private openContextMenuAtPoint(event: MouseEvent, fallback: CanvasHitTarget): void {
+    if (!this.canvasContainer?.nativeElement) return;
+    const hits = this.resolveHitTargetsForEvent(event, fallback);
+
+    // Preservar la selección si alguno de los objetivos bajo el cursor ya está seleccionado
+    const calAlreadySelected = this.isCalibrationSelected() && hits.some(h => h.kind === 'calibration');
+    const selectedZoneInHits = hits.find(
+      (h): h is Extract<CanvasHitTarget, { kind: 'zone' }> => h.kind === 'zone' && this.selectedZoneIndexes().has(h.index)
+    );
+    if (!calAlreadySelected && !selectedZoneInHits) {
+      this.applyHitTargetSelection(hits[0]);
+    }
+
+    const allZones = this.zones();
+    const selectedSet = this.selectedZoneIndexes();
+    const calSelected = this.isCalibrationSelected();
+
+    const candidates: ContextMenuCandidate[] = hits.map(h => {
+      if (h.kind === 'calibration') {
+        return { kind: 'calibration', label: 'Calibración de suelo', color: CALIBRATION_COLOR, isSelected: calSelected };
+      }
+      const z = allZones[h.index];
+      return {
+        kind: 'zone',
+        zoneIndex: h.index,
+        label: this.figureLabel(h.index, z),
+        color: this.getFigureColor(h.index, z),
+        isSelected: selectedSet.has(h.index)
+      };
+    });
+
+    const rect = this.canvasContainer.nativeElement.getBoundingClientRect();
+    const rawX = Math.round(event.clientX - rect.left);
+    const rawY = Math.round(event.clientY - rect.top);
+    const estHeight =
+      candidates.length >= 2
+        ? CONTEXT_MENU_LIST_BASE_PX + candidates.length * CONTEXT_MENU_ITEM_HEIGHT_PX
+        : CONTEXT_MENU_SINGLE_HEIGHT_PX;
+    const m = CONTEXT_MENU_MARGIN_PX;
+    const x = Math.max(m, Math.min(rawX, Math.max(m, Math.round(rect.width) - CONTEXT_MENU_WIDTH_PX)));
+    const y = Math.max(m, Math.min(rawY, Math.max(m, Math.round(rect.height) - estHeight)));
+
+    if (calSelected) {
+      this.contextMenuState.set({ kind: 'calibration', x, y, candidates });
+      return;
+    }
+
+    const activeZoneHit = selectedZoneInHits
+      ? selectedZoneInHits.index
+      : hits.find((h): h is Extract<CanvasHitTarget, { kind: 'zone' }> => h.kind === 'zone')?.index;
+
+    if (activeZoneHit !== undefined) {
+      this.contextMenuState.set({ kind: 'zone', zoneIndex: activeZoneHit, x, y, candidates });
+    } else {
+      this.contextMenuState.set({ kind: 'calibration', x, y, candidates });
+    }
+  }
+
+  selectContextMenuCandidate(candidate: ContextMenuCandidate): void {
+    if (candidate.kind === 'calibration') {
+      this.selectCalibration();
+    } else if (candidate.zoneIndex !== undefined) {
+      this.selectZone(candidate.zoneIndex);
+    }
+    this.closeContextMenu();
+  }
+
+  closeOpenPolygon(recordUndo: boolean = true): void {
+    const open = this.activeOpenZone();
+    if (!open || open.puntos.length < 3) return;
+    const idx = this.zones().length - 1;
+    const closedId = open.id;
+    if (recordUndo) {
+      this.pushUndoSnapshot();
+    }
+    this.zones.update(list => list.map((z, i) => (i === idx ? { ...z, isClosed: true } : z)));
+    this.isMagnetSnapped.set(false);
+    this.triggerCloseAnimation(idx);
+    this.lastClosedZoneId.set(closedId);
+    this.selectZone(null);
+    this.emitChange();
+  }
+
+  /** En la vista de solo lectura, el clic selecciona la zona (y alterna entre las superpuestas). */
+  onZonePolygonClick(zoneIndex: number, event: MouseEvent): void {
+    if (this.currentMode() !== 'view') return;
+    event.stopPropagation();
+
+    const zone = this.zones()[zoneIndex];
+    if (!zone) return;
+    const zoneHits = this.resolveHitTargetsForEvent(event, {
+      kind: 'zone',
+      index: zoneIndex,
+      areaPx: this.zoneAreaPx(zone)
+    }).filter((t): t is Extract<CanvasHitTarget, { kind: 'zone' }> => t.kind === 'zone');
+
+    if (zoneHits.length >= 2) {
+      const activeIdx = zoneHits.findIndex(t => this.selectedZoneIndexes().has(t.index));
+      const next = activeIdx >= 0 ? zoneHits[(activeIdx + 1) % zoneHits.length] : zoneHits[0];
+      this.selectZone(next.index);
+      return;
+    }
+
+    this.selectZone(zoneIndex);
+  }
+
+  startDragZoneBody(zoneIndex: number, event: MouseEvent): void {
+    if (!this.isEditable()) return;
+    this.closeContextMenu();
+
+    // Mientras se traza una figura nueva, el clic va al trazado activo
+    if (this.activeOpenZone() !== null) {
+      this.onCanvasMouseDown(event);
+      return;
+    }
+
+    event.stopPropagation();
+
+    if (event.button === 2) {
+      this.onZoneContextMenu(zoneIndex, event);
+      return;
+    }
+    if (event.button !== 0) return;
+
+    // El botón (+) de división de arista tiene prioridad solo si es de la única figura seleccionada
+    const edgeCandidate = this.hoverEdge();
+    if (
+      edgeCandidate &&
+      this.selectedZoneIndexes().size === 1 &&
+      this.selectedZoneIndexes().has(edgeCandidate.shapeIndex)
+    ) {
+      this.splitEdge(event);
+      return;
+    }
+
+    const zone = this.zones()[zoneIndex];
+    if (!zone || !zone.isClosed) return;
+    this.handleSelectableSurfaceMouseDown(event, { kind: 'zone', index: zoneIndex, areaPx: this.zoneAreaPx(zone) });
+  }
+
+  private startBodyDragForTarget(target: CanvasHitTarget, normPt: NormalizedPoint, pxPt: PointXY | null): void {
+    this.dragStartSnapshot = this.captureSnapshot();
+    this.dragMoved = false;
+    this.justFinishedDrag = false;
+    this.dragStartPx = pxPt;
+
+    if (target.kind === 'calibration') {
+      this.draggingGroupInfo.set(null);
+      this.draggingCalibrationBody.set({
+        startMouseNorm: normPt,
+        initialPoints: this.calibrationPoints().map(p => ({ x: p.x, y: p.y }))
+      });
+      this.trackDragUntilRelease();
+      return;
+    }
+
+    this.draggingCalibrationBody.set(null);
+    const selectedIndexes = Array.from(this.selectedZoneIndexes());
+    const initialZonesPoints = new Map<number, NormalizedPoint[]>();
+    const allZones = this.zones();
+    for (const idx of selectedIndexes) {
+      if (allZones[idx] && allZones[idx].isClosed) {
+        initialZonesPoints.set(idx, allZones[idx].puntos.map(p => ({ x: p.x, y: p.y })));
+      }
+    }
+    this.draggingGroupInfo.set({ zoneIndexes: selectedIndexes, startMouseNorm: normPt, initialZonesPoints });
+    this.trackDragUntilRelease();
+  }
+
+  /**
+   * Pulsar una superficie (figura o calibración): con varias superpuestas, el primer clic elige la más pequeña y los
+   * siguientes alternan entre ellas al soltar sin mover; si se mueve ≥ 3px, arrastra la seleccionada.
+   */
+  private handleSelectableSurfaceMouseDown(event: MouseEvent, fallbackTarget: CanvasHitTarget): void {
+    const hits = this.resolveHitTargetsForEvent(event, fallbackTarget);
+
+    const normPt = this.getEventNormalizedCoords(event);
+    const pxPt = this.getEventSvgCoords(event);
+    if (!normPt) return;
+
+    if (event.shiftKey || event.ctrlKey) {
+      const zoneHits = hits.filter((h): h is Extract<CanvasHitTarget, { kind: 'zone' }> => h.kind === 'zone');
+      if (zoneHits.length === 0) return;
+      this.pendingCycleTarget = null;
+      this.isCalibrationSelected.set(false);
+      this.toggleZoneSelection(zoneHits[0].index, event);
+      if (this.selectedZoneIndexes().size > 0) {
+        this.startBodyDragForTarget(zoneHits[0], normPt, pxPt);
+      }
+      return;
+    }
+
+    if (hits.length === 1) {
+      this.pendingCycleTarget = null;
+      const single = hits[0];
+      if (single.kind === 'calibration') {
+        this.selectCalibration();
+      } else {
+        this.isCalibrationSelected.set(false);
+        if (!this.selectedZoneIndexes().has(single.index)) {
+          this.selectZone(single.index);
+        }
+      }
+      this.startBodyDragForTarget(single, normPt, pxPt);
+      return;
+    }
+
+    // Varias figuras seleccionadas y una de ellas bajo el cursor: arrastrar el grupo
+    if (!this.isCalibrationSelected() && this.selectedZoneIndexes().size > 1) {
+      const groupHit = hits.find(h => h.kind === 'zone' && this.selectedZoneIndexes().has(h.index));
+      if (groupHit) {
+        this.pendingCycleTarget = hits[0];
+        this.startBodyDragForTarget(groupHit, normPt, pxPt);
+        return;
+      }
+    }
+
+    const activeIdx = hits.findIndex(h => this.isTargetSinglySelected(h));
+    if (activeIdx === -1) {
+      this.applyHitTargetSelection(hits[0]);
+      this.pendingCycleTarget = null;
+      this.startBodyDragForTarget(hits[0], normPt, pxPt);
+      return;
+    }
+
+    const activeTarget = hits[activeIdx];
+    this.pendingCycleTarget = hits[(activeIdx + 1) % hits.length];
+    this.startBodyDragForTarget(activeTarget, normPt, pxPt);
+  }
+
+  startDragZoneVertex(zoneIndex: number, pointIndex: number, event: MouseEvent): void {
+    if (!this.isEditable()) return;
+    this.closeContextMenu();
+
+    const open = this.activeOpenZone();
+    if (open && zoneIndex !== this.zones().length - 1) {
+      this.onCanvasMouseDown(event);
+      return;
+    }
+
+    event.stopPropagation();
+    if (event.button === 2) {
+      event.preventDefault();
+      return;
+    }
+    if (event.button !== 0) return;
+    event.preventDefault();
+
+    if (
+      open &&
+      zoneIndex === this.zones().length - 1 &&
+      pointIndex === 0 &&
+      open.puntos.length >= 3 &&
+      this.isFreePolygonProfile()
+    ) {
+      this.closeOpenPolygon();
+      return;
+    }
+
+    this.pendingCycleTarget = null;
+    this.dragStartSnapshot = this.captureSnapshot();
+    this.dragMoved = false;
+    this.dragStartPx = this.getEventSvgCoords(event);
+    this.justFinishedDrag = false;
+    this.activeDrag.set({ kind: 'zone-vertex', zoneIndex, pointIndex });
+    this.trackDragUntilRelease();
+  }
+
+  startDragCalibrationVertex(pointIndex: number, event: MouseEvent): void {
+    if (this.currentMode() === 'view' || this.activeOpenZone() !== null || event.button !== 0) {
+      return;
+    }
+    event.stopPropagation();
+    event.preventDefault();
+    this.closeContextMenu();
+    this.pendingCycleTarget = null;
+    this.selectedZoneIndexes.set(new Set());
+    this.hoverEdge.set(null);
+    this.isCalibrationSelected.set(true);
+    this.dragStartSnapshot = this.captureSnapshot();
+    this.dragMoved = false;
+    this.dragStartPx = this.getEventSvgCoords(event);
+    this.justFinishedDrag = false;
+    this.activeDrag.set({ kind: 'cal-vertex', pointIndex });
+    this.trackDragUntilRelease();
+  }
+
+  startDragCalibrationBody(event: MouseEvent): void {
+    if (this.currentMode() === 'view' || this.activeOpenZone() !== null || this.calibrationPoints().length !== 4) {
+      return;
+    }
+    this.closeContextMenu();
+    event.stopPropagation();
+
+    if (event.button === 2) {
+      this.onCalibrationContextMenu(event);
+      return;
+    }
+    if (event.button !== 0) return;
+
+    this.handleSelectableSurfaceMouseDown(event, { kind: 'calibration', areaPx: this.calibrationAreaPx() });
+  }
+
+  deleteCalibrationPoint(pointIndex: number, event: MouseEvent): void {
+    event.stopPropagation();
+    event.preventDefault();
+    if (this.currentMode() === 'view' || this.activeOpenZone() !== null) return;
+    if (pointIndex < 0 || pointIndex >= this.calibrationPoints().length) return;
+    this.removeCalibration();
+  }
+
+  splitEdge(event: MouseEvent): void {
+    event.stopPropagation();
+    event.preventDefault();
+    const info = this.hoverEdge();
+    if (!info || !this.isEditable()) return;
+    const targetZone = this.zones()[info.shapeIndex];
+    if (!targetZone || !targetZone.isClosed || targetZone.puntos.length >= this.pointsLimit()) {
+      return;
+    }
+
+    const newPointIdx = info.edgeIndex + 1;
+    this.pushUndoSnapshot();
+    this.zones.update(list =>
+      list.map((z, i) => {
+        if (i !== info.shapeIndex) return z;
+        const nextPts = [...z.puntos];
+        nextPts.splice(newPointIdx, 0, info.splitPointNorm);
+        return { ...z, puntos: nextPts };
+      })
+    );
+    this.hoverEdge.set(null);
+    this.dragStartSnapshot = null;
+    this.dragMoved = false;
+    this.activeDrag.set({ kind: 'zone-vertex', zoneIndex: info.shapeIndex, pointIndex: newPointIdx });
+    this.trackDragUntilRelease();
+    this.emitChange();
+  }
+
+  /** El ratón sale del lienzo: se limpia el hover (el formulario de zonas resalta luego con `setHoveredZone`). */
+  onPointerLeave(): void {
+    this.isCursorNearHelpBar.set(false);
+    this.hoverEdge.set(null);
+    this.currentMouseNorm.set(null);
+    this.hoveredOverlapCount.set(0);
+    this.hoveredZoneIndex.set(null);
+    this.isCalibrationHovered.set(false);
+    if (!this.isAnyDragActive()) {
+      this.isMagnetSnapped.set(false);
+    }
+  }
+
+  /** Cierra el menú contextual al pulsar fuera de él. */
+  @HostListener('document:mousedown', ['$event'])
+  onDocumentMouseDown(event: MouseEvent): void {
+    if (!this.contextMenuState()) return;
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest?.('.canvas-context-menu')) {
+      this.closeContextMenu();
+    }
+  }
+
+  /** Arrastre en curso (vértice, figuras o calibración); se sigue en `window` hasta soltar. */
+  private onDragMove(event: MouseEvent): void {
+    const point = this.getEventPoint(event);
+    if (!point) return;
+    const { px: pxPt, norm: normPt } = point;
+
+    const drag = this.activeDrag();
+    if (drag) {
+      this.dragMoved = true;
+      if (drag.kind === 'zone-vertex' && drag.zoneIndex !== undefined && drag.pointIndex !== undefined) {
+        const zIdx = drag.zoneIndex;
+        const pIdx = drag.pointIndex;
+        const targetZone = this.zones()[zIdx];
+
+        // Imán al primer vértice del polígono en trazado
+        let finalNorm = normPt;
+        if (
+          targetZone &&
+          !targetZone.isClosed &&
+          targetZone.puntos.length >= 3 &&
+          pIdx > 0 &&
+          this.isFreePolygonProfile()
+        ) {
+          const firstPx = denormalizeToSvgPoint(targetZone.puntos[0], this.containerWidth(), this.containerHeight());
+          if (isNearFirstVertex(pxPt, firstPx, MAGNET_RADIUS_PX)) {
+            finalNorm = { x: targetZone.puntos[0].x, y: targetZone.puntos[0].y };
+            this.isMagnetSnapped.set(true);
+          } else {
+            this.isMagnetSnapped.set(false);
+          }
+        } else {
+          this.isMagnetSnapped.set(false);
+        }
+
+        this.zones.update(list =>
+          list.map((z, i) =>
+            i === zIdx ? { ...z, puntos: z.puntos.map((pt, j) => (j === pIdx ? finalNorm : pt)) } : z
+          )
+        );
+      } else if (drag.kind === 'cal-vertex' && drag.pointIndex !== undefined) {
+        const pIdx = drag.pointIndex;
+        this.calibrationPoints.update(pts => pts.map((pt, i) => (i === pIdx ? normPt : pt)));
+      }
+      return;
+    }
+
+    // Arrastre de figuras o de la calibración: se mueven rígidas (sin deformarse en los bordes) tras superar 3px
+    const dragGroup = this.draggingGroupInfo();
+    if (dragGroup) {
+      if (!this.dragMoved && this.dragStartPx && distanceBetweenPoints(pxPt, this.dragStartPx) < DRAG_START_THRESHOLD_PX) {
+        return;
+      }
+      this.dragMoved = true;
+      this.pendingCycleTarget = null;
+      const dx = normPt.x - dragGroup.startMouseNorm.x;
+      const dy = normPt.y - dragGroup.startMouseNorm.y;
+      this.zones.update(list =>
+        list.map((z, i) => {
+          const initialPts = dragGroup.initialZonesPoints.get(i);
+          return initialPts ? { ...z, puntos: translatePolygonNormalized(initialPts, dx, dy) } : z;
+        })
+      );
+      return;
+    }
+
+    const dragCal = this.draggingCalibrationBody();
+    if (dragCal) {
+      if (!this.dragMoved && this.dragStartPx && distanceBetweenPoints(pxPt, this.dragStartPx) < DRAG_START_THRESHOLD_PX) {
+        return;
+      }
+      this.dragMoved = true;
+      this.pendingCycleTarget = null;
+      const dx = normPt.x - dragCal.startMouseNorm.x;
+      const dy = normPt.y - dragCal.startMouseNorm.y;
+      this.calibrationPoints.set(translatePolygonNormalized(dragCal.initialPoints, dx, dy));
+    }
+  }
+
+  /** Hover sobre el lienzo sin arrastre: imán del trazado, arista partible (+) y figuras superpuestas. */
+  onPointerMove(event: MouseEvent): void {
+    if (!this.isEditable() || this.isAnyDragActive()) return;
+    this.checkHelpBarProximity(event.clientX, event.clientY);
+    const point = this.getEventPoint(event);
+    if (!point) return;
+    const { px: pxPt, norm: normPt } = point;
+
+    this.currentMouseNorm.set(normPt);
+
+    const open = this.activeOpenZone();
+    if (open) {
+      this.hoveredOverlapCount.set(0);
+      if (open.puntos.length >= 3 && this.isFreePolygonProfile()) {
+        const firstPx = denormalizeToSvgPoint(open.puntos[0], this.containerWidth(), this.containerHeight());
+        this.isMagnetSnapped.set(isNearFirstVertex(pxPt, firstPx, MAGNET_RADIUS_PX));
+      } else {
+        this.isMagnetSnapped.set(false);
+      }
+      this.hoverEdge.set(null);
+      return;
+    }
+
+    if (this.contextMenuState() !== null) {
+      if (this.hoverEdge() !== null) this.hoverEdge.set(null);
+      this.hoveredOverlapCount.set(0);
+      return;
+    }
+
+    const canEdit = this.isEditable();
+    this.hoveredOverlapCount.set(canEdit ? this.getHitTargetsAtPoint(pxPt).length : 0);
+
+    const selectedSet = this.selectedZoneIndexes();
+    if (!canEdit || !this.isFreePolygonProfile() || selectedSet.size !== 1) {
+      if (this.hoverEdge() !== null) this.hoverEdge.set(null);
+      return;
+    }
+
+    // (+) solo con 1 figura seleccionada, lado ≥ 52px, despeje de vértices ≥ 18px y de otras aristas ≥ 22px
+    const w = this.containerWidth();
+    const h = this.containerHeight();
+    const maxPts = this.pointsLimit();
+    const candidatePolygonsPx = this.zones().map((z, zIdx) => {
+      if (!z.isClosed || z.puntos.length < 3 || z.puntos.length >= maxPts || !selectedSet.has(zIdx)) {
+        return [];
+      }
+      return z.puntos.map(p => denormalizeToSvgPoint(p, w, h));
+    });
+
+    const nearest = findNearestPolygonEdge(pxPt, candidatePolygonsPx, SPLIT_EDGE_HOVER_PX);
+    if (!nearest) {
+      this.hoverEdge.set(null);
+      return;
+    }
+    const polyPts = candidatePolygonsPx[nearest.shapeIndex];
+    const a = polyPts[nearest.edgeIndex];
+    const b = polyPts[(nearest.edgeIndex + 1) % polyPts.length];
+    const edgeLen = a && b ? distanceBetweenPoints(a, b) : 0;
+    const farFromVertices =
+      a &&
+      b &&
+      distanceBetweenPoints(nearest.splitPointPx, a) >= SPLIT_EDGE_VERTEX_CLEARANCE_PX &&
+      distanceBetweenPoints(nearest.splitPointPx, b) >= SPLIT_EDGE_VERTEX_CLEARANCE_PX;
+    const clearOfOtherEdges = distanceToOtherPolygonEdges(nearest.splitPointPx, polyPts, nearest.edgeIndex) >=
+      SPLIT_EDGE_OTHER_EDGES_CLEARANCE_PX;
+
+    this.hoverEdge.set(
+      edgeLen >= SPLIT_EDGE_MIN_LENGTH_PX && farFromVertices && clearOfOtherEdges
+        ? {
+            shapeIndex: nearest.shapeIndex,
+            edgeIndex: nearest.edgeIndex,
+            splitPointNorm: normalizeSvgPoint(nearest.splitPointPx.x, nearest.splitPointPx.y, w, h)
+          }
+        : null
+    );
+  }
+
+  /** Durante un arrastre el ratón se sigue en `window` (puede salir del lienzo) y solo hasta soltar. */
+  private trackDragUntilRelease(): void {
+    this.dragTracking?.unsubscribe();
+    const tracking = fromEvent<MouseEvent>(window, 'mousemove').subscribe(event => this.onDragMove(event));
+    tracking.add(
+      fromEvent(window, 'mouseup')
+        .pipe(take(1))
+        .subscribe(() => {
+          tracking.unsubscribe();
+          this.endDrag();
+        })
+    );
+    this.dragTracking = tracking;
+  }
+
+  private endDrag(): void {
+    const drag = this.activeDrag();
+    const dragGroup = this.draggingGroupInfo();
+    const dragCal = this.draggingCalibrationBody();
+    if (!drag && !dragGroup && !dragCal) return;
+
+    let didMove = this.dragMoved;
+
+    // Soltar el último vértice sobre el primero cierra el polígono
+    if (
+      drag &&
+      drag.kind === 'zone-vertex' &&
+      drag.zoneIndex !== undefined &&
+      drag.pointIndex !== undefined &&
+      this.isFreePolygonProfile()
+    ) {
+      const zone = this.zones()[drag.zoneIndex];
+      if (zone && !zone.isClosed && zone.puntos.length >= 3) {
+        const w = this.containerWidth();
+        const h = this.containerHeight();
+        const firstPx = denormalizeToSvgPoint(zone.puntos[0], w, h);
+        const curPt = zone.puntos[drag.pointIndex];
+        const curPx = curPt ? denormalizeToSvgPoint(curPt, w, h) : null;
+
+        if (this.isMagnetSnapped() || (curPx && isNearFirstVertex(curPx, firstPx, MAGNET_RADIUS_PX))) {
+          const zIdx = drag.zoneIndex;
+          const pIdx = drag.pointIndex;
+          const closedId = zone.id;
+          this.zones.update(list =>
+            list.map((z, i) => {
+              if (i !== zIdx) return z;
+              const nextPts = [...z.puntos];
+              if (pIdx === nextPts.length - 1 && nextPts.length > 3) {
+                nextPts.pop();
+              }
+              return { ...z, isClosed: true, puntos: nextPts };
+            })
+          );
+          this.triggerCloseAnimation(zIdx);
+          this.lastClosedZoneId.set(closedId);
+          this.selectZone(null);
+          didMove = true;
+        }
+      }
+    }
+
+    // Un arrastre real se registra en el historial con el estado previo a empezar
+    if (didMove && this.dragStartSnapshot) {
+      this.pushUndoSnapshot(this.dragStartSnapshot);
+    }
+
+    const cycleTarget = this.pendingCycleTarget;
+    this.pendingCycleTarget = null;
+    this.dragStartSnapshot = null;
+    this.dragMoved = false;
+    this.dragStartPx = null;
+    this.activeDrag.set(null);
+    this.draggingGroupInfo.set(null);
+    this.draggingCalibrationBody.set(null);
+    this.isMagnetSnapped.set(false);
+
+    if (!didMove && cycleTarget !== null) {
+      this.applyHitTargetSelection(cycleTarget);
+      return;
+    }
+
+    if (didMove) {
+      this.justFinishedDrag = true;
+      if (this.dragCooldownTimer !== null) {
+        clearTimeout(this.dragCooldownTimer);
+      }
+      this.dragCooldownTimer = setTimeout(() => {
+        this.justFinishedDrag = false;
+        this.dragCooldownTimer = null;
+      }, DRAG_COOLDOWN_MS);
+      this.emitChange();
+    }
+  }
+
+  /** Resuelve la prioridad de Escape dentro del lienzo antes de cerrar el drawer padre. */
+  handleEscapeAction(): boolean {
+    if (this.contextMenuState() !== null) {
+      this.closeContextMenu();
+      return true;
+    }
+    if (this.activeOpenZone() !== null) {
+      this.cancelOpenZone();
+      return true;
+    }
+    if (this.isCalibrationSelected()) {
+      this.isCalibrationSelected.set(false);
+      return true;
+    }
+    if (this.selectedZoneIndexes().size > 0) {
+      this.selectZone(null);
+      return true;
+    }
+    return false;
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onWindowKeyDown(event: KeyboardEvent): void {
+    if (!this.isEditable()) return;
+    // Sin atajos mientras se escribe en un formulario
+    const target = event.target as HTMLElement | null;
+    const tag = target?.tagName?.toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+      return;
+    }
+
+    const key = event.key.toLowerCase();
+
+    if (key === 'delete' || key === 'del') {
+      if (this.isCalibrationSelected() && this.calibrationPoints().length > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        this.removeCalibration();
+        return;
+      }
+      if (this.selectedZoneIndexes().size > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        this.deleteSelectedZones();
+        return;
+      }
+    }
+
+    if ((event.ctrlKey || event.metaKey) && key === 'z') {
+      event.preventDefault();
+      if (event.shiftKey) {
+        this.redo();
+      } else {
+        this.undo();
+      }
+      return;
+    }
+
+    if ((event.ctrlKey || event.metaKey) && key === 'y') {
+      event.preventDefault();
+      this.redo();
+      return;
+    }
+
+    if (key === 'escape' && this.handleEscapeAction()) {
+      event.stopPropagation();
+    }
+  }
+
+  buildSceneZoneMap(): SceneZoneMap | null {
+    return toSceneZoneMap(this.zones(), this.calibrationDraft());
+  }
+
+  /** Marca los errores en el lienzo y en el formulario y selecciona la primera zona con error. */
+  private validateBeforeSave(): boolean {
+    const { zoneErrors, calibrationError } = validateSceneZones(this.zones(), this.calibrationDraft());
+    this.localValidationErrors.set(zoneErrors);
+    this.localCalibrationError.set(calibrationError);
+    const firstInvalid = Object.keys(zoneErrors)[0];
+    if (firstInvalid !== undefined) {
+      this.selectZone(Number(firstInvalid));
+    }
+    return firstInvalid === undefined && !calibrationError;
+  }
+
+  private calibrationDraft(): SceneZoneCalibrationDraft {
+    return {
+      puntos: this.calibrationPoints(),
+      anchoM: Number(this.calibrationWidthM()),
+      largoM: Number(this.calibrationLengthM())
+    };
+  }
+
+  /** Valida y emite el mapa de zonas con los renombres (nombre guardado → nombre nuevo). */
+  requestSave(): void {
+    if (!this.validateBeforeSave()) {
+      return;
+    }
+
+    const sceneZones = this.buildSceneZoneMap();
+    const renames: SceneZoneRename[] = [];
+    if (sceneZones) {
+      for (const z of this.zones()) {
+        const orig = (z.originalName || '').trim();
+        const curr = (z.nombre || '').trim();
+        if (orig && curr && orig !== curr) {
+          renames.push({ anterior: orig, nuevo: curr });
+        }
+      }
+    }
+
+    this.saveRequested.emit({ sceneZones, renames });
   }
 }

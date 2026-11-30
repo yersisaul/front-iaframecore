@@ -38,6 +38,19 @@ export interface ScheduledActionsValidation {
   pendingSendToApi: boolean;
 }
 
+/** Mensaje para el usuario de cada acción programada inválida. */
+export const SCHEDULED_ACTION_ERROR_MESSAGES: Record<InvalidScheduledActionReason, string> = {
+  'missing-target-analytic': 'Selecciona la analítica objetivo en las acciones «Activar / Desactivar análisis».',
+  'missing-domain': 'Ingresa el dominio en «Enviar a API».',
+  'invalid-domain': 'Dominio inválido en «Enviar a API».',
+  'unreachable-domain': 'No se pudo consultar el dominio de «Enviar a API».',
+  'missing-report-type': 'Selecciona el tipo de reporte en «Enviar a API».',
+  'unknown-report-type': 'El tipo de reporte de «Enviar a API» no existe en su dominio.'
+};
+
+/** El dominio de «Enviar a API» aún se está verificando al intentar guardar. */
+export const SEND_TO_API_PENDING_MESSAGE = 'Verificando el dominio de «Enviar a API». Intenta de nuevo.';
+
 const REASON_PRIORITY: InvalidScheduledActionReason[] = [
   'missing-target-analytic',
   'missing-domain',

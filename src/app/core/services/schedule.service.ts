@@ -1,56 +1,45 @@
-import { Injectable, signal } from '@angular/core';
-import { Observable, of } from 'rxjs';
-import { map, tap, catchError } from 'rxjs/operators';
-import { Schedule } from '../domain/entities/schedule.models';
+import { Injectable, signal, inject } from '@angular/core';
+import { createEntityStore } from '../utils/entity-store.util';
+import { LoggerService } from '../../core/services/logger.service';
+import { Observable, forkJoin, of } from 'rxjs';
+import { defaultIfEmpty, map, tap, catchError } from 'rxjs/operators';
+import { Schedule, ScheduleMapper } from '../domain/entities/schedule.models';
 import { IScheduleRepository } from '../domain/repositories/schedule.repository';
 
 @Injectable({
   providedIn: 'root'
 })
 export class ScheduleService {
-  readonly schedules = signal<Schedule[]>([]);
+  private readonly logger = inject(LoggerService);
+  private readonly store = createEntityStore<Schedule>({ getId: s => s.id });
+  readonly schedules = this.store.items;
   readonly isLoading = signal(false);
   readonly isViewActive = signal<boolean>(false);
 
-  readonly newRecordIds = signal<Set<string>>(new Set());
-  readonly updatedRecordIds = signal<Set<string>>(new Set());
-  readonly deletingRecordIds = signal<Set<string>>(new Set());
-  readonly activeStatusIds = signal<Set<string>>(new Set());
-  readonly inactiveStatusIds = signal<Set<string>>(new Set());
+  readonly newRecordIds = this.store.newIds;
+  readonly updatedRecordIds = this.store.updatedIds;
+  readonly deletingRecordIds = this.store.deletingIds;
+  readonly activeStatusIds = this.store.activeStatusIds;
+  readonly inactiveStatusIds = this.store.inactiveStatusIds;
 
   markAsNew(id: string): void {
-    this.newRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.newRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.store.markNew(id);
   }
 
   markAsUpdated(id: string): void {
-    this.updatedRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.updatedRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.store.markUpdated(id);
   }
 
   markAsDeleting(id: string): void {
-    this.deletingRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.deletingRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.store.markDeleting(id);
   }
 
   markAsStatusActive(id: string): void {
-    this.activeStatusIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.activeStatusIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1200);
+    this.store.markStatusActive(id);
   }
 
   markAsStatusInactive(id: string): void {
-    this.inactiveStatusIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.inactiveStatusIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1200);
+    this.store.markStatusInactive(id);
   }
 
   constructor(private scheduleRepository: IScheduleRepository) { }
@@ -72,7 +61,8 @@ export class ScheduleService {
         this.schedules.set(schedules);
         this.isLoading.set(false);
       }),
-      catchError(() => {
+      catchError(err => {
+        this.logger.warn('ScheduleService.getSchedulesByHost', err);
         this.schedules.set([]);
         this.isLoading.set(false);
         return of([]);
@@ -92,7 +82,8 @@ export class ScheduleService {
         this.schedules.set(schedules);
         this.isLoading.set(false);
       }),
-      catchError(() => {
+      catchError(err => {
+        this.logger.warn('ScheduleService.getAllSchedules', err);
         this.schedules.set([]);
         this.isLoading.set(false);
         return of([]);
@@ -108,6 +99,51 @@ export class ScheduleService {
     return this.scheduleRepository.update(scheduleId, dto);
   }
 
+  /**
+   * Asocia o quita una analítica de un horario. Al asociarla se quita de los demás horarios (en el backend y en el
+   * store): una analítica tiene un solo horario.
+   */
+  setAnalyticAssociation(schedule: Schedule, analyticId: string, associate: boolean): Observable<void> {
+    const others = associate
+      ? this.schedules().filter(s => s.id !== schedule.id && s.analyticIds.includes(analyticId))
+      : [];
+    const ids = associate
+      ? schedule.analyticIds.includes(analyticId) ? schedule.analyticIds : [...schedule.analyticIds, analyticId]
+      : schedule.analyticIds.filter(id => id !== analyticId);
+    return this.saveAll([
+      ...others.map(other => this.saveAnalyticIds(other, other.analyticIds.filter(id => id !== analyticId))),
+      this.saveAnalyticIds(schedule, ids)
+    ]);
+  }
+
+  /** Deja la analítica en el horario indicado, o sin horario con `null`. No hace nada si ya estaba así. */
+  assignAnalyticSchedule(analyticId: string, scheduleId: string | null): Observable<void> {
+    const current = this.schedules().filter(s => s.analyticIds.includes(analyticId));
+    if (current.length <= 1 && (current[0]?.id ?? null) === scheduleId) {
+      return of(undefined);
+    }
+    if (scheduleId === null) {
+      return this.saveAll(current.map(s => this.saveAnalyticIds(s, s.analyticIds.filter(id => id !== analyticId))));
+    }
+    const target = this.schedules().find(s => s.id === scheduleId);
+    if (!target) {
+      this.logger.error(`[ScheduleService] assignAnalyticSchedule: horario destino "${scheduleId}" no está en el store`);
+      return of(undefined);
+    }
+    return this.setAnalyticAssociation(target, analyticId, true);
+  }
+
+  private saveAnalyticIds(schedule: Schedule, analyticIds: string[]): Observable<void> {
+    return this.updateSchedule(schedule.id, ScheduleMapper.toUpdateRequest(schedule, analyticIds)).pipe(
+      tap(() => this.addOrUpdateScheduleLocal({ ...schedule, analyticIds })),
+      map(() => undefined)
+    );
+  }
+
+  private saveAll(requests: Observable<void>[]): Observable<void> {
+    return forkJoin(requests).pipe(defaultIfEmpty(undefined), map(() => undefined));
+  }
+
   updateScheduleState(scheduleId: string, status: 'activo' | 'inactivo'): Observable<any> {
     return this.scheduleRepository.updateState(scheduleId, status);
   }
@@ -117,29 +153,19 @@ export class ScheduleService {
   }
 
   updateScheduleStatusLocal(scheduleId: string, status: 'activo' | 'inactivo'): void {
-    this.schedules.update(list => list.map(s => s.id === scheduleId ? { ...s, status } : s));
+    this.store.patch(scheduleId, { status });
   }
 
   deleteScheduleLocal(scheduleId: string): void {
-    this.schedules.update(list => list.filter(s => s.id !== scheduleId));
+    this.store.remove(scheduleId);
   }
 
   addOrUpdateScheduleLocal(schedule: Schedule): void {
-    this.schedules.update(list => {
-      const index = list.findIndex(s => s.id === schedule.id);
-      if (index !== -1) {
-        const updated = [...list];
-        updated[index] = schedule;
-        return updated;
-      }
-      return [...list, schedule];
-    });
+    this.store.upsert(schedule);
   }
 
   migrateHostLocal(oldFingerprint: string, newFingerprint: string): void {
-    this.schedules.update(list =>
-      list.map(s => s.hostFingerprint === oldFingerprint ? { ...s, hostFingerprint: newFingerprint } : s)
-    );
+    this.store.patchWhere(s => s.hostFingerprint === oldFingerprint, s => ({ ...s, hostFingerprint: newFingerprint }));
   }
 
   /**

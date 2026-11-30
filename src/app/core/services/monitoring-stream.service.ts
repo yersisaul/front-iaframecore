@@ -1,14 +1,21 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject, signal, Injector, afterNextRender } from '@angular/core';
+import { timer } from 'rxjs';
+import { captureVideoFrame, findSlotVideoElement, triggerBrowserDownload } from '../utils/browser-media.util';
+import { LoggerService } from '../../core/services/logger.service';
 import { MonitoringStateService, GridSlot } from './monitoring-state.service';
 import { WebsocketService } from './websocket.service';
-import { Camera } from '../domain/entities/camera.models';
+
+/** Duración del destello visual al tomar una captura (ms). */
+const SNAPSHOT_FLASH_MS = 300;
 
 @Injectable({
   providedIn: 'root'
 })
 export class MonitoringStreamService {
+  private readonly logger = inject(LoggerService);
   private monitoringStateService = inject(MonitoringStateService);
   private websocketService = inject(WebsocketService);
+  private readonly injector = inject(Injector);
 
   // Estados de feed individual
   readonly activeAiOverlays = signal<Record<string, boolean>>({});
@@ -25,7 +32,7 @@ export class MonitoringStreamService {
     const camId = slot.camera.id;
     const hostFp = slot.camera.hostFingerprint || '';
 
-    console.log(`[MonitoringStreamService] Refrescando flujo de cámara "${slot.camera.name}" (ID: ${camId}, Host: ${hostFp}). Emitiendo camera_stream_refresh...`);
+    this.logger.debug(`[MonitoringStreamService] Refrescando flujo de cámara "${slot.camera.name}" (ID: ${camId}, Host: ${hostFp}). Emitiendo camera_stream_refresh...`);
     this.websocketService.sendCameraStreamRefresh(camId, hostFp);
   }
 
@@ -80,9 +87,7 @@ export class MonitoringStreamService {
 
     // Efecto de destello visual de flash
     this.flashEffects.update(prev => ({ ...prev, [cameraName]: true }));
-    setTimeout(() => {
-      this.flashEffects.update(prev => ({ ...prev, [cameraName]: false }));
-    }, 300);
+    timer(SNAPSHOT_FLASH_MS).subscribe(() => this.flashEffects.update(prev => ({ ...prev, [cameraName]: false })));
 
     const now = new Date();
     const pad = (n: number) => n.toString().padStart(2, '0');
@@ -90,7 +95,7 @@ export class MonitoringStreamService {
     const downloadFileName = `captura_${cameraName.replace(/[^a-zA-Z0-9_-]/g, '_')}_${timestampStr}`;
 
     // Caso 1: Video WebRTC en tiempo real activo en el lienzo
-    const videoEl = document.getElementById(`video-feed-${slot.id}`) as HTMLVideoElement;
+    const videoEl = findSlotVideoElement(slot.id);
     const isVideoActive = videoEl &&
       this.monitoringStateService.webRtcStates()[slot.id] === 'connected' &&
       !options?.isPlayback &&
@@ -99,20 +104,9 @@ export class MonitoringStreamService {
 
     if (isVideoActive) {
       try {
-        const canvas = document.createElement('canvas');
-        canvas.width = videoEl.videoWidth;
-        canvas.height = videoEl.videoHeight;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL('image/png');
-
-          const a = document.createElement('a');
-          a.href = dataUrl;
-          a.download = `${downloadFileName}.png`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
+        const dataUrl = captureVideoFrame(videoEl, 'image/png');
+        if (dataUrl) {
+          triggerBrowserDownload(dataUrl, `${downloadFileName}.png`);
 
           if (options?.onSuccess) {
             options.onSuccess(`📸 Captura de vídeo en tiempo real guardada (${cameraName})`);
@@ -120,7 +114,7 @@ export class MonitoringStreamService {
           return;
         }
       } catch (err) {
-        console.error('[MonitoringStreamService] Error al capturar canvas de vídeo WebRTC:', err);
+        this.logger.error('[MonitoringStreamService] Error al capturar canvas de vídeo WebRTC:', err);
       }
     }
 
@@ -144,12 +138,7 @@ export class MonitoringStreamService {
    */
   downloadImageFromUrl(url: string, fileName: string): void {
     if (url.startsWith('data:')) {
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      triggerBrowserDownload(url, fileName);
       return;
     }
 
@@ -157,49 +146,38 @@ export class MonitoringStreamService {
       .then(response => response.blob())
       .then(blob => {
         const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        triggerBrowserDownload(blobUrl, fileName);
         setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
       })
       .catch(err => {
-        console.error('[MonitoringStreamService] Error al descargar la imagen:', err);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        a.target = '_blank';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        this.logger.error('[MonitoringStreamService] Error al descargar la imagen:', err);
+        triggerBrowserDownload(url, fileName, true);
       });
   }
 
   /**
-   * Inicia el stream WebRTC para un slot específico buscando el video element en el DOM
+   * Inicia el stream WebRTC para un slot específico buscando el video element en el DOM. Si aún no está pintado, se
+   * reintenta una vez tras el siguiente render; si sigue sin estar, lo arranca el componente que lo pinte
+   * (attachAllLiveVideos del lienzo o del PiP).
    */
-  async startWebRtcStreamByKey(slot: GridSlot, connKey: string): Promise<void> {
+  async startWebRtcStreamByKey(slot: GridSlot, connKey: string, retryAfterRender = true): Promise<void> {
     if (!slot.camera || this.monitoringStateService.isMonitoringPaused()) return;
 
-    // Buscar el elemento de video correspondiente (monitoreo estándar, pip o fullscreen)
-    let videoEl = document.getElementById(`video-feed-${slot.id}`) as HTMLVideoElement;
-    if (!videoEl) {
-      videoEl = document.getElementById(`pip-video-feed-${slot.id}`) as HTMLVideoElement;
-    }
-    if (!videoEl) {
-      videoEl = document.getElementById(`video-feed-fullscreen-${slot.id}`) as HTMLVideoElement;
-    }
+    const videoEl = findSlotVideoElement(slot.id);
 
     if (!videoEl) {
-      setTimeout(() => {
-        const currentSlots = this.monitoringStateService.gridSlots();
-        const exists = currentSlots.some(s => s.id === slot.id && s.camera?.id === slot.camera?.id);
-        if (exists && !this.monitoringStateService.activeWebRtcConnections.has(connKey)) {
-          this.startWebRtcStreamByKey(slot, connKey);
-        }
-      }, 60);
+      if (retryAfterRender) {
+        afterNextRender(
+          () => {
+            const currentSlots = this.monitoringStateService.gridSlots();
+            const exists = currentSlots.some(s => s.id === slot.id && s.camera?.id === slot.camera?.id);
+            if (exists && !this.monitoringStateService.activeWebRtcConnections.has(connKey)) {
+              this.startWebRtcStreamByKey(slot, connKey, false);
+            }
+          },
+          { injector: this.injector }
+        );
+      }
       return;
     }
 
@@ -214,7 +192,8 @@ export class MonitoringStreamService {
   }
 
   /**
-   * Sincroniza las conexiones WebRTC activas con los slots del lienzo
+   * Sincroniza las conexiones WebRTC activas con los slots del lienzo. Se llama tras pintar la vista
+   * (afterRenderEffect del monitoreo), así que los <video> de los slots ya existen.
    */
   syncWebRtcConnections(
     slots: GridSlot[],
@@ -236,23 +215,15 @@ export class MonitoringStreamService {
     }
 
     // 2. Iniciar conexiones para slots que no tengan conexión activa ni estén en proceso de conexión
-    if (occupiedSlots.length > 0) {
-      setTimeout(() => {
-        if (isDragging || isResizing || this.monitoringStateService.isMonitoringPaused()) {
-          return;
-        }
+    occupiedSlots.forEach(s => {
+      const connKey = `${s.id}_${s.camera!.id}`;
+      const currentWebRtcState = this.monitoringStateService.webRtcStates()[s.id];
+      const hasActiveConn = this.monitoringStateService.activeWebRtcConnections.has(connKey);
 
-        occupiedSlots.forEach(s => {
-          const connKey = `${s.id}_${s.camera!.id}`;
-          const currentWebRtcState = this.monitoringStateService.webRtcStates()[s.id];
-          const hasActiveConn = this.monitoringStateService.activeWebRtcConnections.has(connKey);
-
-          if (!hasActiveConn && currentWebRtcState !== 'connecting') {
-            this.startWebRtcStreamByKey(s, connKey);
-          }
-        });
-      }, 150);
-    }
+      if (!hasActiveConn && currentWebRtcState !== 'connecting') {
+        this.startWebRtcStreamByKey(s, connKey);
+      }
+    });
   }
 
   /**
@@ -273,7 +244,7 @@ export class MonitoringStreamService {
     // 1. Detectar cámaras eliminadas
     for (const [camId, info] of this.monitoringStateService.activeGridCamerasMap.entries()) {
       if (!nextGridCamerasMap.has(camId)) {
-        console.log(`[MonitoringStreamService WebSocket] Cámara eliminada: ${camId}. Emitiendo webrtc_stop`);
+        this.logger.debug(`[MonitoringStreamService WebSocket] Cámara eliminada: ${camId}. Emitiendo webrtc_stop`);
         this.websocketService.sendWebRtcStop(info.cameraId, info.hostFingerprint);
       }
     }
@@ -281,7 +252,7 @@ export class MonitoringStreamService {
     // 2. Detectar cámaras agregadas
     for (const [camId, info] of nextGridCamerasMap.entries()) {
       if (!this.monitoringStateService.activeGridCamerasMap.has(camId)) {
-        console.log(`[MonitoringStreamService WebSocket] Nueva cámara agregada: ${camId}. Emitiendo webrtc_start`);
+        this.logger.debug(`[MonitoringStreamService WebSocket] Nueva cámara agregada: ${camId}. Emitiendo webrtc_start`);
         this.websocketService.sendWebRtcStart(info.cameraId, info.hostFingerprint);
       }
     }

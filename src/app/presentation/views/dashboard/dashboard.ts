@@ -1,4 +1,6 @@
 import { Component, signal, computed, inject, ElementRef, ViewChild, OnInit, OnDestroy } from '@angular/core';
+import { copyToClipboard } from '../../../core/utils/clipboard.util';
+import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -7,7 +9,7 @@ import { EmptyStateComponent } from '../../shared/empty-state/empty-state.compon
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 import { IDashboardRepository } from '../../../core/domain/repositories/dashboard.repository';
-import { DashboardItem, DashboardMapper, DashboardCreateRequest } from '../../../core/domain/entities/dashboard.models';
+import { DashboardItem, DashboardCreateRequest } from '../../../core/domain/entities/dashboard.models';
 import { DashboardService } from '../../../core/services/dashboard.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
 import { MediaFileService } from '../../../core/services/media-file.service';
@@ -29,6 +31,7 @@ import { MetadataMapper } from '../../../data/mappers/metadata.mapper';
   styleUrl: './dashboard.css'
 })
 export class Dashboard implements OnInit, OnDestroy {
+  private readonly logger = inject(LoggerService);
   private sanitizer = inject(DomSanitizer);
   private dashboardRepo = inject(IDashboardRepository);
   private mediaFileService = inject(MediaFileService);
@@ -144,7 +147,7 @@ export class Dashboard implements OnInit, OnDestroy {
           }
         }
       },
-      error: (err) => console.error('Error al cargar dashboards:', err)
+      error: (err) => this.logger.error('Error al cargar dashboards:', err)
     });
   }
 
@@ -675,7 +678,7 @@ export class Dashboard implements OnInit, OnDestroy {
           this.closeModal();
         },
         error: (err) => {
-          console.error('Error al actualizar dashboard:', err);
+          this.logger.error('Error al actualizar dashboard:', err);
           this.formError.set(err?.error?.detail || 'Error al actualizar el dashboard.');
           this.isSaving.set(false);
         }
@@ -699,7 +702,7 @@ export class Dashboard implements OnInit, OnDestroy {
           this.closeModal();
         },
         error: (err) => {
-          console.error('Error al registrar dashboard:', err);
+          this.logger.error('Error al registrar dashboard:', err);
           this.formError.set(err?.error?.detail || 'Error al registrar el dashboard.');
           this.isSaving.set(false);
         }
@@ -751,7 +754,7 @@ export class Dashboard implements OnInit, OnDestroy {
         this.deletingItem.set(null);
       },
       error: (err) => {
-        console.error('Error al eliminar dashboard:', err);
+        this.logger.error('Error al eliminar dashboard:', err);
         this.isDeleting.set(false);
         this.showDeleteModal.set(false);
         this.deletingItem.set(null);
@@ -773,16 +776,10 @@ export class Dashboard implements OnInit, OnDestroy {
     if (event) {
       event.stopPropagation();
     }
-    const target = this.normalizeUrl(url);
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(target).then(() => {
-        this.setCopiedState(id);
-      }).catch(() => {
-        this.fallbackCopy(target, id);
-      });
-    } else {
-      this.fallbackCopy(target, id);
-    }
+    copyToClipboard(this.normalizeUrl(url)).then(
+      () => this.setCopiedState(id),
+      err => this.logger.warn('[Dashboard] No se pudo copiar la URL al portapapeles:', err)
+    );
   }
 
   private setCopiedState(id: string): void {
@@ -795,19 +792,6 @@ export class Dashboard implements OnInit, OnDestroy {
     }, 2000);
   }
 
-  private fallbackCopy(text: string, id: string): void {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      this.setCopiedState(id);
-    } catch { }
-  }
 
   /**
    * Abre la URL en una nueva pestaña del navegador

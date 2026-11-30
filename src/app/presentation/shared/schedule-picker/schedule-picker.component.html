@@ -1,0 +1,34 @@
+@if (items().length === 0) {
+<div class="schedule-empty-banner">
+  <span class="schedule-empty-icon-bubble" aria-hidden="true">
+    <span class="icon-svg icon-clock"></span>
+  </span>
+  <p class="schedule-empty-title">Sin horarios registrados</p>
+  <p class="schedule-empty-subtitle">
+    No hay restricciones horarias creadas en este nodo. {{ subject() }} ejecutará de forma continua.
+  </p>
+</div>
+} @else {
+<div class="schedule-list" role="radiogroup" aria-label="Horarios disponibles">
+  @for (item of items(); track item.schedule.id) {
+  @let isSelected = selectedId() === item.schedule.id;
+  <div class="schedule-chip-item" role="radio" tabindex="0" [attr.aria-checked]="isSelected"
+    [class.is-selected]="isSelected" (click)="toggle(item.schedule.id)" (keydown.enter)="toggle(item.schedule.id)"
+    (keydown.space)="$event.preventDefault(); toggle(item.schedule.id)">
+    <span class="schedule-radio" aria-hidden="true">
+      <span class="icon-svg icon-check"></span>
+    </span>
+    <span class="schedule-info">
+      <span class="schedule-name" [title]="item.schedule.name">{{ item.schedule.name }}</span>
+      <span class="schedule-meta">
+        <span class="icon-svg icon-clock" aria-hidden="true"></span>
+        <span>{{ item.time }}</span>
+        <span class="schedule-meta-sep" aria-hidden="true">·</span>
+        <span class="schedule-meta-date">{{ item.date }}</span>
+      </span>
+    </span>
+    <span class="schedule-freq-pill">{{ item.schedule.frequency || 'Programado' }}</span>
+  </div>
+  }
+</div>
+}

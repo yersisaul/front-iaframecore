@@ -3,11 +3,13 @@ import {
   inject,
   signal,
   computed,
+  effect,
   ChangeDetectionStrategy,
   HostListener
 } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { ReliabilityAlertService } from '../../../core/services/reliability-alert.service';
+import { LoggerService } from '../../../core/services/logger.service';
 import { HostService } from '../../../core/services/host.service';
 import {
   ReliabilityAlert,
@@ -16,15 +18,18 @@ import {
 } from '../../../core/domain/entities/reliability-alert.models';
 import { copyToClipboard } from '../../../core/utils/clipboard.util';
 
+import { CustomSelectComponent, SelectOption } from '../custom-select/custom-select.component';
+
 @Component({
   selector: 'app-reliability-alerts-modal',
   standalone: true,
-  imports: [CommonModule, DatePipe],
+  imports: [CommonModule, DatePipe, CustomSelectComponent],
   templateUrl: './reliability-alerts-modal.component.html',
   styleUrl: './reliability-alerts-modal.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ReliabilityAlertsModalComponent {
+  private readonly logger = inject(LoggerService);
   readonly alertService = inject(ReliabilityAlertService);
   readonly hostService = inject(HostService);
 
@@ -32,12 +37,9 @@ export class ReliabilityAlertsModalComponent {
   readonly alertSeverityFilter = signal<string>('all'); // 'all' | 'critical' | 'warning' | 'info'
   readonly alertStatusFilter = signal<string>('all'); // 'all' | 'unresolved' | 'resolved'
   readonly alertTypeFilter = signal<string>('all');
-  readonly activeDropdown = signal<'node' | 'alertType' | null>(null);
+  readonly isDropdownOpen = signal<boolean>(false);
   readonly expandedAlertDetails = signal<Set<string>>(new Set());
   readonly copiedAlertId = signal<string | null>(null);
-
-  // Búsqueda interna en el dropdown de nodos
-  readonly nodeSearch = signal<string>('');
 
   // Lista de hosts disponibles para el filtro de nodos
   readonly availableHosts = computed(() => {
@@ -45,14 +47,30 @@ export class ReliabilityAlertsModalComponent {
   });
   readonly allHosts = this.availableHosts;
 
-  readonly filteredNodeOptions = computed(() => {
-    const query = this.nodeSearch().trim().toLowerCase();
-    const hosts = this.availableHosts();
-    if (!query) return hosts;
-    return hosts.filter(h =>
-      (h.hostname && h.hostname.toLowerCase().includes(query)) ||
-      (h.fingerprint && h.fingerprint.toLowerCase().includes(query))
-    );
+  readonly selectedHostOptionValue = computed<string>(() => this.alertService.activeHostFilter() ?? '__ALL__');
+
+  readonly nodeSelectOptions = computed<SelectOption[]>(() => {
+    const counts = this.nodeAlertCountsMap();
+    const allOption: SelectOption = {
+      value: '__ALL__',
+      label: 'Todos los nodos',
+      icon: 'icon-nodos',
+      badge: this.totalFilteredNodesCount(),
+      badgeTone: 'neutral'
+    };
+    const hostOptions: SelectOption[] = this.availableHosts().map(h => {
+      const count = counts.get(h.fingerprint) ?? 0;
+      const isOnline = h.status === 'online' || h.status === 'active';
+      return {
+        value: h.fingerprint,
+        label: h.hostname || h.fingerprint,
+        hint: h.ipAddress || h.fingerprint,
+        color: isOnline ? '#10b981' : '#ef4444',
+        badge: count > 0 ? count : undefined,
+        badgeTone: 'danger'
+      };
+    });
+    return [allOption, ...hostOptions];
   });
 
   readonly currentSelectedHost = computed(() => {
@@ -67,15 +85,8 @@ export class ReliabilityAlertsModalComponent {
     return host?.hostname || fingerprint.substring(0, 12) + '...';
   }
 
-  getSelectedHostLabel(): string {
-    const host = this.currentSelectedHost();
-    return host ? (host.hostname || host.fingerprint) : 'Todos los nodos';
-  }
-
   selectHost(fingerprint: string | null): void {
-    this.alertService.setHostFilter(fingerprint);
-    this.activeDropdown.set(null);
-    this.nodeSearch.set('');
+    this.alertService.setHostFilter(fingerprint === '__ALL__' ? null : fingerprint);
   }
 
   // Alertas filtradas por Nodo seleccionado (considerando tanto fingerprintHost como details.fingerprints)
@@ -87,8 +98,50 @@ export class ReliabilityAlertsModalComponent {
   });
   readonly scopedAlerts = this.hostScopedAlerts;
 
+  private matchesStatus(alert: ReliabilityAlert, status: string): boolean {
+    if (status === 'unresolved') return !alert.isResolved;
+    if (status === 'resolved') return alert.isResolved;
+    return true;
+  }
+
+  private matchesSeverity(alert: ReliabilityAlert, severity: string): boolean {
+    return severity === 'all' || alert.severity === severity;
+  }
+
+  private matchesType(alert: ReliabilityAlert, type: string): boolean {
+    return type === 'all' || alert.type === type;
+  }
+
+  // Faceta: alertas filtradas por Estado + Severidad + Tipo (para contadores de Nodos)
+  readonly nodeFacetAlerts = computed(() => {
+    const alerts = this.alertService.allAlerts();
+    const status = this.alertStatusFilter();
+    const severity = this.alertSeverityFilter();
+    const type = this.alertTypeFilter();
+    return alerts.filter(
+      a => this.matchesStatus(a, status) && this.matchesSeverity(a, severity) && this.matchesType(a, type)
+    );
+  });
+
+  readonly totalFilteredNodesCount = computed(() => this.nodeFacetAlerts().length);
+
+  readonly nodeAlertCountsMap = computed<Map<string, number>>(() => {
+    const counts = new Map<string, number>();
+    for (const alert of this.nodeFacetAlerts()) {
+      const seen = new Set<string>();
+      if (alert.fingerprintHost) seen.add(alert.fingerprintHost);
+      for (const fp of getAlertHostFingerprints(alert)) {
+        if (fp) seen.add(fp);
+      }
+      for (const fp of seen) {
+        counts.set(fp, (counts.get(fp) ?? 0) + 1);
+      }
+    }
+    return counts;
+  });
+
   getNodeAlertsCount(fingerprint: string): number {
-    return this.alertService.allAlerts().filter(a => alertRelatesToHost(a, fingerprint) && !a.isResolved).length;
+    return this.nodeAlertCountsMap().get(fingerprint) ?? 0;
   }
 
   getAlertAffectedFingerprints(alert: ReliabilityAlert): string[] {
@@ -101,108 +154,113 @@ export class ReliabilityAlertsModalComponent {
     this.alertTypeFilter.set('all');
   }
 
-  // Tipos de alerta disponibles para el host seleccionado
+  // Faceta de tipos de alerta: considera Nodo + Estado + Severidad
   readonly availableAlertTypes = computed(() => {
-    const alerts = this.hostScopedAlerts();
-    const map = new Map<string, string>();
-    alerts.forEach(a => {
-      if (a.type && !map.has(a.type)) {
-        map.set(a.type, a.typeLabel);
+    const status = this.alertStatusFilter();
+    const severity = this.alertSeverityFilter();
+    const map = new Map<string, { label: string; count: number }>();
+    for (const a of this.hostScopedAlerts()) {
+      if (!this.matchesStatus(a, status) || !this.matchesSeverity(a, severity) || !a.type) continue;
+      const existing = map.get(a.type);
+      if (existing) {
+        existing.count++;
+      } else {
+        map.set(a.type, { label: a.typeLabel, count: 1 });
       }
-    });
-    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+    }
+    return Array.from(map.entries())
+      .map(([value, entry]) => ({ value, label: entry.label, count: entry.count }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es'));
   });
 
-  getSelectedAlertTypeLabel(): string {
-    const selected = this.alertTypeFilter();
-    if (selected === 'all') return 'Todos los tipos';
-    const found = this.availableAlertTypes().find(t => t.value === selected);
-    return found ? found.label : selected;
-  }
+  readonly alertTypeSelectOptions = computed<SelectOption[]>(() => [
+    {
+      value: 'all',
+      label: 'Todos los tipos',
+      icon: 'icon-filter',
+      badge: this.statusCounts().total,
+      badgeTone: 'neutral'
+    },
+    ...this.availableAlertTypes().map(t => ({
+      value: t.value,
+      label: t.label,
+      badge: t.count,
+      badgeTone: 'primary' as const
+    }))
+  ]);
 
-  // Contadores dentro del alcance del host seleccionado
-  readonly scopedCounts = computed(() => {
-    const alerts = this.hostScopedAlerts();
+  // Faceta de estado: considera Nodo + Severidad + Tipo
+  readonly statusCounts = computed(() => {
+    const severity = this.alertSeverityFilter();
+    const type = this.alertTypeFilter();
+    let total = 0;
+    let unresolved = 0;
+    for (const a of this.hostScopedAlerts()) {
+      if (!this.matchesSeverity(a, severity) || !this.matchesType(a, type)) continue;
+      total++;
+      if (!a.isResolved) unresolved++;
+    }
+    return { total, unresolved, resolved: total - unresolved };
+  });
+
+  // Faceta de severidad: considera Nodo + Estado + Tipo
+  readonly severityCounts = computed(() => {
+    const status = this.alertStatusFilter();
+    const type = this.alertTypeFilter();
+    let total = 0;
     let critical = 0;
     let warning = 0;
     let info = 0;
-    let unresolved = 0;
-
-    alerts.forEach(a => {
+    for (const a of this.hostScopedAlerts()) {
+      if (!this.matchesStatus(a, status) || !this.matchesType(a, type)) continue;
+      total++;
       if (a.severity === 'critical') critical++;
       else if (a.severity === 'warning') warning++;
       else if (a.severity === 'info') info++;
+    }
+    return { total, critical, warning, info };
+  });
 
-      if (!a.isResolved) unresolved++;
-    });
+  readonly scopedCounts = computed(() => ({
+    ...this.severityCounts(),
+    unresolved: this.statusCounts().unresolved,
+    resolved: this.statusCounts().resolved
+  }));
 
-    return {
-      total: alerts.length,
-      critical,
-      warning,
-      info,
-      unresolved,
-      resolved: alerts.length - unresolved
-    };
+  private readonly syncValidAlertTypeEffect = effect(() => {
+    const selectedType = this.alertTypeFilter();
+    if (selectedType === 'all') return;
+    const stillValid = this.availableAlertTypes().some(t => t.value === selectedType);
+    if (!stillValid) {
+      this.alertTypeFilter.set('all');
+    }
   });
 
   // Alertas finales filtradas por estado, severidad y tipo
   readonly filteredAlerts = computed(() => {
-    let list = this.hostScopedAlerts();
     const severity = this.alertSeverityFilter();
     const status = this.alertStatusFilter();
     const type = this.alertTypeFilter();
-
-    if (severity !== 'all') {
-      list = list.filter(a => a.severity === severity);
-    }
-
-    if (status === 'unresolved') {
-      list = list.filter(a => !a.isResolved);
-    } else if (status === 'resolved') {
-      list = list.filter(a => a.isResolved);
-    }
-
-    if (type !== 'all') {
-      list = list.filter(a => a.type === type);
-    }
-
-    return list;
+    return this.hostScopedAlerts().filter(
+      a => this.matchesStatus(a, status) && this.matchesSeverity(a, severity) && this.matchesType(a, type)
+    );
   });
 
   onCardClick(event: MouseEvent): void {
     event.stopPropagation();
-    const target = event.target as HTMLElement;
-    if (!target.closest('.filter-dropdown-wrapper')) {
-      this.activeDropdown.set(null);
-    }
-  }
-
-  @HostListener('document:click', ['$event'])
-  onDocumentClick(event: MouseEvent): void {
-    const target = event.target as HTMLElement;
-    if (!target.closest('.filter-dropdown-wrapper')) {
-      this.activeDropdown.set(null);
-    }
   }
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
-    if (this.activeDropdown()) {
-      this.activeDropdown.set(null);
-    } else {
-      this.closeModal();
+    if (this.isDropdownOpen()) {
+      return;
     }
+    this.closeModal();
   }
 
   closeModal(): void {
     this.alertService.closeModal();
-    this.activeDropdown.set(null);
-  }
-
-  toggleDropdown(dropdownName: 'node' | 'alertType', event?: Event): void {
-    if (event) event.stopPropagation();
-    this.activeDropdown.update(cur => cur === dropdownName ? null : dropdownName);
+    this.isDropdownOpen.set(false);
   }
 
   toggleAlertDetails(alertId: string, event?: Event): void {
@@ -230,7 +288,7 @@ export class ReliabilityAlertsModalComponent {
           }
         }, 2000);
       })
-      .catch((err: unknown) => console.error('Error copying alert ID to clipboard:', err));
+      .catch((err: unknown) => this.logger.error('Error copying alert ID to clipboard:', err));
   }
 
   getAlertSeverityLabel(severity: string): string {

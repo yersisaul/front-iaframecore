@@ -37,6 +37,8 @@ import { IReliabilityCommandRepository } from './core/domain/repositories/reliab
 import { ReliabilityCommandHttpRepository } from './data/repositories/reliability-command-http.repository';
 import { IReportTypeRepository } from './core/domain/repositories/report-type.repository';
 import { ReportTypeHttpRepository } from './data/repositories/report-type-http.repository';
+import { ISceneRuleRepository } from './core/domain/repositories/scene-rule.repository';
+import { SceneRuleHttpRepository } from './data/repositories/scene-rule-http.repository';
 
 export function initializeApp(authService: AuthService) {
   return () => authService.checkSession();
@@ -78,7 +80,8 @@ export const appConfig: ApplicationConfig = {
     { provide: IDashboardRepository, useClass: DashboardHttpRepository },
     { provide: IReliabilityAlertRepository, useClass: ReliabilityAlertHttpRepository },
     { provide: IReliabilityCommandRepository, useClass: ReliabilityCommandHttpRepository },
-    { provide: IReportTypeRepository, useClass: ReportTypeHttpRepository }
+    { provide: IReportTypeRepository, useClass: ReportTypeHttpRepository },
+    { provide: ISceneRuleRepository, useClass: SceneRuleHttpRepository }
   ]
 };
 

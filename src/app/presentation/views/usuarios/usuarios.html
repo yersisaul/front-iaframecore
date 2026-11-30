@@ -58,6 +58,16 @@
     }
   </app-page-header>
 
+  @if (actionError(); as errMsg) {
+  <div class="app-alert is-danger mb-3" role="alert">
+    <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+    <span class="app-alert-text" [title]="errMsg">{{ errMsg }}</span>
+    <button type="button" class="app-alert-close" (click)="actionError.set(null)" aria-label="Cerrar aviso">
+      <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+    </button>
+  </div>
+  }
+
   <!-- Barra de Filtros Horizontal -->
   @if (activeTab() === 'usuarios' && showFilters()) {
   <div class="horizontal-filters-bar mb-3">
@@ -118,14 +128,7 @@
       </div>
 
       <!-- BOTÓN DE LIMPIAR FILTROS (SE APLICA AUTOMÁTICAMENTE, SOLO SE MUESTRA LIMPIAR) -->
-      @if (hasActiveFilters()) {
-      <div class="filter-actions-group">
-        <button type="button" (click)="onResetFilters()" class="btn-filter-action btn-filter-reset">
-          <span class="icon-svg icon-close" style="width: 13px; height: 13px; background-color: currentColor;"></span>
-          <span>Limpiar Filtros</span>
-        </button>
-      </div>
-      }
+      <app-filter-actions [hasActiveFilters]="hasActiveFilters()" (reset)="onResetFilters()"></app-filter-actions>
     </div>
   </div>
   }
@@ -440,19 +443,6 @@
   </div>
   }
 
-  <!-- Toast de Notificaciones Feedback -->
-  @if (toastMessage()) {
-  <div class="custom-toast d-flex align-items-center gap-2 px-3 py-2.5 rounded-3 shadow-lg border"
-    [class.toast-success]="toastType() === 'success'" [class.toast-error]="toastType() === 'error'">
-    @if (toastType() === 'success') {
-    <span class="icon-svg icon-check flex-shrink-0" style="width: 16px; height: 16px;"></span>
-    } @else {
-    <span class="icon-svg icon-info-circle flex-shrink-0" style="width: 16px; height: 16px;"></span>
-    }
-    <span class="small fw-semibold">{{ toastMessage() }}</span>
-  </div>
-  }
-
   <!-- MODAL: EDITAR DATOS DE USUARIO -->
   @if (showEditModal()) {
   <div class="modal-premium-overlay" (mousedown)="onBackdropMouseDown($event)"
@@ -515,20 +505,22 @@
 
         <div class="premium-input-group mb-4">
           <label class="premium-input-label">Rol del Sistema</label>
-          <div class="input-icon-wrapper">
-            <span class="icon-svg icon-lock input-icon" style="width: 16px; height: 16px;"></span>
-            <select class="premium-input-control select-premium" formControlName="rol_id">
-              @for (rol of availableRoles(); track rol.rol_id) {
-              <option [value]="rol.rol_id">{{ rol.nombre }}</option>
-              }
-            </select>
-          </div>
+          <app-custom-select variant="field" [options]="roleSelectOptions()" formControlName="rol_id"
+            placeholder="Seleccionar rol" ariaLabel="Rol del sistema">
+          </app-custom-select>
           @if (editForm.get('rol_id')?.touched && editForm.get('rol_id')?.invalid) {
           <span class="premium-error-msg">Selecciona un rol.</span>
           }
         </div>
 
         <!-- Footer Actions -->
+        @if (modalFormError(); as modalErr) {
+        <div class="app-alert is-danger mb-3" role="alert">
+          <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+          <span class="app-alert-text" [title]="modalErr">{{ modalErr }}</span>
+        </div>
+        }
+
         <div class="modal-premium-actions">
           <button type="button" class="btn-premium-cancel" (click)="closeEditModal()" [disabled]="isSaving()">
             Cancelar
@@ -630,6 +622,13 @@
         </div>
 
         <!-- Footer Actions -->
+        @if (modalFormError(); as modalErr) {
+        <div class="app-alert is-danger mb-3" role="alert">
+          <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+          <span class="app-alert-text" [title]="modalErr">{{ modalErr }}</span>
+        </div>
+        }
+
         <div class="modal-premium-actions">
           <button type="button" class="btn-premium-cancel" (click)="closePasswordModal()" [disabled]="isSaving()">
             Cancelar
@@ -740,20 +739,22 @@
 
         <div class="premium-input-group mb-4">
           <label class="premium-input-label">Rol del Sistema</label>
-          <div class="input-icon-wrapper">
-            <span class="icon-svg icon-lock input-icon" style="width: 16px; height: 16px;"></span>
-            <select class="premium-input-control select-premium" formControlName="rol_id">
-              @for (rol of availableRoles(); track rol.rol_id) {
-              <option [value]="rol.rol_id">{{ rol.nombre }}</option>
-              }
-            </select>
-          </div>
+          <app-custom-select variant="field" [options]="roleSelectOptions()" formControlName="rol_id"
+            placeholder="Seleccionar rol" ariaLabel="Rol del sistema">
+          </app-custom-select>
           @if (registerForm.get('rol_id')?.touched && registerForm.get('rol_id')?.invalid) {
           <span class="premium-error-msg">Selecciona un rol.</span>
           }
         </div>
 
         <!-- Footer Actions -->
+        @if (modalFormError(); as modalErr) {
+        <div class="app-alert is-danger mb-3" role="alert">
+          <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+          <span class="app-alert-text" [title]="modalErr">{{ modalErr }}</span>
+        </div>
+        }
+
         <div class="modal-premium-actions">
           <button type="button" class="btn-premium-cancel" (click)="closeRegisterModal()" [disabled]="isSaving()">
             Cancelar
@@ -822,6 +823,13 @@
 
 
         <!-- Footer Actions -->
+        @if (modalFormError(); as modalErr) {
+        <div class="app-alert is-danger mb-3" role="alert">
+          <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+          <span class="app-alert-text" [title]="modalErr">{{ modalErr }}</span>
+        </div>
+        }
+
         <div class="modal-premium-actions">
           <button type="button" class="btn-premium-cancel" (click)="closeCreateRoleModal()" [disabled]="isSaving()">
             Cancelar

@@ -2,7 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { CameraService } from './camera.service';
 import { ICameraRepository } from '../domain/repositories/camera.repository';
 import { GetCamerasUseCase } from '../domain/use-cases/get-cameras.use-case';
-import { of } from 'rxjs';
+import { ISceneRuleRepository } from '../domain/repositories/scene-rule.repository';
+import { SceneZoneMap } from '../domain/entities/scene-rule.models';
+import { of, throwError } from 'rxjs';
 import { Camera, CameraProbeRequest, CameraRegisterRequest, CameraUpdateRequest } from '../domain/entities/camera.models';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -10,6 +12,7 @@ describe('CameraService', () => {
   let service: CameraService;
   let mockRepo: any;
   let mockUseCase: any;
+  let mockSceneRuleRepo: { renameZone: ReturnType<typeof vi.fn> };
 
   const dummyCam1: Camera = {
     id: 'cam-01',
@@ -42,6 +45,7 @@ describe('CameraService', () => {
       getById: vi.fn().mockReturnValue(of(dummyCam1)),
       register: vi.fn().mockReturnValue(of(dummyCam1)),
       update: vi.fn().mockReturnValue(of(dummyCam1)),
+      updateSceneZones: vi.fn().mockReturnValue(of(dummyCam1)),
       probe: vi.fn().mockReturnValue(of({ data: { valido: true } })),
       delete: vi.fn().mockReturnValue(of(void 0))
     };
@@ -50,11 +54,16 @@ describe('CameraService', () => {
       execute: vi.fn().mockReturnValue(of([dummyCam1]))
     };
 
+    mockSceneRuleRepo = {
+      renameZone: vi.fn((req: any) => of({ camera_id: req.camera_id, anterior: req.anterior, nuevo: req.nuevo, actualizadas: [] }))
+    };
+
     TestBed.configureTestingModule({
       providers: [
         CameraService,
         { provide: ICameraRepository, useValue: mockRepo },
-        { provide: GetCamerasUseCase, useValue: mockUseCase }
+        { provide: GetCamerasUseCase, useValue: mockUseCase },
+        { provide: ISceneRuleRepository, useValue: mockSceneRuleRepo }
       ]
     });
 
@@ -122,6 +131,56 @@ describe('CameraService', () => {
     service.probeCamera(probeReq).subscribe(res => {
       expect(res.data.valido).toBe(true);
       expect(mockRepo.probe).toHaveBeenCalledWith(probeReq);
+    });
+  });
+
+  describe('saveSceneZones', () => {
+    const zoneMap: SceneZoneMap = {
+      version: 1,
+      catalogo: 1,
+      zonas: [{ nombre: 'Acera', tipo: 'acera', puntos: [{ x: 0.1, y: 0.1 }, { x: 0.8, y: 0.1 }, { x: 0.8, y: 0.6 }] }]
+    };
+    const renames = [{ anterior: 'A', nuevo: 'B' }, { anterior: 'C', nuevo: 'D' }];
+    const updatedCam = (): Camera => ({ ...dummyCam1, sceneZones: zoneMap });
+
+    beforeEach(() => {
+      service.cameras.set([dummyCam1]);
+      mockRepo.updateSceneZones.mockReturnValue(of(updatedCam()));
+    });
+
+    it('guarda las zonas, actualiza la cámara en el store y propaga los renombres uno tras otro', () => {
+      let result: any;
+      service.saveSceneZones('cam-01', zoneMap, renames, { propagateRenames: true }).subscribe(r => (result = r));
+
+      expect(mockRepo.updateSceneZones).toHaveBeenCalledWith('cam-01', zoneMap);
+      expect(mockSceneRuleRepo.renameZone.mock.calls.map(c => c[0])).toEqual([
+        { camera_id: 'cam-01', anterior: 'A', nuevo: 'B' },
+        { camera_id: 'cam-01', anterior: 'C', nuevo: 'D' }
+      ]);
+      expect(result).toEqual({ camera: updatedCam(), renamed: true, renameError: null });
+      expect(service.cameras()[0].sceneZones).toEqual(zoneMap);
+    });
+
+    it('sin permiso para propagar (o sin renombres) solo guarda las zonas', () => {
+      let result: any;
+      service.saveSceneZones('cam-01', zoneMap, renames, { propagateRenames: false }).subscribe(r => (result = r));
+      service.saveSceneZones('cam-01', zoneMap, [], { propagateRenames: true }).subscribe();
+      expect(mockSceneRuleRepo.renameZone).not.toHaveBeenCalled();
+      expect(result.renamed).toBe(false);
+    });
+
+    it('un error al renombrar no anula el guardado; un error del guardado se propaga', () => {
+      const renameErr = { status: 500 };
+      mockSceneRuleRepo.renameZone.mockReturnValue(throwError(() => renameErr));
+      let result: any;
+      service.saveSceneZones('cam-01', zoneMap, renames, { propagateRenames: true }).subscribe(r => (result = r));
+      expect(result).toEqual({ camera: updatedCam(), renamed: true, renameError: renameErr });
+
+      const patchErr = { status: 422, error: { detail: ['zona 1: nombre vacío'] } };
+      mockRepo.updateSceneZones.mockReturnValue(throwError(() => patchErr));
+      let caught: unknown;
+      service.saveSceneZones('cam-01', zoneMap, renames, { propagateRenames: true }).subscribe({ error: e => (caught = e) });
+      expect(caught).toBe(patchErr);
     });
   });
 });

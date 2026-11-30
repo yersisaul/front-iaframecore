@@ -139,14 +139,12 @@
   font-weight: 600 !important;
 }
 
-:host-context([data-bs-theme="dark"]) .classification-segmented,
-[data-bs-theme="dark"] .classification-segmented {
+:host-context([data-bs-theme="dark"]) .classification-segmented {
   background-color: #262626 !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
 }
 
-:host-context([data-bs-theme="dark"]) .btn-segmented.active,
-[data-bs-theme="dark"] .btn-segmented.active {
+:host-context([data-bs-theme="dark"]) .btn-segmented.active {
   background-color: #171717 !important;
   color: #ffffff !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4) !important;
@@ -219,17 +217,13 @@
   box-shadow: inset 0 0 0 1px rgba(0, 150, 137, 0.3) !important;
 }
 
-:host-context([data-bs-theme="dark"]) .btn-segmented.is-deteccion.active,
-[data-bs-theme="dark"] .btn-segmented.is-deteccion.active,
-:host-context(.dark) .btn-segmented.is-deteccion.active {
+:host-context([data-bs-theme="dark"]) .btn-segmented.is-deteccion.active {
   background-color: rgba(43, 127, 255, 0.16) !important;
   color: #8ec5ff !important;
   box-shadow: inset 0 0 0 1px rgba(43, 127, 255, 0.3) !important;
 }
 
-:host-context([data-bs-theme="dark"]) .btn-segmented.is-reconocimiento.active,
-[data-bs-theme="dark"] .btn-segmented.is-reconocimiento.active,
-:host-context(.dark) .btn-segmented.is-reconocimiento.active {
+:host-context([data-bs-theme="dark"]) .btn-segmented.is-reconocimiento.active {
   background-color: rgba(0, 187, 167, 0.14) !important;
   color: var(--azor-teal-200, #96f7e4) !important;
   box-shadow: inset 0 0 0 1px rgba(0, 187, 167, 0.3) !important;
@@ -410,14 +404,12 @@
   color: var(--text-secondary);
 }
 
-:host-context([data-bs-theme="dark"]) .classification-badge.is-deteccion,
-:host-context(.dark) .classification-badge.is-deteccion {
+:host-context([data-bs-theme="dark"]) .classification-badge.is-deteccion {
   background-color: rgba(43, 127, 255, 0.16);
   color: #8ec5ff;
 }
 
-:host-context([data-bs-theme="dark"]) .classification-badge.is-reconocimiento,
-:host-context(.dark) .classification-badge.is-reconocimiento {
+:host-context([data-bs-theme="dark"]) .classification-badge.is-reconocimiento {
   background-color: rgba(0, 187, 167, 0.14);
   color: var(--azor-teal-200, #96f7e4);
 }
@@ -462,26 +454,6 @@
 .btn-empty-action:hover {
   background-color: var(--primary);
   color: #ffffff;
-}
-
-.report-type-alert {
-  font-size: 0.8rem;
-  padding: 0.65rem 0.85rem;
-  border-radius: 10px;
-  border: 1px solid transparent;
-}
-
-.report-type-alert.is-danger {
-  background-color: var(--color-offline-bg, #ffe2e2);
-  border-color: var(--color-offline-border, #ffc9c9);
-  color: var(--azor-red-800, #9f0712);
-}
-
-:host-context([data-bs-theme="dark"]) .report-type-alert.is-danger,
-:host-context(.dark) .report-type-alert.is-danger {
-  background-color: rgba(231, 0, 11, 0.12);
-  border-color: rgba(231, 0, 11, 0.35);
-  color: #ffa2a2;
 }
 
 .btn-hierarchy-back-icon {
@@ -619,22 +591,6 @@
   font-size: 0.72rem;
   font-weight: 500;
   color: var(--text-muted);
-}
-
-.btn-alert-action {
-  border: 1px solid currentColor;
-  background: transparent;
-  color: inherit;
-  border-radius: 99px;
-  padding: 0.1rem 0.7rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-alert-action:hover {
-  background-color: rgba(231, 0, 11, 0.12);
 }
 
 .report-type-form {

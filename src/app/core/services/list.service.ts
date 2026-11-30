@@ -1,4 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { createEntityStore } from '../utils/entity-store.util';
+import { LoggerService } from '../../core/services/logger.service';
 import { Observable, of } from 'rxjs';
 import { tap, catchError } from 'rxjs/operators';
 import { IListRepository } from '../domain/repositories/list.repository';
@@ -26,38 +28,32 @@ export interface DetectionHit {
   providedIn: 'root'
 })
 export class ListService {
+  private readonly logger = inject(LoggerService);
   private listRepository = inject(IListRepository);
   private storageRepository = inject(IStorageRepository);
 
-  readonly lists = signal<List[]>([]);
-  readonly listDetails = signal<ListDetail[]>([]);
+  private readonly listStore = createEntityStore<List>({ getId: l => l.list_id });
+  private readonly detailStore = createEntityStore<ListDetail>({ getId: d => d.detail_id });
+  readonly lists = this.listStore.items;
+  readonly listDetails = this.detailStore.items;
   readonly isLoading = signal<boolean>(false);
   readonly activeListId = signal<string | null>(null);
   readonly isViewActive = signal<boolean>(false);
 
-  readonly newRecordIds = signal<Set<string>>(new Set());
-  readonly updatedRecordIds = signal<Set<string>>(new Set());
-  readonly deletingRecordIds = signal<Set<string>>(new Set());
+  readonly newRecordIds = this.listStore.newIds;
+  readonly updatedRecordIds = this.listStore.updatedIds;
+  readonly deletingRecordIds = this.listStore.deletingIds;
 
   markAsNew(id: string): void {
-    this.newRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.newRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.listStore.markNew(id);
   }
 
   markAsUpdated(id: string): void {
-    this.updatedRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.updatedRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.listStore.markUpdated(id);
   }
 
   markAsDeleting(id: string): void {
-    this.deletingRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.deletingRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.listStore.markDeleting(id);
   }
 
   // Configurable similarity threshold for vector similarity matching (default 0.85)
@@ -73,7 +69,7 @@ export class ListService {
         this.isLoading.set(false);
       }),
       catchError(err => {
-        console.error('Error loading watchlists:', err);
+        this.logger.error('Error loading watchlists:', err);
         this.lists.set([]);
         this.isLoading.set(false);
         return of([]);
@@ -143,7 +139,7 @@ export class ListService {
         this.isLoading.set(false);
       }),
       catchError(err => {
-        console.error('Error loading watchlist details:', err);
+        this.logger.error('Error loading watchlist details:', err);
         this.listDetails.set([]);
         this.isLoading.set(false);
         return of([]);
@@ -163,7 +159,7 @@ export class ListService {
         }
       }),
       catchError(err => {
-        console.warn('[ListService] Error reconciling list details:', err);
+        this.logger.warn('[ListService] Error reconciling list details:', err);
         return of(this.activeListId() === listId ? this.listDetails() : []);
       })
     );
@@ -240,13 +236,6 @@ export class ListService {
   }
 
   /**
-   * Consulta los eventos de reconocimiento de placas para el vehículo/placa por su ID de detalle.
-   */
-  queryPlateDetections(detailId: string): Observable<DetectionHit[]> {
-    return this.listRepository.querySubjectDetections(detailId);
-  }
-
-  /**
    * Registers a subject to a control list using an existing metadata record from OpenSearch.
    */
   registerSubjectFromRecord(listId: string, name: string, record: any, listType: 'face_recognition' | 'plate_recognition'): Observable<ListDetail> {
@@ -277,41 +266,25 @@ export class ListService {
   }
 
   deleteListLocal(listId: string): void {
-    this.lists.update(current => current.filter(l => l.list_id !== listId));
+    this.listStore.remove(listId);
     if (this.activeListId() === listId) {
       this.listDetails.set([]);
     }
   }
 
   addOrUpdateListLocal(list: List): void {
-    this.lists.update(arr => {
-      const idx = arr.findIndex(l => l.list_id === list.list_id);
-      if (idx !== -1) {
-        const updated = [...arr];
-        updated[idx] = list;
-        return updated;
-      }
-      return [...arr, list];
-    });
+    this.listStore.upsert(list);
   }
 
   addOrUpdateListDetailLocal(detail: ListDetail): void {
     if (!detail?.detail_id) {
       return;
     }
-    this.listDetails.update(arr => {
-      const idx = arr.findIndex(d => d.detail_id === detail.detail_id);
-      if (idx !== -1) {
-        const updated = [...arr];
-        updated[idx] = detail;
-        return updated;
-      }
-      return [...arr, detail];
-    });
+    this.detailStore.upsert(detail);
   }
 
   deleteSubjectLocal(detailId: string): void {
-    this.listDetails.update(current => current.filter(d => d.detail_id !== detailId));
+    this.detailStore.remove(detailId);
   }
 
   updateDetailImg(detailId: string, file: File): Observable<ListDetail> {

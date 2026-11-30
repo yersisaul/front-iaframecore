@@ -1,16 +1,48 @@
 /* =========================================================================
-   ANALYTIC CANVAS COMPONENT — PREMIUM MINIMALIST DESIGN v2
+   LIENZO ÚNICO — analítica tradicional, editor de zonas y vista de zonas en reglas de escena
+   Un solo diseño para las figuras, vértices, aristas, menú contextual, tooltip y barra de ayuda (el de zonas).
+   Las reglas de elementos que solo existen en la analítica (línea de cruce, franja de análisis, outer_area,
+   insignias A/B, etiquetas A-B-C-D, aviso de geometría requerida y bloqueo sin captura) van junto al resto.
    ========================================================================= */
 
-:host {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* --- Placeholder sin Imagen --- */
+.camera-snapshot-placeholder {
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 100%;
   height: 100%;
-  overflow: hidden;
+  background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+  z-index: var(--z-canvas-backdrop);
+  padding: 2rem;
+  pointer-events: none !important;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
+.camera-snapshot-placeholder * {
+  pointer-events: none !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:host {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+
+  /* Capas del lienzo, de abajo arriba */
+  --z-canvas-backdrop: 5;
+  --z-canvas-svg: 10;
+  --z-canvas-zone-badge: 16;
+  --z-canvas-edge-badge: 18;
+  --z-canvas-floating: 25;
+  --z-canvas-overlay: 100;
+}
+
+/* El lienzo ocupa todo su contenedor; el formulario de zonas lo pone el drawer en su columna derecha */
 .analytic-canvas-container {
   display: flex;
   align-items: center;
@@ -20,15 +52,17 @@
   height: 100%;
   max-width: 100%;
   max-height: 100%;
+  min-height: 0;
   container-type: size;
 }
 
 /* --- Contenedor Principal del Lienzo --- */
 .canvas-wrapper {
   position: relative;
-  overflow: hidden !important;
-  border-radius: 0.75rem !important;
+  overflow: hidden;
+  border-radius: 0.75rem;
   border: 0.0625rem solid rgba(255, 255, 255, 0.12);
+  background: #0f172a;
   cursor: crosshair;
   display: flex;
   align-items: center;
@@ -41,68 +75,12 @@
   margin: auto;
   container-type: size;
   container-name: canvasWrapper;
-  user-select: none !important;
-  -webkit-user-select: none !important;
-  -moz-user-select: none !important;
-  -ms-user-select: none !important;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-/* --- Placeholder sin Imagen --- */
-.camera-snapshot-placeholder {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
-  z-index: 5;
-  padding: 2rem;
-  pointer-events: none !important;
-  user-select: none !important;
-  -webkit-user-select: none !important;
-  -moz-user-select: none !important;
-  -ms-user-select: none !important;
-}
-
-.camera-snapshot-placeholder * {
-  pointer-events: none !important;
-  user-select: none !important;
-  -webkit-user-select: none !important;
-  -moz-user-select: none !important;
-  -ms-user-select: none !important;
-}
-
-.placeholder-icon-ring {
-  width: 3.75rem;
-  height: 3.75rem;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px dashed rgba(255, 255, 255, 0.15);
-  user-select: none !important;
-  -webkit-user-select: none !important;
-}
-
-.placeholder-icon {
-  width: 2rem;
-  height: 2rem;
-  display: block;
-}
-
-.placeholder-title {
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  user-select: none !important;
-  -webkit-user-select: none !important;
-  -moz-user-select: none !important;
-  -ms-user-select: none !important;
-}
-
-.placeholder-subtitle {
-  font-size: 0.6875rem;
-  user-select: none !important;
-  -webkit-user-select: none !important;
-  -moz-user-select: none !important;
-  -ms-user-select: none !important;
+.canvas-wrapper.view-only {
+  cursor: default;
 }
 
 /* --- Imagen de Fondo del Evento --- */
@@ -111,42 +89,11 @@
   height: 100%;
   display: block;
   object-fit: fill;
-  border-radius: 0.75rem !important;
+  border-radius: 0.75rem;
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
   filter: brightness(0.95) contrast(1.04);
-}
-
-/* --- Capa SVG Vectorial --- */
-.canvas-svg-layer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 10;
-  pointer-events: none;
-}
-
-
-
-/* =========================================================================
-   GEOMETRÍA SVG — LÍNEAS Y POLÍGONOS PREMIUM v2
-   ========================================================================= */
-
-/* Líneas de arista entre puntos — sólidas, finas, premium */
-.svg-edge-line {
-  stroke-width: 2;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.25));
-  transition: stroke-width 0.15s ease;
-}
-
-/* Relleno del polígono cerrado — color dinámico desde el template */
-.svg-polygon-fill {
-  stroke: none;
-  transition: fill 0.3s ease;
 }
 
 /* Línea vectorial (modo line) — más gruesa que aristas de polígono */
@@ -154,6 +101,205 @@
   stroke-width: 3;
   stroke-linecap: round;
   filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.3));
+}
+
+/* --- Placeholder Sutil con Rejilla 0..1 (Siempre Editable) --- */
+.zones-empty-grid-bg {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-canvas-backdrop);
+  padding: 2rem;
+  background-color: #0f172a;
+  background-image:
+    radial-gradient(circle at center, rgba(30, 41, 59, 0.78) 0%, rgba(15, 23, 42, 0.96) 100%),
+    linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+  pointer-events: none !important;
+}
+
+.zones-empty-grid-bg * {
+  pointer-events: none !important;
+}
+
+.placeholder-icon-ring {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
+.placeholder-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  display: block;
+}
+
+.placeholder-title {
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+}
+
+.placeholder-subtitle {
+  font-size: 0.6875rem;
+  max-width: 420px;
+}
+
+/* --- Capa SVG Vectorial --- */
+.canvas-svg-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: var(--z-canvas-svg);
+  pointer-events: none;
+}
+
+/* --- Geometría SVG: Líneas y Polígonos --- */
+.svg-edge-line {
+  stroke-width: 2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.25));
+  transition: stroke-width 0.15s ease, stroke-opacity 0.15s ease, filter 0.15s ease;
+}
+
+.svg-edge-line.panel-hovered {
+  stroke-width: 3px;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--zone-color, #38bdf8) 65%, transparent));
+}
+
+.svg-polygon-fill {
+  stroke: none;
+  transition: fill 0.2s ease, filter 0.15s ease;
+}
+
+.svg-polygon-fill.draggable {
+  cursor: grab !important;
+  pointer-events: all !important;
+}
+
+.svg-polygon-fill.draggable:active {
+  cursor: grabbing !important;
+}
+
+.svg-polygon-fill.view-selectable {
+  cursor: pointer !important;
+  pointer-events: all !important;
+}
+
+/* Sombreado/glow suave relativo al propio color de la zona seleccionada o con hover desde panel */
+.svg-polygon-fill.selected {
+  filter: drop-shadow(0 0 6px rgba(6, 182, 212, 0.35));
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--zone-color, #06b6d4) 45%, transparent));
+}
+
+.svg-polygon-fill.panel-hovered:not(.selected) {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--zone-color, #06b6d4) 42%, transparent));
+}
+
+/* Confirmación visual al cerrar polígono */
+.svg-polygon-fill.recently-closed,
+.svg-edge-line.recently-closed {
+  animation: polygonCloseFlash 0.5s ease-out;
+}
+
+/* Micro-etiquetas HTML adaptativas tipo glass pill ligera */
+.zone-canvas-badge {
+  position: absolute;
+  z-index: var(--z-canvas-zone-badge);
+  transform: translate(-50%, -50%);
+  pointer-events: none !important;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--zone-color, #06b6d4) 18%, rgba(15, 23, 42, 0.48));
+  backdrop-filter: blur(10px) saturate(1.45);
+  -webkit-backdrop-filter: blur(10px) saturate(1.45);
+  border: 1px solid color-mix(in srgb, var(--zone-color, #06b6d4) 55%, rgba(255, 255, 255, 0.28));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  line-height: 1;
+  overflow: hidden;
+  transition: opacity 0.15s ease, transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.zone-canvas-badge.is-above {
+  transform: translate(-50%, -100%);
+}
+
+.zone-canvas-badge.is-below {
+  transform: translate(-50%, 0%);
+}
+
+.zone-canvas-badge.is-compact {
+  padding: 3px 8px;
+}
+
+.zone-canvas-badge.is-selected {
+  background: color-mix(in srgb, var(--zone-color, #06b6d4) 26%, rgba(15, 23, 42, 0.56));
+  border-color: color-mix(in srgb, var(--zone-color, #06b6d4) 80%, rgba(255, 255, 255, 0.45));
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--zone-color, #06b6d4) 32%, rgba(0, 0, 0, 0.28));
+}
+
+.zone-canvas-badge.is-dimmed {
+  opacity: 0.32;
+}
+
+.zone-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--zone-color, #06b6d4);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--zone-color, #06b6d4) 75%, transparent);
+  flex-shrink: 0;
+}
+
+.zone-badge-name {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.zone-badge-name.is-unnamed {
+  color: rgba(241, 245, 249, 0.78);
+  font-style: italic;
+  font-weight: 500;
+}
+
+.zone-badge-sep {
+  width: 1px;
+  height: 0.65rem;
+  align-self: center;
+  background: rgba(255, 255, 255, 0.28);
+  flex-shrink: 0;
+}
+
+.zone-badge-type {
+  display: block;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: color-mix(in srgb, var(--zone-color, #06b6d4) 30%, #ffffff);
+  background: transparent;
+  padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 78px;
+  flex-shrink: 0;
 }
 
 /* =========================================================================
@@ -168,9 +314,41 @@
   cursor: grabbing !important;
 }
 
-/* Halo exterior por defecto */
+/* Núcleo amplio con etiqueta (SOLO para Cuadrilátero A-B-C-D: speed-quad-point) */
+.svg-control-point.speed-quad-point .svg-point-core {
+  fill: #ffffff;
+  stroke: #0284c7;
+  stroke-width: 3px;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 8px rgba(56, 189, 248, 0.5));
+}
+
+.svg-control-point.speed-quad-point:hover .svg-point-core,
+.svg-control-point.speed-quad-point .svg-point-core.active {
+  fill: #0284c7;
+  stroke: #ffffff;
+  stroke-width: 3px;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 14px rgba(56, 189, 248, 0.9));
+}
+
+
+/* Texto de Etiqueta (A, B, C, D) dentro del propio punto */
+.svg-point-text {
+  fill: #0284c7;
+  font-family: var(--font-monospace, 'SF Mono', 'Fira Code', monospace);
+  font-size: 0.82rem;
+  font-weight: 900;
+  pointer-events: none !important;
+  user-select: none;
+  transition: fill 0.15s ease-out;
+}
+
+.svg-control-point.speed-quad-point:hover .svg-point-text,
+.svg-control-point.speed-quad-point.active .svg-point-text {
+  fill: #ffffff;
+}
+
 .svg-point-halo {
-  fill: rgba(56, 189, 248, 0.18) !important;
+  fill: color-mix(in srgb, var(--zone-color, #38bdf8) 22%, transparent);
   opacity: 0;
   transition: opacity 0.2s ease-out, fill 0.2s ease-out;
   pointer-events: all !important;
@@ -178,81 +356,101 @@
 
 .svg-control-point:hover .svg-point-halo {
   opacity: 1;
-  fill: rgba(56, 189, 248, 0.35) !important;
+  fill: color-mix(in srgb, var(--zone-color, #38bdf8) 40%, transparent);
 }
 
-/* Núcleo sólido por defecto (Polígonos y Líneas: Blanco compacto) */
 .svg-point-core {
-  fill: #ffffff !important;
-  stroke: #38bdf8 !important;
-  stroke-width: 2.5px !important;
+  fill: #ffffff;
+  stroke: var(--zone-color, #38bdf8);
+  stroke-width: 2.5px;
   transition: fill 0.15s ease-out, stroke 0.15s ease-out, stroke-width 0.15s ease-out, filter 0.15s ease-out;
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.4));
   pointer-events: all !important;
 }
 
-.svg-control-point:hover .svg-point-core {
-  fill: #38bdf8 !important;
-  stroke: #ffffff !important;
-  stroke-width: 3px !important;
+.svg-control-point:hover .svg-point-core,
+.svg-point-core.active {
+  fill: var(--zone-color, #38bdf8);
+  stroke: #ffffff;
+  stroke-width: 3px;
 }
 
-/* Núcleo amplio con etiqueta (SOLO para Cuadrilátero A-B-C-D: speed-quad-point) */
-.svg-control-point.speed-quad-point .svg-point-core {
-  fill: #ffffff !important;
-  stroke: #0284c7 !important;
-  stroke-width: 3px !important;
-  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.35)) drop-shadow(0 0 8px rgba(56, 189, 248, 0.5));
-}
-
-.svg-control-point.speed-quad-point:hover .svg-point-core,
-.svg-control-point.speed-quad-point .svg-point-core.active {
-  fill: #0284c7 !important;
-  stroke: #ffffff !important;
-  stroke-width: 3px !important;
-  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 14px rgba(56, 189, 248, 0.9));
-}
-
-/* Indicador visual del primer punto para cerrar polígono */
 .svg-point-core.first-point {
-  stroke: #10b981 !important;
-  stroke-width: 3px !important;
-  filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.7));
+  stroke: var(--zone-color, #10b981);
+  stroke-width: 3px;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--zone-color, #10b981) 70%, transparent));
   animation: pulseFirstPoint 1.5s ease-in-out infinite;
 }
 
 @keyframes pulseFirstPoint {
-
   0%,
   100% {
-    filter: drop-shadow(0 0 4px rgba(16, 185, 129, 0.4));
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--zone-color, #10b981) 40%, transparent));
   }
 
   50% {
-    filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.7));
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--zone-color, #10b981) 75%, transparent));
   }
 }
 
-/* Texto de Etiqueta (A, B, C, D) dentro del propio punto */
-.svg-point-text {
-  fill: #0284c7 !important;
-  font-family: var(--font-monospace, 'SF Mono', 'Fira Code', monospace);
-  font-size: 0.82rem !important;
-  font-weight: 900 !important;
-  pointer-events: none !important;
-  user-select: none !important;
-  transition: fill 0.15s ease-out;
+/* Calibración A-B-C-D */
+.cal-polygon-fill {
+  transition: fill 0.15s ease, filter 0.15s ease;
 }
 
-.svg-control-point.speed-quad-point:hover .svg-point-text,
-.svg-control-point.speed-quad-point.active .svg-point-text {
-  fill: #ffffff !important;
+.cal-polygon-fill.draggable {
+  cursor: grab !important;
+}
+
+.cal-polygon-fill.draggable:active {
+  cursor: grabbing !important;
+}
+
+.cal-polygon-fill.selected {
+  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.48));
+}
+
+.cal-polygon-fill.panel-hovered:not(.selected),
+.cal-edge-highlight.panel-hovered {
+  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.42));
+}
+
+.cal-edge-highlight.selected {
+  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.65));
+}
+
+.cal-vertex-group:not(.interactive) {
+  cursor: default;
+  pointer-events: none !important;
+}
+
+.cal-point-halo {
+  fill: rgba(250, 204, 21, 0.22);
+}
+
+.cal-point-core {
+  fill: #eab308;
+  stroke: #0f172a;
+  stroke-width: 1.75px;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+}
+
+.cal-vertex-group.interactive:hover .cal-point-core {
+  fill: #fde047;
+  stroke: #ffffff;
+  stroke-width: 2.2px;
+}
+
+.cal-vertex-letter {
+  font-size: 11px;
+  font-weight: 800;
+  fill: #0f172a;
+  pointer-events: none;
 }
 
 /* =========================================================================
    NUEVAS FUNCIONALIDADES UX/UI: GHOST LINE, SHAPE DRAGGING, EDGE SPLIT & DELETE
    ========================================================================= */
-
 /* 1. Línea de Preview (Ghost Line) */
 .svg-ghost-line {
   stroke-dasharray: 6, 4;
@@ -275,14 +473,12 @@
 }
 
 /* 2. Shape Dragging (Polígonos, líneas y franja de análisis arrastables por su área) */
-.svg-polygon-fill.draggable,
 .svg-line-stroke.draggable,
 .svg-analysis-zone-polygon.draggable {
   cursor: grab !important;
   pointer-events: all !important;
 }
 
-.svg-polygon-fill.draggable:active,
 .svg-line-stroke.draggable:active,
 .svg-analysis-zone-polygon.draggable:active {
   cursor: grabbing !important;
@@ -406,46 +602,35 @@
   }
 }
 
-/* --- Estilos de Selección de Formas (Ultra-Visibles Neón Glassmorphic) --- */
-.svg-polygon-fill.selected {
-  stroke: #38bdf8 !important;
-  stroke-width: 3.5px !important;
-  stroke-dasharray: 6, 4;
-  fill-opacity: 0.55 !important;
-  filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.95)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.9)) !important;
-  animation: selectedPolygonPulse 1.6s ease-in-out infinite alternate;
+/* Línea de cruce y su franja: mismo resalte por color que las aristas y rellenos de las zonas */
+.svg-line-stroke {
+  transition: stroke-width 0.15s ease, filter 0.15s ease;
 }
 
-.svg-line-stroke.selected {
-  stroke: #38bdf8 !important;
-  stroke-width: 4.5px !important;
-  stroke-dasharray: 6, 4;
-  filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.95)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.9)) !important;
-  animation: selectedPolygonPulse 1.6s ease-in-out infinite alternate;
+.svg-line-stroke.selected,
+.svg-line-stroke.panel-hovered {
+  stroke-width: 4px;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--zone-color, #38bdf8) 65%, transparent));
 }
 
-@keyframes selectedPolygonPulse {
-  0% {
-    stroke-opacity: 0.75;
-    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.7));
-  }
+.svg-analysis-zone-polygon {
+  transition: fill 0.2s ease, filter 0.15s ease;
+}
 
-  100% {
-    stroke-opacity: 1;
-    filter: drop-shadow(0 0 20px rgba(56, 189, 248, 1)) drop-shadow(0 0 6px rgba(255, 255, 255, 1));
-  }
+.svg-analysis-zone-polygon.selected {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--zone-color, #06b6d4) 45%, transparent));
+}
+
+.svg-analysis-zone-polygon.panel-hovered:not(.selected) {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--zone-color, #06b6d4) 42%, transparent));
 }
 
 /* 3. Punto Fantasma de División de Arista (Edge Splitting con SVG +) */
 .svg-edge-split-point {
-  cursor: pointer !important;
+  cursor: pointer;
   pointer-events: none !important;
   /* Estricto: evita interferencias con la detección de posición del mousemove en la arista */
   transition: transform 0.1s ease-out;
-}
-
-.svg-edge-split-point:hover {
-  transform: scale(1.25);
 }
 
 .split-point-halo {
@@ -473,19 +658,136 @@
   }
 }
 
-/* 4. Menú Contextual Flotante (Click Derecho "Borrar esta área") */
+/* 5. Indicador visual de Imán Activo (Magnet Snap Ring) */
+.svg-magnet-ring {
+  fill: rgba(16, 185, 129, 0.22);
+  stroke: #10b981;
+  stroke-width: 2.5;
+  stroke-dasharray: 4, 3;
+  animation: magnetRingPulse 0.7s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes magnetRingPulse {
+  from {
+    opacity: 0.7;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* --- Modo de Dibujo Activo --- */
+.canvas-wrapper.drawing-active,
+.canvas-wrapper.drawing-active * {
+  cursor: crosshair !important;
+}
+
+.canvas-wrapper.drawing-active .svg-line-stroke,
+.canvas-wrapper.drawing-active .svg-direction-badge {
+  cursor: crosshair !important;
+  pointer-events: none !important;
+}
+
+.canvas-wrapper.drawing-active .svg-polygon-fill {
+  cursor: crosshair !important;
+  pointer-events: none !important;
+}
+
+.canvas-wrapper.drawing-active .svg-control-point:not(.active-drawing-point) {
+  cursor: crosshair !important;
+  pointer-events: none !important;
+}
+
+.canvas-wrapper.drawing-active {
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.6), 0 0 20px rgba(59, 130, 246, 0.25);
+  transition: box-shadow 0.3s ease;
+}
+
+/* --- Menú Contextual Flotante (Clic Derecho) --- */
 .canvas-context-menu {
   position: absolute;
-  z-index: 100;
-  background: rgba(15, 23, 42, 0.92);
+  z-index: var(--z-canvas-overlay);
+  display: flex;
+  flex-direction: column;
+  min-width: 196px;
+  max-width: 248px;
+  background: rgba(15, 23, 42, 0.94);
   backdrop-filter: blur(16px) saturate(1.6);
   -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 0.75rem;
   padding: 0.375rem;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.2);
   animation: contextMenuPop 0.15s cubic-bezier(0.16, 1, 0.3, 1);
   transform-origin: top left;
+}
+
+.context-menu-section-label {
+  padding: 0.25rem 0.625rem 0.2rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(148, 163, 184, 0.85);
+}
+
+.btn-context-pick-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.625rem;
+  background: transparent;
+  border: none;
+  border-radius: 0.5rem;
+  font-family: var(--font-body, system-ui, -apple-system, sans-serif);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: rgba(241, 245, 249, 0.92);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.btn-context-pick-item:hover {
+  background: rgba(56, 189, 248, 0.14);
+  color: #ffffff;
+}
+
+.btn-context-pick-item.is-active {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+}
+
+.context-pick-dot {
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.context-pick-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.context-pick-check {
+  width: 0.85rem;
+  height: 0.85rem;
+  background-color: currentColor;
+  flex-shrink: 0;
+}
+
+.context-menu-divider {
+  height: 1px;
+  margin: 0.3rem 0.25rem;
+  background: rgba(255, 255, 255, 0.1);
 }
 
 @keyframes contextMenuPop {
@@ -530,103 +832,12 @@
   display: block;
 }
 
-/* 5. Indicador visual de Imán Activo (Magnet Snap Ring) */
-.svg-magnet-ring {
-  fill: rgba(16, 185, 129, 0.22);
-  stroke: #10b981;
-  stroke-width: 2.5;
-  stroke-dasharray: 4, 3;
-  animation: magnetRingPulse 0.7s ease-in-out infinite alternate;
-  pointer-events: none;
-}
-
-@keyframes magnetRingPulse {
-  from {
-    opacity: 0.7;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-/* =========================================================================
-   DARK MODE OVERRIDES
-   ========================================================================= */
-:host-context([data-bs-theme="dark"]) .canvas-floating-toolbar,
-:host-context(.dark) .canvas-floating-toolbar {
-  background-color: rgba(18, 18, 18, 0.88);
-  border-color: rgba(255, 255, 255, 0.1);
-  box-shadow: 0 0.75rem 2.5rem rgba(0, 0, 0, 0.55), inset 0 0.0625rem 0 rgba(255, 255, 255, 0.05);
-}
-
-:host-context([data-bs-theme="dark"]) .canvas-floating-toolbar:hover,
-:host-context(.dark) .canvas-floating-toolbar:hover {
-  border-color: rgba(255, 255, 255, 0.18);
-  box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.65), inset 0 0.0625rem 0 rgba(255, 255, 255, 0.08);
-}
-
-:host-context([data-bs-theme="dark"]) .toolbar-divider,
-:host-context(.dark) .toolbar-divider {
-  background-color: rgba(255, 255, 255, 0.1);
-}
-
-:host-context([data-bs-theme="dark"]) .btn-canvas-tool,
-:host-context(.dark) .btn-canvas-tool {
-  color: rgba(255, 255, 255, 0.65);
-}
-
-:host-context([data-bs-theme="dark"]) .btn-canvas-tool:hover:not([disabled]),
-:host-context(.dark) .btn-canvas-tool:hover:not([disabled]) {
-  background-color: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-}
-
-:host-context([data-bs-theme="dark"]) .btn-canvas-tool:active:not([disabled]),
-:host-context(.dark) .btn-canvas-tool:active:not([disabled]) {
-  background-color: rgba(255, 255, 255, 0.16);
-}
-
-:host-context([data-bs-theme="dark"]) .status-text,
-:host-context(.dark) .status-text {
-  color: rgba(255, 255, 255, 0.5);
-}
-
-:host-context([data-bs-theme="dark"]) .status-dot.empty,
-:host-context(.dark) .status-dot.empty {
-  background-color: rgba(255, 255, 255, 0.2);
-}
-
-/* --- Modo de Dibujo Activo --- */
-.canvas-wrapper.drawing-active,
-.canvas-wrapper.drawing-active * {
-  cursor: crosshair !important;
-}
-
-.canvas-wrapper.drawing-active .svg-polygon-fill,
-.canvas-wrapper.drawing-active .svg-line-stroke,
-.canvas-wrapper.drawing-active .svg-direction-badge {
-  cursor: crosshair !important;
-  pointer-events: none !important;
-}
-
-.canvas-wrapper.drawing-active .svg-control-point:not(.active-drawing-point) {
-  cursor: crosshair !important;
-  pointer-events: none !important;
-}
-
-.canvas-wrapper.drawing-active {
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.6), 0 0 20px rgba(59, 130, 246, 0.25);
-  transition: box-shadow 0.3s ease;
-}
-
 /* --- Tooltip Flotante de Coordenadas al Arrastrar (Auto-Width Dinámico Glassmorphism) --- */
 .canvas-drag-coord-tooltip {
   position: absolute;
-  z-index: 25;
+  z-index: var(--z-canvas-floating);
   pointer-events: none !important;
-  user-select: none !important;
+  user-select: none;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -668,8 +879,6 @@
 }
 
 /* --- Animación Suave de Confirmación Visual al Cerrar Polígono / Área --- */
-.svg-polygon-fill.recently-closed,
-.svg-edge-line.recently-closed,
 .svg-line-stroke.recently-closed {
   animation: polygonCloseFlash 0.5s ease-out;
 }
@@ -691,13 +900,44 @@
   }
 }
 
+/* --- Badges Flotantes de Distancia en Metros para Calibración --- */
+.canvas-edge-badge {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: var(--z-canvas-edge-badge);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(8px) saturate(1.4);
+  -webkit-backdrop-filter: blur(8px) saturate(1.4);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  pointer-events: none !important;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.canvas-edge-badge .badge-px {
+  font-family: var(--font-monospace, 'SF Mono', 'Fira Code', monospace);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #fef08a;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  display: block;
+  text-align: center;
+}
+
 /* --- Minibar Contextual Flotante de Atajos y Ayuda (Quick Help Bar) --- */
 .canvas-quick-help-bar {
   position: absolute;
   bottom: clamp(0.35rem, 1.8cqmin, 0.75rem);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 25;
+  z-index: var(--z-canvas-floating);
   max-width: calc(100% - clamp(0.8rem, 4cqmin, 1.5rem));
   padding: clamp(0.2rem, 0.8cqmin, 0.35rem) clamp(0.4rem, 1.8cqmin, 0.75rem);
   background: rgba(15, 23, 42, 0.88);
@@ -715,9 +955,8 @@
   transition: opacity 0.52s cubic-bezier(0.16, 1, 0.3, 1), transform 0.52s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.canvas-quick-help-bar.canvas-quick-help-bar--dodge,
-.canvas-quick-help-bar.canvas-quick-help-bar--hidden {
-  opacity: 0 !important;
+.canvas-quick-help-bar.canvas-quick-help-bar--dodge {
+  opacity: 0;
   pointer-events: none !important;
   transform: translate(-50%, 0.5rem) scale(0.96) !important;
 }
@@ -745,6 +984,17 @@
   border-radius: 99rem;
   font-size: clamp(0.52rem, 1.7cqmin, 0.6875rem);
   margin-right: clamp(0.2rem, 0.8cqmin, 0.4rem);
+}
+
+.canvas-quick-help-bar .help-overlap-pill {
+  background: rgba(250, 204, 21, 0.16);
+  color: #fde047;
+  border: 0.0625rem solid rgba(250, 204, 21, 0.38);
+  font-weight: 700;
+  padding: clamp(0.05rem, 0.2cqmin, 0.1rem) clamp(0.25rem, 1cqmin, 0.45rem);
+  border-radius: 99rem;
+  font-size: clamp(0.52rem, 1.7cqmin, 0.6875rem);
+  flex-shrink: 0;
 }
 
 .canvas-quick-help-bar .help-item-highlight {
@@ -776,66 +1026,6 @@
   }
 }
 
-/* --- Indicadores Flotantes de Distancia en Pixeles (Micro-Chip Minimalista Centrado Perfecto) --- */
-.canvas-edge-badge {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  z-index: 18;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  padding: 2px 7px !important;
-  background: rgba(15, 23, 42, 0.65) !important;
-  backdrop-filter: blur(8px) saturate(1.4) !important;
-  -webkit-backdrop-filter: blur(8px) saturate(1.4) !important;
-  border: 1px solid rgba(255, 255, 255, 0.18) !important;
-  border-radius: 4px !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3) !important;
-  pointer-events: none !important;
-  user-select: none !important;
-  white-space: nowrap;
-}
-
-.canvas-edge-badge .badge-px {
-  font-family: var(--font-monospace, 'SF Mono', 'Fira Code', monospace);
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: #e0f2fe;
-  letter-spacing: 0.02em;
-  line-height: 1 !important;
-  display: block !important;
-  text-align: center !important;
-  text-shadow: none !important;
-}
-
-/* --- Botón Preset Cuadrilátero A-B-C-D (Estilo Amplio & Cómodo) --- */
-.btn-preset-tool {
-  width: auto !important;
-  min-width: auto !important;
-  height: clamp(1.5rem, 5.2cqmin, 2rem) !important;
-  padding: 0 clamp(0.4rem, 1.8cqmin, 0.75rem) !important;
-  border-radius: 99rem !important;
-  background: rgba(59, 130, 246, 0.18) !important;
-  border: 0.0625rem solid rgba(59, 130, 246, 0.4) !important;
-  color: #60a5fa !important;
-  font-family: var(--font-body, system-ui, -apple-system, sans-serif) !important;
-  font-size: clamp(0.62rem, 2cqmin, 0.75rem) !important;
-  font-weight: 700 !important;
-  white-space: nowrap !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: clamp(0.2rem, 0.8cqmin, 0.35rem) !important;
-  transition: all 0.2s ease !important;
-}
-
-.btn-preset-tool:hover:not([disabled]) {
-  background: rgba(59, 130, 246, 0.35) !important;
-  border-color: rgba(59, 130, 246, 0.7) !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 0.875rem rgba(59, 130, 246, 0.4) !important;
-  transform: scale(1.04) !important;
-}
-
 /* ═══════════════════════════════════════════════════════════
    CANVAS CAUTION FLOATING OVERLAY — NATURAL & SLEEK TYPOGRAPHY
    (Ajustado estrictamente dentro del borde de la imagen / canvas-wrapper)
@@ -846,7 +1036,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 100;
+  z-index: var(--z-canvas-overlay);
   background: rgba(15, 23, 42, 0.65);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -867,21 +1057,21 @@
 }
 
 .caution-floating-title {
-  color: #ffffff !important;
+  color: #ffffff;
   font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: -0.015em;
   margin-bottom: 0.35rem;
-  text-shadow: none !important;
+  text-shadow: none;
 }
 
 .caution-floating-text {
-  color: rgba(255, 255, 255, 0.82) !important;
+  color: rgba(255, 255, 255, 0.82);
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.45;
   max-width: 290px;
-  text-shadow: none !important;
+  text-shadow: none;
 }
 
 @keyframes canvasOverlayFadeIn {
@@ -947,7 +1137,7 @@
    ========================================================================= */
 .canvas-wrapper.canvas-locked {
   cursor: not-allowed !important;
-  border-color: rgba(239, 68, 68, 0.25) !important;
+  border-color: rgba(239, 68, 68, 0.25);
 }
 
 .canvas-wrapper.canvas-locked .canvas-svg-layer {
@@ -968,20 +1158,11 @@
 }
 
 .canvas-wrapper.canvas-locked .svg-point-halo {
-  display: none !important;
+  display: none;
 }
 
 .canvas-wrapper.canvas-locked .svg-point-core {
-  opacity: 0.6 !important;
-}
-
-.canvas-wrapper.canvas-locked .svg-edge-split-btn {
-  display: none !important;
-}
-
-.status-dot.locked {
-  background-color: rgba(131, 131, 131, 0.445) !important;
-  box-shadow: none !important;
+  opacity: 0.6;
 }
 
 /* =========================================================================
@@ -989,7 +1170,7 @@
    ========================================================================= */
 @container canvasWrapper (max-width: 28em) {
   .canvas-quick-help-bar {
-    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 1.25rem), transparent 100%);
-    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 1.25rem), transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 1.25rem), transparent 100%);
+      mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 1.25rem), transparent 100%);
   }
 }

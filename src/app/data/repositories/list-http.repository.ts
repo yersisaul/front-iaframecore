@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { LoggerService } from '../../core/services/logger.service';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable, of, forkJoin, EMPTY } from 'rxjs';
 import { catchError, map, switchMap, expand, reduce } from 'rxjs/operators';
@@ -12,6 +13,7 @@ import { MediaFileService } from '../../core/services/media-file.service';
   providedIn: 'root'
 })
 export class ListHttpRepository implements IListRepository {
+  private readonly logger = inject(LoggerService);
   private readonly listsUrl = `${AppEnvironment.apiUrl}/frontend/lists`;
   private readonly detailsUrl = `${AppEnvironment.apiUrl}/frontend/list_details`;
 
@@ -26,7 +28,7 @@ export class ListHttpRepository implements IListRepository {
         list_type: item.list_type === 'RF' ? 'face_recognition' : (item.list_type === 'LPR' ? 'plate_recognition' : item.list_type)
       }))),
       catchError(err => {
-        console.warn('Failed to fetch lists from backend. Returning empty array.', err);
+        this.logger.warn('Failed to fetch lists from backend. Returning empty array.', err);
         return of([]);
       })
     );
@@ -64,7 +66,7 @@ export class ListHttpRepository implements IListRepository {
     return this.http.delete<void>(`${this.listsUrl}/${listId}`).pipe(
       catchError(err => {
         if (AppEnvironment.enableBackendWorkarounds && err.status === 500) {
-          console.warn('[BACKEND-WORKAROUND] deleteList returned status 500. Assuming operation succeeded as per workaround.', err);
+          this.logger.warn('[BACKEND-WORKAROUND] deleteList returned status 500. Assuming operation succeeded as per workaround.', err);
           return of(undefined);
         }
         throw err;
@@ -77,7 +79,7 @@ export class ListHttpRepository implements IListRepository {
     // garantizando la obtención de todos los registros (800+, 10k+, millones) sin límites de backend REST.
     return this.fetchDetailsFromOpenSearch(listId).pipe(
       catchError(err => {
-        console.warn('[ListRepo] Consulta a OpenSearch (detalle_listas) falló, usando endpoint REST como respaldo...', err);
+        this.logger.warn('[ListRepo] Consulta a OpenSearch (detalle_listas) falló, usando endpoint REST como respaldo...', err);
         return this.fetchDetailsFromRest(listId);
       })
     );
@@ -106,7 +108,7 @@ export class ListHttpRepository implements IListRepository {
       }),
       reduce((_, current) => current),
       map(final => {
-        console.log(`[ListRepo] 🚀 OpenSearch (detalle_listas): ${final.accumulated.length} registros recuperados exitosamente para list_id: ${listId || 'TODAS'}`);
+        this.logger.debug(`[ListRepo] 🚀 OpenSearch (detalle_listas): ${final.accumulated.length} registros recuperados exitosamente para list_id: ${listId || 'TODAS'}`);
         return this.sanitizeDetails(final.accumulated);
       })
     );
@@ -185,11 +187,11 @@ export class ListHttpRepository implements IListRepository {
    */
   private fetchDetailsFromRest(listId: string): Observable<ListDetail[]> {
     const faces$ = this.fetchAllPages(`${this.detailsUrl}/faces/`, listId).pipe(
-      catchError(() => of([] as ListDetail[]))
+      this.logger.recover('ListHttpRepository.fetchDetailsFromRest', of([] as ListDetail[]))
     );
 
     const plates$ = this.fetchAllPages(`${this.detailsUrl}/plates/`, listId).pipe(
-      catchError(() => of([] as ListDetail[]))
+      this.logger.recover('ListHttpRepository.fetchDetailsFromRest', of([] as ListDetail[]))
     );
 
     return forkJoin([faces$, plates$]).pipe(
@@ -199,7 +201,7 @@ export class ListHttpRepository implements IListRepository {
         return this.sanitizeDetails(filtered);
       }),
       catchError(err => {
-        console.error('[ListRepo] REST list details endpoints failed:', err);
+        this.logger.error('[ListRepo] REST list details endpoints failed:', err);
         return of([]);
       })
     );
@@ -244,7 +246,7 @@ export class ListHttpRepository implements IListRepository {
       }),
       reduce((_, current) => current),
       map(result => result.accumulated),
-      catchError(() => of([]))
+      this.logger.recover('ListHttpRepository.fetchAllPages', of([]))
     );
   }
 
@@ -323,7 +325,7 @@ export class ListHttpRepository implements IListRepository {
               return this.registerListDetail(detail, downloadedFile);
             }),
             catchError(downloadErr => {
-              console.warn('[ListRepo] Failed to download plate image from MinIO, proceeding without file:', downloadErr);
+              this.logger.warn('[ListRepo] Failed to download plate image from MinIO, proceeding without file:', downloadErr);
               const fallbackFormData = new FormData();
               fallbackFormData.append('list_id', detail.list_id || '');
               fallbackFormData.append('plate_text', detail.metadata?.text_placa || '');
@@ -360,7 +362,7 @@ export class ListHttpRepository implements IListRepository {
               return this.registerListDetail(detail, downloadedFile);
             }),
             catchError(downloadErr => {
-              console.error('[ListRepo] Failed to download subject image for registration:', downloadErr);
+              this.logger.error('[ListRepo] Failed to download subject image for registration:', downloadErr);
               throw new Error('No se pudo descargar la imagen del sujeto detectado para registrarlo.');
             })
           );
@@ -397,9 +399,9 @@ export class ListHttpRepository implements IListRepository {
       }),
       catchError(err => {
         if (err?.status === 422) {
-          console.error('[ListRepo] registerListDetail 422 — validation detail:', JSON.stringify(err?.error?.detail));
+          this.logger.error('[ListRepo] registerListDetail 422 — validation detail:', JSON.stringify(err?.error?.detail));
         } else if (err?.status >= 500) {
-          console.error(`[ListRepo] registerListDetail HTTP ${err.status} — server error:`, err?.error?.detail || err?.message);
+          this.logger.error(`[ListRepo] registerListDetail HTTP ${err.status} — server error:`, err?.error?.detail || err?.message);
         }
         throw err;
       })
@@ -410,7 +412,7 @@ export class ListHttpRepository implements IListRepository {
     return this.http.delete<void>(`${this.detailsUrl}/${detailId}`).pipe(
       catchError(err => {
         if (AppEnvironment.enableBackendWorkarounds && err.status === 500) {
-          console.warn('[BACKEND-WORKAROUND] deleteListDetail returned status 500. Assuming operation succeeded as per workaround.', err);
+          this.logger.warn('[BACKEND-WORKAROUND] deleteListDetail returned status 500. Assuming operation succeeded as per workaround.', err);
           return of(undefined);
         }
         throw err;
@@ -500,7 +502,7 @@ export class ListHttpRepository implements IListRepository {
         return result;
       }),
       catchError(err => {
-        console.warn('[ListRepo] Error al consultar resumen de eventos para la lista:', err);
+        this.logger.warn('[ListRepo] Error al consultar resumen de eventos para la lista:', err);
         return of({});
       })
     );
@@ -567,7 +569,7 @@ export class ListHttpRepository implements IListRepository {
         });
       }),
       catchError(err => {
-        console.error('[ListRepo] Error consultando eventos del sujeto en OpenSearch:', err);
+        this.logger.error('[ListRepo] Error consultando eventos del sujeto en OpenSearch:', err);
         return of([]);
       })
     );

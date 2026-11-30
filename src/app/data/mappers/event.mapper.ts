@@ -1,7 +1,6 @@
 import { EventRecord, EventMatchDetail } from '../../core/domain/entities/event.models';
 import { parseUtcDate } from '../../core/utils/date-utils';
 import { toEpochMs } from '../../core/utils/nx-timestamp.utils';
-import { MetadataMapper } from './metadata.mapper';
 
 export class EventMapper {
   static toDomain(hit: any): EventRecord {

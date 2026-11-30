@@ -448,21 +448,18 @@
 
       <!-- Banner de nuevos eventos bufferizados -->
       @if (bufferedEvents().length > 0) {
-      <div
-        class="alert alert-info py-2.5 px-4 mb-3 d-flex align-items-center justify-content-between animation-fade-in shadow-sm border-0"
-        style="border-radius: 12px; font-size: 0.85rem; background-color: var(--primary-light); color: var(--primary); border: 1.5px solid rgba(var(--primary-rgb), 0.15) !important;">
-        <div class="d-flex align-items-center gap-2">
-          <span class="icon-svg icon-activity animate-pulse" style="width: 16px; height: 16px;"></span>
-          <span class="fw-semibold">
+      <div class="app-alert is-info mb-3 animation-fade-in" role="status">
+        <span class="icon-svg icon-activity app-alert-icon animate-pulse" aria-hidden="true"></span>
+        <span class="app-alert-text fw-semibold">
             @if (hasActiveFilters()) {
             Hay {{ bufferedEvents().length }} nuevo(s) evento(s) que coinciden con tus filtros activos.
             } @else {
             Hay {{ bufferedEvents().length }} nuevo(s) evento(s) disponible(s).
             }
-          </span>
+        </span>
+        <div class="app-alert-actions">
+          <button type="button" class="app-alert-action" (click)="applyBufferedEvents()">Ver nuevos eventos</button>
         </div>
-        <button class="btn btn-sm btn-primary py-1 px-3 fw-bold rounded-pill shadow-sm"
-          (click)="applyBufferedEvents()">Ver nuevos eventos</button>
       </div>
       }
 

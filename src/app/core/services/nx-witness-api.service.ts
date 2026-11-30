@@ -1,8 +1,8 @@
-import { Injectable, signal, OnDestroy } from '@angular/core';
+import { Injectable, signal, OnDestroy, inject } from '@angular/core';
+import { LoggerService } from '../../core/services/logger.service';
 import {
   NxResource,
   NxItemParams,
-  NxVmsApi,
   NxErrorResult
 } from '../domain/entities/nx-witness.models';
 
@@ -15,6 +15,7 @@ export interface NxOpenResult {
   providedIn: 'root'
 })
 export class NxWitnessApiService implements OnDestroy {
+  private readonly logger = inject(LoggerService);
   readonly isApiReady = signal<boolean>(false);
   readonly isInNxBrowser = signal<boolean>(false);
   readonly isOpening = signal<boolean>(false);
@@ -55,7 +56,7 @@ export class NxWitnessApiService implements OnDestroy {
         try {
           await existingInit();
         } catch (e) {
-          console.warn('[NxWitnessApiService] Error ejecutando previo vmsApiInit:', e);
+          this.logger.warn('[NxWitnessApiService] Error ejecutando previo vmsApiInit:', e);
         }
       }
       this.markApiReady();
@@ -112,7 +113,7 @@ export class NxWitnessApiService implements OnDestroy {
       const resources = await window.vms.resources.resources();
       return (resources || []).filter(r => r.type === 'camera' || !r.type);
     } catch (err) {
-      console.error('[NxWitnessApiService] Error obteniendo recursos de Nx:', err);
+      this.logger.error('[NxWitnessApiService] Error obteniendo recursos de Nx:', err);
       return [];
     }
   }
@@ -171,7 +172,7 @@ export class NxWitnessApiService implements OnDestroy {
         }
       } catch (e) {
         // Si falla la llamada de verificación, continuar con el intento de agregar item
-        console.warn('[NxWitnessApiService] hasMediaStream omitido por error:', e);
+        this.logger.warn('[NxWitnessApiService] hasMediaStream omitido por error:', e);
       }
 
       // 3. Preparar parámetros del item
@@ -200,7 +201,7 @@ export class NxWitnessApiService implements OnDestroy {
           }
         }
       } catch (err) {
-        console.warn('[NxWitnessApiService] Error verificando estado de layout:', err);
+        this.logger.warn('[NxWitnessApiService] Error verificando estado de layout:', err);
       }
 
       // 5. Reposicionar si ya existe o agregar si es nueva

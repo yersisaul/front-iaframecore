@@ -84,6 +84,17 @@
   </app-page-header>
   <!-- /view-header -->
 
+  @if (hostActionNotice(); as notice) {
+  <div class="app-alert mb-3" [class.is-warning]="notice.type === 'warning'"
+    [class.is-danger]="notice.type === 'danger'" role="alert">
+    <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+    <span class="app-alert-text" [title]="notice.text">{{ notice.text }}</span>
+    <button type="button" class="app-alert-close" (click)="hostActionNotice.set(null)" aria-label="Cerrar aviso">
+      <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+    </button>
+  </div>
+  }
+
   <!-- Barra de Filtros Horizontal -->
   @if (showFilterPanel()) {
   <div class="horizontal-filters-bar mb-3">
@@ -1077,6 +1088,13 @@
             </div>
           </div>
         </div>
+
+        @if (migrateError(); as errMsg) {
+        <div class="app-alert is-danger mt-3" role="alert">
+          <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+          <span class="app-alert-text" [title]="errMsg">{{ errMsg }}</span>
+        </div>
+        }
 
         <!-- Modal Footer Actions -->
         <div class="nm-footer-actions mt-4">

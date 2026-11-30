@@ -3,8 +3,8 @@
   <div class="form-section-card card p-3 border shadow-sm">
     <div class="d-flex align-items-center gap-2 mb-3">
       <span class="section-badge-dot bg-primary"></span>
-      <label class="form-section-title text-uppercase fw-bold text-muted small mb-0">
-        1. Configuración de Analítica
+      <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0">
+        Configuración de Analítica
       </label>
     </div>
 
@@ -14,105 +14,17 @@
       <div [class.col-12]="isFixedModelAnalytic() || isModelDropdownBelow()"
         [class.col-6]="!isFixedModelAnalytic() && !isModelDropdownBelow()" class="position-relative">
         <label class="form-label text-muted small font-semibold mb-1">Tipo de Analítica de IA</label>
-
-        <!-- Trigger de Selección con Nombre de Modelo en la Opción Activa -->
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isTypeDropdownOpen()" [class.is-open]="isTypeDropdownOpen()"
-          [title]="getSelectedAnalyticTypeLabel()" (click)="toggleTypeDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ getSelectedAnalyticTypeLabel() }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isTypeDropdownOpen()" [class.rotate-180]="isTypeDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-
-        <!-- Menú Desplegable Flotante con Nombres de Analíticas Limpios (Sin Modelos) -->
-        @if (isTypeDropdownOpen()) {
-        <div
-          class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute bg-surface border"
-          (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 18rem;">
-
-            <div class="analytic-optgroup-header d-flex align-items-center gap-2 px-2 pt-1.5 pb-1">
-              <span class="analytic-optgroup-indicator indicator-polygon"></span>
-              <span class="analytic-optgroup-label text-micro text-uppercase fw-bold text-muted">
-                Analíticas de Polígono (Área)
-              </span>
-              <span class="analytic-optgroup-badge badge-polygon ms-auto">Área</span>
-            </div>
-            @for (type of analyticTypes; track type.id) {
-            @if (type.geometryType === 'polygon') {
-            <div
-              class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm"
-              [class.is-selected]="selectedType() === type.id" [class.is-disabled]="!isAnalyticTypeSupported(type)"
-              [style.opacity]="!isAnalyticTypeSupported(type) ? '0.45' : '1'"
-              [style.cursor]="!isAnalyticTypeSupported(type) ? 'not-allowed' : 'pointer'"
-              (click)="isAnalyticTypeSupported(type) && selectAnalyticTypeAndClose(type.id, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ type.name }} {{ !isAnalyticTypeSupported(type) ? ' (No instalado)' : '' }}
-              </span>
-              @if (selectedType() === type.id) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-            }
-
-            <div class="analytic-optgroup-header with-divider d-flex align-items-center gap-2 px-2 pt-2.5 pb-1">
-              <span class="analytic-optgroup-indicator indicator-speed-quad"></span>
-              <span class="analytic-optgroup-label text-micro text-uppercase fw-bold text-muted">
-                Analíticas de Tramo (Cuadrilátero A-B-C-D)
-              </span>
-              <span class="analytic-optgroup-badge badge-speed-quad ms-auto">Tramo</span>
-            </div>
-            @for (type of analyticTypes; track type.id) {
-            @if (type.geometryType === 'speed_quad') {
-            <div
-              class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm"
-              [class.is-selected]="selectedType() === type.id" [class.is-disabled]="!isAnalyticTypeSupported(type)"
-              [style.opacity]="!isAnalyticTypeSupported(type) ? '0.45' : '1'"
-              [style.cursor]="!isAnalyticTypeSupported(type) ? 'not-allowed' : 'pointer'"
-              (click)="isAnalyticTypeSupported(type) && selectAnalyticTypeAndClose(type.id, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ type.name }} {{ !isAnalyticTypeSupported(type) ? ' (No instalado)' : '' }}
-              </span>
-              @if (selectedType() === type.id) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-            }
-
-            <div class="analytic-optgroup-header with-divider d-flex align-items-center gap-2 px-2 pt-2.5 pb-1">
-              <span class="analytic-optgroup-indicator indicator-line"></span>
-              <span class="analytic-optgroup-label text-micro text-uppercase fw-bold text-muted">
-                Analíticas de Línea (Cruce / Conteo)
-              </span>
-              <span class="analytic-optgroup-badge badge-line ms-auto">Línea</span>
-            </div>
-            @for (type of analyticTypes; track type.id) {
-            @if (type.geometryType === 'line') {
-            <div
-              class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm"
-              [class.is-selected]="selectedType() === type.id" [class.is-disabled]="!isAnalyticTypeSupported(type)"
-              [style.opacity]="!isAnalyticTypeSupported(type) ? '0.45' : '1'"
-              [style.cursor]="!isAnalyticTypeSupported(type) ? 'not-allowed' : 'pointer'"
-              (click)="isAnalyticTypeSupported(type) && selectAnalyticTypeAndClose(type.id, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ type.name }} {{ !isAnalyticTypeSupported(type) ? ' (No instalado)' : '' }}
-              </span>
-              @if (selectedType() === type.id) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-            }
-
-          </div>
-        </div>
-        }
+        <app-custom-select
+          variant="field"
+          [options]="analyticTypeSelectOptions()"
+          [value]="selectedType()"
+          [groupTabs]="true"
+          allTabLabel="Todas"
+          menuMinWidth="320px"
+          placeholder="Seleccionar analítica"
+          ariaLabel="Tipo de Analítica de IA"
+          (openChange)="$event && closeDropdowns()"
+          (valueChange)="selectAnalyticType($event)" />
       </div>
 
       <!-- Columna 2: Modelo de IA de Detección (Solo cuando NO es fija y NO está abajo, comparte fila lado a lado) -->
@@ -121,71 +33,15 @@
         <label class="form-label text-muted small font-semibold mb-1">
           Modelo de IA de Detección
         </label>
-
-        <!-- Trigger de Selección de Modelo -->
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isModelDropdownOpen()" [class.is-open]="isModelDropdownOpen()"
-          [title]="(selectedModel().split(/[/\\]/).pop() || selectedModel())" (click)="toggleModelDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ (selectedModel().split(/[/\\]/).pop() || selectedModel()) }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isModelDropdownOpen()" [class.rotate-180]="isModelDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-
-        <!-- Menú Desplegable Flotante de Modelos de IA -->
-        @if (isModelDropdownOpen()) {
-        <div
-          class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 18rem;">
-            @if (nodeModelCatalog().length > 0) {
-            @for (cat of modelCategories(); track cat.label) {
-            <div class="optgroup-label text-micro text-uppercase fw-bold text-muted px-2 pt-2 pb-1">
-              {{ cat.label }}
-            </div>
-            @for (m of cat.models; track m.fullPath) {
-            @let isDisabled = isModelOptionDisabled(m);
-            @let isSelected = m.cleanName.toLowerCase() === (selectedModel().split(/[/\\]/).pop() ||
-            selectedModel()).toLowerCase();
-            <div
-              class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm"
-              [class.is-selected]="isSelected" [class.is-disabled]="isDisabled"
-              [style.opacity]="isDisabled ? '0.45' : '1'" [style.cursor]="isDisabled ? 'not-allowed' : 'pointer'"
-              (click)="!isDisabled && selectModelAndClose(m.cleanName, $event)">
-              <div class="d-flex align-items-center gap-2 min-w-0 flex-fill me-2 overflow-hidden">
-                <span class="option-name font-semibold text-body text-truncate">
-                  {{ m.cleanName }}
-                </span>
-                <span class="badge option-id-badge font-monospace text-micro rounded-pill px-2 py-0.5 flex-shrink-0">
-                  {{ m.classes.length }} clases
-                </span>
-                @if (isDisabled) {
-                <span class="text-micro text-muted font-normal">
-                  {{ getSelectedAnalyticTypeObj()?.fixedModel ? '(Modelo fijo)' : '(No compatible)' }}
-                </span>
-                }
-              </div>
-              @if (isSelected) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-            }
-            } @else {
-            <div
-              class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm is-selected">
-              <span class="option-name font-semibold text-body me-2 text-truncate">
-                yolo26m.pt
-              </span>
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-            </div>
-            }
-          </div>
-        </div>
-        }
+        <app-custom-select
+          variant="field"
+          [options]="modelSelectOptions()"
+          [value]="selectedModelClean()"
+          menuMinWidth="280px"
+          placeholder="Seleccionar modelo"
+          ariaLabel="Modelo de IA de Detección"
+          (openChange)="$event && closeDropdowns()"
+          (valueChange)="selectModel($event)" />
       </div>
       }
     </div>
@@ -196,87 +52,39 @@
       <label class="form-label text-muted small font-semibold mb-1">
         {{ selectedType() === 'human_behavior' ? 'Modelo de Estimación de Pose' : 'Modelo de IA de Detección' }}
       </label>
-
-      <!-- Trigger de Selección de Modelo -->
-      <button type="button"
-        class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-        [class.active]="isModelDropdownOpen()" [class.is-open]="isModelDropdownOpen()"
-        [title]="(selectedModel().split(/[/\\]/).pop() || selectedModel())" (click)="toggleModelDropdown($event)">
-        <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-          {{ (selectedModel().split(/[/\\]/).pop() || selectedModel()) }}
-        </span>
-        <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-          [class.rotated]="isModelDropdownOpen()" [class.rotate-180]="isModelDropdownOpen()"
-          style="width: 0.8125rem; height: 0.8125rem;"></span>
-      </button>
-
-      <!-- Menú Desplegable Flotante de Modelos de IA -->
-      @if (isModelDropdownOpen()) {
-      <div
-        class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-        (click)="$event.stopPropagation()">
-        <div class="multiselect-options-list pe-1" style="max-height: 18rem;">
-          @if (nodeModelCatalog().length > 0) {
-          @for (cat of modelCategories(); track cat.label) {
-          <div class="optgroup-label text-micro text-uppercase fw-bold text-muted px-2 pt-2 pb-1">
-            {{ cat.label }}
-          </div>
-          @for (m of cat.models; track m.fullPath) {
-          @let isDisabled = isModelOptionDisabled(m);
-          @let isSelected = m.cleanName.toLowerCase() === (selectedModel().split(/[/\\]/).pop() ||
-          selectedModel()).toLowerCase();
-          <div
-            class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm"
-            [class.is-selected]="isSelected" [class.is-disabled]="isDisabled"
-            [style.opacity]="isDisabled ? '0.45' : '1'" [style.cursor]="isDisabled ? 'not-allowed' : 'pointer'"
-            (click)="!isDisabled && selectModelAndClose(m.cleanName, $event)">
-            <div class="d-flex align-items-center gap-2 min-w-0 flex-fill me-2 overflow-hidden">
-              <span class="option-name font-semibold text-body text-truncate">
-                {{ m.cleanName }}
-              </span>
-              <span class="badge option-id-badge font-monospace text-micro rounded-pill px-2 py-0.5 flex-shrink-0">
-                {{ m.classes.length }} clases
-              </span>
-              @if (isDisabled) {
-              <span class="text-micro text-muted font-normal">
-                {{ getSelectedAnalyticTypeObj()?.fixedModel ? '(Modelo fijo)' : '(No compatible)' }}
-              </span>
-              }
-            </div>
-            @if (isSelected) {
-            <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-            }
-          </div>
-          }
-          }
-          } @else {
-          <div
-            class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm is-selected">
-            <span class="option-name font-semibold text-body me-2 text-truncate">
-              yolo26m.pt
-            </span>
-            <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-          </div>
-          }
-        </div>
-      </div>
-      }
+      <app-custom-select
+        variant="field"
+        [options]="modelSelectOptions()"
+        [value]="selectedModelClean()"
+        placeholder="Seleccionar modelo"
+        ariaLabel="Modelo de IA"
+        (openChange)="$event && closeDropdowns()"
+        (valueChange)="selectModel($event)" />
     </div>
     }
 
     <!-- MULTISELECCIONABLE DESPLEGABLE DE CLASES Y OBJETOS DETECTABLES (DISEÑO ULTRA-PREMIUM) -->
     @if (!isFixedModelAnalytic() && currentModelClasses().length > 0) {
     <div class="classes-multiselect-container position-relative">
-      <div class="mb-2">
+      <!-- Título + acciones rápidas en la misma línea (enlaces compactos, sin fila propia) -->
+      <div class="classes-label-row mb-2">
         <label class="form-label text-muted small font-semibold mb-0 d-flex align-items-center gap-1.5">
           <span>Clases / Objetos a Monitorear</span>
         </label>
+        <div class="classes-quick-actions">
+          @if (selectedType() !== 'object_proximity') {
+          <button type="button" class="btn-class-quick" [class.is-active]="selectedClassIndexes().length === currentModelClasses().length && currentModelClasses().length > 0"
+            title="Seleccionar todas las clases" (click)="selectAllClasses()">Todos</button>
+          }
+          <button type="button" class="btn-class-quick is-clear" [disabled]="selectedClassIndexes().length === 0"
+            title="Limpiar selección" (click)="deselectAllClasses()">Limpiar</button>
+        </div>
       </div>
 
       <!-- Trigger & Menu Wrapper -->
       <div class="position-relative w-100">
-        <!-- 1. Botón Trigger Personalizado a Ancho Completo (Ocupa toda su fila) -->
-        <div class="w-100 mb-3">
+        <!-- Botón Trigger Personalizado a Ancho Completo -->
+        <div class="w-100">
           <button type="button"
             class="btn btn-filter-dropdown multiselect-trigger-btn w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3.5 py-2 cursor-pointer"
             [class.active]="isClassesDropdownOpen() || selectedClassIndexes().length > 0"
@@ -305,38 +113,9 @@
           </button>
         </div>
 
-        <!-- 2. Botones de Acción Rápida Exterior (NUEVA FILA - Ocupan 50% cada uno) -->
-        <div class="row g-2">
-          @if (selectedType() !== 'object_proximity') {
-          <div class="col-6">
-            <button type="button"
-              class="btn btn-filter-dropdown btn-action-all w-100 py-1.5 px-3 font-semibold d-inline-flex align-items-center justify-content-center"
-              [class.active]="selectedClassIndexes().length === currentModelClasses().length && currentModelClasses().length > 0"
-              title="Seleccionar todas las clases" (click)="selectAllClasses()">
-              <span>Todos</span>
-            </button>
-          </div>
-          <div class="col-6">
-            <button type="button"
-              class="btn btn-filter-dropdown btn-action-clear w-100 py-1.5 px-3 font-semibold d-inline-flex align-items-center justify-content-center"
-              title="Limpiar selección" (click)="deselectAllClasses()">
-              <span>Limpiar</span>
-            </button>
-          </div>
-          } @else {
-          <div class="col-12">
-            <button type="button"
-              class="btn btn-filter-dropdown btn-action-clear w-100 py-1.5 px-3 font-semibold d-inline-flex align-items-center justify-content-center"
-              title="Limpiar selección" (click)="deselectAllClasses()">
-              <span>Limpiar</span>
-            </button>
-          </div>
-          }
-        </div>
-
         <!-- Menú Desplegable Flotante Minimalista & Elegante -->
         @if (isClassesDropdownOpen()) {
-        <div class="classes-dropdown-menu shadow-xl p-3 rounded-4 position-absolute w-100 bg-surface border"
+        <div class="filter-dropdown-menu classes-dropdown-menu shadow-xl p-3 rounded-4 position-absolute w-100 bg-surface border"
           (click)="$event.stopPropagation()">
 
           <!-- Searchbar Interno de Alta Definición -->
@@ -400,6 +179,14 @@
         </div>
         }
       </div>
+
+      <!-- Error de selección: justo debajo del selector (no arriba del drawer); se va solo al quedar válida -->
+      @if (classSelectionError(); as classErr) {
+      <div class="app-alert is-warning mt-2" role="alert">
+        <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text" [title]="classErr">{{ classErr }}</span>
+      </div>
+      }
     </div>
     }
 
@@ -440,11 +227,15 @@
           </div>
 
           <!-- Input de Tiempo en Segundos -->
-          <div class="input-group flex-shrink-0" style="width: 7.5rem;">
-            <input type="number" min="1" step="1" class="form-control text-paragraph-sm rounded-start-3"
-              [value]="getClassTime(idx)" (input)="updateClassTime(idx, $event)" placeholder="1" />
-            <span class="input-group-text text-micro font-monospace bg-light">seg</span>
-          </div>
+          <app-metric-input
+            unit="seg"
+            style="width: 7.5rem;"
+            [min]="1"
+            [step]="1"
+            [value]="getClassTime(idx)"
+            (valueChange)="updateClassTime(idx, $event)"
+            placeholder="1">
+          </app-metric-input>
         </div>
         }
       </div>
@@ -456,12 +247,14 @@
   <div class="form-section-card card p-3 border shadow-sm">
     <div class="d-flex align-items-center gap-2 mb-3">
       <span class="section-badge-dot bg-warning"></span>
-      <label class="form-section-title text-uppercase fw-bold text-muted small mb-0">
-        2. Parametros Generales
+      <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0">
+        Parametros Generales
       </label>
     </div>
 
     <div class="d-flex flex-column gap-3 pt-1">
+      <!-- Fila de dos mitades: tracker (izquierda) y post-procesamiento de metadatos (derecha) -->
+      <div class="slider-pair">
       <!-- tipo_de_tracker -->
       <div class="slider-field-group position-relative"
         title="Algoritmos de tracking: 'Sort' es el más básico y requiere menos recursos, 'Oc-Sort' es un punto intermedio, mientras que 'Bot-Sort' es mejor para aplicaciones más complejas pero consume más recursos.">
@@ -470,36 +263,14 @@
             title="Algoritmos de tracking: 'Sort' es el más básico y requiere menos recursos, 'Oc-Sort' es un punto intermedio, mientras que 'Bot-Sort' es mejor para aplicaciones más complejas pero consume más recursos.">Algoritmo
             de Rastreo (Tracker)</span>
         </div>
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isTrackerDropdownOpen()" [class.is-open]="isTrackerDropdownOpen()"
-          [title]="getTrackerLabel()" (click)="toggleTrackerDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ getTrackerLabel() }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isTrackerDropdownOpen()" [class.rotate-180]="isTrackerDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-        @if (isTrackerDropdownOpen()) {
-        <div class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          style="z-index: 1060;" (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 14rem;">
-            @for (opt of trackerOptions; track opt.value) {
-            <div class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer"
-              [class.is-selected]="selectedTracker() === opt.value"
-              (click)="selectTracker(opt.value, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ opt.label }}
-              </span>
-              @if (selectedTracker() === opt.value) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-          </div>
-        </div>
-        }
+        <app-custom-select
+          variant="field"
+          [options]="trackerSelectOptions"
+          [value]="selectedTracker()"
+          placeholder="Seleccionar algoritmo"
+          ariaLabel="Algoritmo de Rastreo (Tracker)"
+          (openChange)="$event && closeDropdowns()"
+          (valueChange)="selectTracker($event)" />
       </div>
 
       <!-- metadatos (si / no) -->
@@ -524,6 +295,7 @@
             <span class="fw-bold">No</span>
           </button>
         </div>
+      </div>
       </div>
       <!-- conf_thres (0.15 - 1.0) -->
       <div class="slider-field-group"
@@ -647,663 +419,64 @@
   <div class="form-section-card card p-3 border shadow-sm">
     <div class="d-flex align-items-center gap-2 mb-3">
       <span class="section-badge-dot bg-success"></span>
-      <label class="form-section-title text-uppercase fw-bold text-muted small mb-0">
-        3. Parámetros Específicos
+      <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0">
+        Parámetros Específicos
       </label>
     </div>
 
-    <!-- 1. Objeto en Área -->
-    @if (selectedType() === 'object_in_area') {
     <div class="row g-3 align-inputs-bottom">
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Representa el umbral mínimo de tiempo (s) de permanencia dentro del área para generar eventos (min: 0.01 - max: 72000).">Tiempo
-          de Permanencia</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'tiempo_permanencia'"
-          title="Representa el umbral mínimo de tiempo (s) de permanencia dentro del área para generar eventos (min: 0.01 - max: 72000).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="0.01" max="72000"
-            [class.is-invalid]="isParamInvalid('tiempo_permanencia')"
-            [ngModel]="tiempoPermanencia()" (ngModelChange)="tiempoPermanencia.set($event)"
-            title="Representa el umbral mínimo de tiempo (s) de permanencia dentro del área para generar eventos (min: 0.01 - max: 72000)." />
-          <span class="input-group-text text-micro font-monospace bg-light">seg</span>
-        </div>
-        @if (isParamInvalid('tiempo_permanencia')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 0.01 y 72000 s
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Distancia de movimiento en píxeles que el objeto debe moverse para considerar que se encuentra en movimiento (min: 2 - max: 300).">Sensibilidad
-          de Movimiento</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'prueba_movimiento'"
-          title="Distancia de movimiento en píxeles que el objeto debe moverse para considerar que se encuentra en movimiento (min: 2 - max: 300).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="2" max="300"
-            [class.is-invalid]="isParamInvalid('prueba_movimiento')"
-            [ngModel]="pruebaMovimiento()" (ngModelChange)="pruebaMovimiento.set($event)"
-            title="Distancia de movimiento en píxeles que el objeto debe moverse para considerar que se encuentra en movimiento (min: 2 - max: 300)." />
-          <span class="input-group-text text-micro font-monospace bg-light">px</span>
-        </div>
-        @if (isParamInvalid('prueba_movimiento')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 2 y 300 px
-        </div>
-        }
-      </div>
-      <div class="col-6 position-relative">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Código o tono de color del objeto del que se quiera validar la presencia para generar eventos.">Filtro
-          de Color</label>
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isColorFiltroDropdownOpen()" [class.is-open]="isColorFiltroDropdownOpen()"
-          [title]="getColorFiltroLabel()" (click)="toggleColorFiltroDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ getColorFiltroLabel() }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isColorFiltroDropdownOpen()" [class.rotate-180]="isColorFiltroDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-        @if (isColorFiltroDropdownOpen()) {
-        <div class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          style="z-index: 1060;" (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 14rem;">
-            @for (opt of colorFiltroOptions; track opt.value) {
-            <div class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer"
-              [class.is-selected]="colorFiltro() === opt.value"
-              (click)="selectColorFiltro(opt.value, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ opt.label }}
-              </span>
-              @if (colorFiltro() === opt.value) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-          </div>
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 2. Gestión de Estacionamientos -->
-    @if (selectedType() === 'parking_management') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Cantidad de fotogramas en que un objeto ocupa o libera un espacio para confirmar el evento (min: 30 - max: 600).">Fotogramas
-          de Validación</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'n_validaciones'"
-          title="Cantidad de fotogramas en que un objeto ocupa o libera un espacio para confirmar el evento (min: 30 - max: 600).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="30" max="600"
-            [class.is-invalid]="isParamInvalid('n_validaciones')"
-            [ngModel]="nValidacionesEstacionamiento()" (ngModelChange)="nValidacionesEstacionamiento.set($event)"
-            title="Cantidad de fotogramas en que un objeto ocupa o libera un espacio para confirmar el evento (min: 30 - max: 600)." />
-          <span class="input-group-text text-micro font-monospace bg-light">frames</span>
-        </div>
-        @if (isParamInvalid('n_validaciones')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 30 y 600 frames
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 3. Vigilancia de Objeto -->
-    @if (selectedType() === 'object_surveillance') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Distancia de movimiento en píxeles que el objeto debe moverse para considerar que se encuentra en movimiento (min: 2 - max: 300).">Sensibilidad
-          de Movimiento</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'prueba_movimiento'"
-          title="Distancia de movimiento en píxeles que el objeto debe moverse para considerar que se encuentra en movimiento (min: 2 - max: 300).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="2" max="300"
-            [class.is-invalid]="isParamInvalid('prueba_movimiento')"
-            [ngModel]="pruebaMovimiento()" (ngModelChange)="pruebaMovimiento.set($event)"
-            title="Distancia de movimiento en píxeles que el objeto debe moverse para considerar que se encuentra en movimiento (min: 2 - max: 300)." />
-          <span class="input-group-text text-micro font-monospace bg-light">px</span>
-        </div>
-        @if (isParamInvalid('prueba_movimiento')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 2 y 300 px
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 4. Personas con Objetos -->
-    @if (selectedType() === 'persons_with_objects') {
-    <div class="row g-3 align-inputs-bottom">
+      <!-- Controles no numéricos previos a los campos numéricos -->
+      @if (selectedType() === 'persons_with_objects') {
       <div class="col-6 position-relative">
         <label class="form-label text-muted small font-semibold mb-1"
           title="Seleccionar la parte del cuerpo donde se debe validar el objeto seleccionado (Cabeza, Rostro, Manos, Pies, Rodillas, Pecho/Espalda, Cintura).">Parte
           del Cuerpo a Validar</label>
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isParteCuerpoDropdownOpen()" [class.is-open]="isParteCuerpoDropdownOpen()"
-          [title]="getParteCuerpoLabel()" (click)="toggleParteCuerpoDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ getParteCuerpoLabel() }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isParteCuerpoDropdownOpen()" [class.rotate-180]="isParteCuerpoDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-        @if (isParteCuerpoDropdownOpen()) {
-        <div class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          style="z-index: 1060;" (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 14rem;">
-            @for (opt of parteCuerpoOptions; track opt.value) {
-            <div class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer"
-              [class.is-selected]="parteDeCuerpo() === opt.value"
-              (click)="selectParteCuerpo(opt.value, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ opt.label }}
-              </span>
-              @if (parteDeCuerpo() === opt.value) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-          </div>
-        </div>
-        }
+        <app-custom-select
+          variant="field"
+          [options]="parteCuerpoSelectOptions"
+          [value]="canonicalOptionValue(parteCuerpoOptions, parteDeCuerpo())"
+          placeholder="Seleccionar parte"
+          ariaLabel="Parte del cuerpo a validar"
+          (openChange)="$event && closeDropdowns()"
+          (valueChange)="selectParteCuerpo($event)" />
       </div>
       <div class="col-6 position-relative">
         <label class="form-label text-muted small font-semibold mb-1"
           title="Seleccionar si la persona debe o no debe tener el objeto para generar un evento (Con objeto / Sin objeto).">Condición
           de Pertenencia</label>
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isPertenenciaDropdownOpen()" [class.is-open]="isPertenenciaDropdownOpen()"
-          [title]="getPertenenciaLabel()" (click)="togglePertenenciaDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ getPertenenciaLabel() }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isPertenenciaDropdownOpen()" [class.rotate-180]="isPertenenciaDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-        @if (isPertenenciaDropdownOpen()) {
-        <div class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          style="z-index: 1060;" (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 14rem;">
-            @for (opt of pertenenciaOptions; track opt.value) {
-            <div class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer"
-              [class.is-selected]="pertenenciaObjeto() === opt.value"
-              (click)="selectPertenencia(opt.value, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ opt.label }}
-              </span>
-              @if (pertenenciaObjeto() === opt.value) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-          </div>
-        </div>
-        }
+        <app-custom-select
+          variant="field"
+          [options]="pertenenciaSelectOptions"
+          [value]="canonicalOptionValue(pertenenciaOptions, pertenenciaObjeto())"
+          placeholder="Seleccionar condición"
+          ariaLabel="Condición de pertenencia"
+          (openChange)="$event && closeDropdowns()"
+          (valueChange)="selectPertenencia($event)" />
       </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Factor de escala del box de la detección para determinar zona orbital de proximidad (min: 0.1 - max: 0.9).">Radio
-          / Órbita de Proximidad</label>
-        <input type="number" class="form-control text-paragraph-sm rounded-3" step="0.05" min="0.1" max="0.9"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'escala_orbita'"
-          [class.is-invalid]="isParamInvalid('escala_orbita')"
-          [ngModel]="escalaOrbita()" (ngModelChange)="escalaOrbita.set($event)"
-          title="Factor de escala del box de la detección para determinar zona orbital de proximidad (min: 0.1 - max: 0.9)." />
-        @if (isParamInvalid('escala_orbita')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 0.1 y 0.9
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Cantidad de detecciones continuas para considerar evento (min: 5 - max: 300).">Detecciones
-          Continuas</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'n_detecciones'"
-          title="Cantidad de detecciones continuas para considerar evento (min: 5 - max: 300).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="5" max="300"
-            [class.is-invalid]="isParamInvalid('n_detecciones')"
-            [ngModel]="nDeteccionesPersonasObjetos()" (ngModelChange)="nDeteccionesPersonasObjetos.set($event)"
-            title="Cantidad de detecciones continuas para considerar evento (min: 5 - max: 300)." />
-          <span class="input-group-text text-micro font-monospace bg-light">hits</span>
-        </div>
-        @if (isParamInvalid('n_detecciones')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 5 y 300 hits
-        </div>
-        }
-      </div>
-    </div>
-    }
+      }
 
-    <!-- 5. Permanencia de Objeto -->
-    @if (selectedType() === 'object_permanence') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Tiempo(s) máximo que un objeto debe permanecer dentro de la zona para que se generen eventos de tiempo de espera prolongado (min: 60 - max: 72000).">Tiempo
-          Máximo de Permanencia</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'humbral_maximo'"
-          title="Tiempo(s) máximo que un objeto debe permanecer dentro de la zona para que se generen eventos de tiempo de espera prolongado (min: 60 - max: 72000).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="60" max="72000"
-            [class.is-invalid]="isParamInvalid('humbral_maximo')"
-            [ngModel]="humbralMaximo()" (ngModelChange)="humbralMaximo.set($event)"
-            title="Tiempo(s) máximo que un objeto debe permanecer dentro de la zona para que se generen eventos de tiempo de espera prolongado (min: 60 - max: 72000)." />
-          <span class="input-group-text text-micro font-monospace bg-light">seg</span>
-        </div>
-        @if (isParamInvalid('humbral_maximo')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 60 y 72000 s
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Tiempo(s) mínimo que un objeto debe permanecer dentro de la zona para ser considerado en las métricas del dashboard (min: 3 - max: 600).">Tiempo
-          Mínimo para Métricas</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'humbral_minimo'"
-          title="Tiempo(s) mínimo que un objeto debe permanecer dentro de la zona para ser considerado en las métricas del dashboard (min: 3 - max: 600).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="3" max="600"
-            [class.is-invalid]="isParamInvalid('humbral_minimo')"
-            [ngModel]="humbralMinimo()" (ngModelChange)="humbralMinimo.set($event)"
-            title="Tiempo(s) mínimo que un objeto debe permanecer dentro de la zona para ser considerado en las métricas del dashboard (min: 3 - max: 600)." />
-          <span class="input-group-text text-micro font-monospace bg-light">seg</span>
-        </div>
-        @if (isParamInvalid('humbral_minimo')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 3 y 600 s (<= máx)
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 6. Cercanía entre Objetos -->
-    @if (selectedType() === 'object_proximity') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Cantidad de objetos detectados cerca al objeto principal para considerar evento (min: 1 - max: 10).">Cantidad
-          Mínima de Objetos</label>
-        <input type="number" class="form-control text-paragraph-sm rounded-3" min="1" max="10"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'n_objetos'"
-          [class.is-invalid]="isParamInvalid('n_objetos')"
-          [ngModel]="nObjetosCercanos()" (ngModelChange)="nObjetosCercanos.set($event)"
-          title="Cantidad de objetos detectados cerca al objeto principal para considerar evento (min: 1 - max: 10)." />
-        @if (isParamInvalid('n_objetos')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 1 y 10
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Factor de escala del box de la detección del objeto principal para determinar zona orbital de proximidad (min: 1.0 - max: 1.9).">Radio
-          / Órbita de Proximidad</label>
-        <input type="number" class="form-control text-paragraph-sm rounded-3" step="0.05" min="1.0" max="1.9"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'escala_orbita'"
-          [class.is-invalid]="isParamInvalid('escala_orbita')"
-          [ngModel]="escalaOrbita()" (ngModelChange)="escalaOrbita.set($event)"
-          title="Factor de escala del box de la detección del objeto principal para determinar zona orbital de proximidad (min: 1.0 - max: 1.9)." />
-        @if (isParamInvalid('escala_orbita')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 1.0 y 1.9
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Fotogramas consecutivos con coincidencia de proximidad requeridos para confirmar el evento (min: 2 - max: 30, default: 10).">Fotogramas
-          Consecutivos</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'consecutive_frames_matched'"
-          title="Fotogramas consecutivos con coincidencia de proximidad requeridos para confirmar el evento (min: 2 - max: 30, default: 10).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="2" max="30" step="1"
-            [class.is-invalid]="isParamInvalid('consecutive_frames_matched')"
-            [ngModel]="consecutiveFramesMatched()" (ngModelChange)="consecutiveFramesMatched.set($event)"
-            title="Fotogramas consecutivos con coincidencia de proximidad requeridos para confirmar el evento (min: 2 - max: 30, default: 10)." />
-          <span class="input-group-text text-micro font-monospace bg-light">frames</span>
-        </div>
-        @if (isParamInvalid('consecutive_frames_matched')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe ser un número entero entre 2 y 30
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 7. Vigilancia Vehicular -->
-    @if (selectedType() === 'vehicle_surveillance') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Tiempo(s) máximo que una persona debe permanecer cerca a un vehículo para ser comparada con el propietario (min: 5 - max: 60).">Tiempo
-          Cercano a Vehículo</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'tiempo_vigilancia'"
-          title="Tiempo(s) máximo que una persona debe permanecer cerca a un vehículo para ser comparada con el propietario (min: 5 - max: 60).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="5" max="60"
-            [class.is-invalid]="isParamInvalid('tiempo_vigilancia')"
-            [ngModel]="tiempoVigilanciaVehicular()" (ngModelChange)="tiempoVigilanciaVehicular.set($event)"
-            title="Tiempo(s) máximo que una persona debe permanecer cerca a un vehículo para ser comparada con el propietario (min: 5 - max: 60)." />
-          <span class="input-group-text text-micro font-monospace bg-light">seg</span>
-        </div>
-        @if (isParamInvalid('tiempo_vigilancia')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 5 y 60 s
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Tiempo(s) máximo de descenso para considerar condición anormal, posible acción de reglaje (min: 45 - max: 300).">Tiempo
-          Máximo de Descenso</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'tiempo_descenso'"
-          title="Tiempo(s) máximo de descenso para considerar condición anormal, posible acción de reglaje (min: 45 - max: 300).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="45" max="300"
-            [class.is-invalid]="isParamInvalid('tiempo_descenso')"
-            [ngModel]="tiempoDescenso()" (ngModelChange)="tiempoDescenso.set($event)"
-            title="Tiempo(s) máximo de descenso para considerar condición anormal, posible acción de reglaje (min: 45 - max: 300)." />
-          <span class="input-group-text text-micro font-monospace bg-light">seg</span>
-        </div>
-        @if (isParamInvalid('tiempo_descenso')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 45 y 300 s
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Umbral de porcentaje de similitud al realizar comparación de siluetas del sospechoso con el propietario (min: 60 - max: 100).">Porcentaje
-          de Similitud</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'similitud'"
-          title="Umbral de porcentaje de similitud al realizar comparación de siluetas del sospechoso con el propietario (min: 60 - max: 100).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="60" max="100"
-            [class.is-invalid]="isParamInvalid('similitud')"
-            [ngModel]="similitudProp()" (ngModelChange)="similitudProp.set($event)"
-            title="Umbral de porcentaje de similitud al realizar comparación de siluetas del sospechoso con el propietario (min: 60 - max: 100)." />
-          <span class="input-group-text text-micro font-monospace bg-light">%</span>
-        </div>
-        @if (isParamInvalid('similitud')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 60% y 100%
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Cantidad de imágenes capturadas del sospechoso antes de realizar comparación (min: 2 - max: 30).">Muestras
-          de Silueta (Embeddings)</label>
-        <input type="number" class="form-control text-paragraph-sm rounded-3" min="2" max="30"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'n_embeddings'"
-          [class.is-invalid]="isParamInvalid('n_embeddings')"
-          [ngModel]="nEmbeddings()" (ngModelChange)="nEmbeddings.set($event)"
-          title="Cantidad de imágenes capturadas del sospechoso antes de realizar comparación (min: 2 - max: 30)." />
-        @if (isParamInvalid('n_embeddings')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 2 y 30
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 8. Aglomeración -->
-    @if (selectedType() === 'crowd_gathering') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Cantidad mínima de personas juntas para considerarse como aglomeración (min: 3 - max: 20).">Mínimo de
-          Personas</label>
-        <input type="number" class="form-control text-paragraph-sm rounded-3" min="3" max="20"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'minimo_personas'"
-          [class.is-invalid]="isParamInvalid('minimo_personas')"
-          [ngModel]="minimoPersonas()" (ngModelChange)="minimoPersonas.set($event)"
-          title="Cantidad mínima de personas juntas para considerarse como aglomeración (min: 3 - max: 20)." />
-        @if (isParamInvalid('minimo_personas')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 3 y 20
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Densidad en metros (min: 0.0015 - max: 0.0065).">Densidad Poblacional</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'densidad'"
-          title="Densidad en metros (min: 0.0015 - max: 0.0065).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" step="0.0005" min="0.0015"
-            max="0.0065"
-            [class.is-invalid]="isParamInvalid('densidad')"
-            [ngModel]="densidadAglomeracion()" (ngModelChange)="densidadAglomeracion.set($event)"
-            title="Densidad en metros (min: 0.0015 - max: 0.0065)." />
-          <span class="input-group-text text-micro font-monospace bg-light">m</span>
-        </div>
-        @if (isParamInvalid('densidad')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 0.0015 y 0.0065 m
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 9. Objeto Fuera de Área -->
-    @if (selectedType() === 'object_out_of_area') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Representa el tiempo(s) de abandono del área (min: 30 - max: 600).">Tiempo de Abandono</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'tiempo_abandono'"
-          title="Representa el tiempo(s) de abandono del área (min: 30 - max: 600).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="30" max="600"
-            [class.is-invalid]="isParamInvalid('tiempo_abandono')"
-            [ngModel]="tiempoAbandono()" (ngModelChange)="tiempoAbandono.set($event)"
-            title="Representa el tiempo(s) de abandono del área (min: 30 - max: 600)." />
-          <span class="input-group-text text-micro font-monospace bg-light">seg</span>
-        </div>
-        @if (isParamInvalid('tiempo_abandono')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 30 y 600 s
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 10. Medición de Velocidad -->
-    @if (selectedType() === 'speed_measurement') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Velocidad máxima en km/h para considerar un evento (min: 3 - max: 200).">Velocidad Máxima
-          Permitida</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'max_speed'"
-          title="Velocidad máxima en km/h para considerar un evento (min: 3 - max: 200).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="3" max="200"
-            [class.is-invalid]="isParamInvalid('max_speed')"
-            [ngModel]="maxSpeed()" (ngModelChange)="maxSpeed.set($event)"
-            title="Velocidad máxima en km/h para considerar un evento (min: 3 - max: 200)." />
-          <span class="input-group-text text-micro font-monospace bg-light">km/h</span>
-        </div>
-        @if (isParamInvalid('max_speed')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 3 y 200 km/h
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Cantidad mínima de puntos para obtener la velocidad, evita lecturas absurdas en las primeras detecciones (min: 3 - max: 60).">Puntos
-          Mínimos de Calibración</label>
-        <input type="number" class="form-control text-paragraph-sm rounded-3" min="3" max="60"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'min_points_for_speed'"
-          [class.is-invalid]="isParamInvalid('min_points_for_speed')"
-          [ngModel]="minPointsForSpeed()" (ngModelChange)="minPointsForSpeed.set($event)"
-          title="Cantidad mínima de puntos para obtener la velocidad, evita lecturas absurdas en las primeras detecciones (min: 3 - max: 60)." />
-        @if (isParamInvalid('min_points_for_speed')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 3 y 60
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Distancia real en metros desde el punto superior izquierdo hasta el punto superior derecho (min: 1 - max: 200).">Distancia
-          Superior (A -> B)</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'distancia_a_b'"
-          title="Distancia real en metros desde el punto superior izquierdo hasta el punto superior derecho (min: 1 - max: 200).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="1" max="200"
-            [class.is-invalid]="isParamInvalid('distancia_a_b')"
-            [ngModel]="distanciaAB()" (ngModelChange)="distanciaAB.set($event)"
-            title="Distancia real en metros desde el punto superior izquierdo hasta el punto superior derecho (min: 1 - max: 200)." />
-          <span class="input-group-text text-micro font-monospace bg-light">m</span>
-        </div>
-        @if (isParamInvalid('distancia_a_b')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 1 y 200 m
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Distancia real en metros desde el punto superior derecho hasta el punto inferior derecho (min: 1 - max: 400).">Distancia
-          Lateral (B -> C)</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'distancia_b_c'"
-          title="Distancia real en metros desde el punto superior derecho hasta el punto inferior derecho (min: 1 - max: 400).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="1" max="400"
-            [class.is-invalid]="isParamInvalid('distancia_b_c')"
-            [ngModel]="distanciaBC()" (ngModelChange)="distanciaBC.set($event)"
-            title="Distancia real en metros desde el punto superior derecho hasta el punto inferior derecho (min: 1 - max: 400)." />
-          <span class="input-group-text text-micro font-monospace bg-light">m</span>
-        </div>
-        @if (isParamInvalid('distancia_b_c')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 1 y 400 m
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 11. Comportamiento Humano -->
-    @if (selectedType() === 'human_behavior') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Lapso de tiempo en el que las personas deben estar realizando la acción seleccionada para completar una secuencia (min: 1 - max: 300).">Tiempo
-          de Secuencia</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'tiempo_comportamiento'"
-          title="Lapso de tiempo en el que las personas deben estar realizando la acción seleccionada para completar una secuencia (min: 1 - max: 300).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="1" max="300"
-            [class.is-invalid]="isParamInvalid('tiempo_comportamiento')"
-            [ngModel]="tiempoComportamiento()" (ngModelChange)="tiempoComportamiento.set($event)"
-            title="Lapso de tiempo en el que las personas deben estar realizando la acción seleccionada para completar una secuencia (min: 1 - max: 300).">
-          <span class="input-group-text text-micro font-monospace bg-light">seg</span>
-        </div>
-        @if (isParamInvalid('tiempo_comportamiento')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 1 y 300 s
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Umbral de confianza del modelo de posturas humanas (min: 0.25 - max: 0.99).">Confianza Mínima de
-          Postura</label>
-        <input type="number" class="form-control text-paragraph-sm rounded-3" step="0.05" min="0.25" max="0.99"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'confianza_postura'"
-          [class.is-invalid]="isParamInvalid('confianza_postura')"
-          [ngModel]="confianzaPostura()" (ngModelChange)="confianzaPostura.set($event)"
-          title="Umbral de confianza del modelo de posturas humanas (min: 0.25 - max: 0.99)." />
-        @if (isParamInvalid('confianza_postura')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 0.25 y 0.99
-        </div>
-        }
-      </div>
-      <div class="col-6 position-relative">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Parámetro que permite seleccionar la condición que dispara los eventos cuando se cumple o no la secuencia de los micromovimientos (Cumple / No cumple).">Condición
-          de Disparo</label>
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isCondicionDropdownOpen()" [class.is-open]="isCondicionDropdownOpen()"
-          [title]="getCondicionLabel()" (click)="toggleCondicionDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ getCondicionLabel() }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isCondicionDropdownOpen()" [class.rotate-180]="isCondicionDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-        @if (isCondicionDropdownOpen()) {
-        <div class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          style="z-index: 1060;" (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 14rem;">
-            @for (opt of condicionOptions; track opt.value) {
-            <div class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer"
-              [class.is-selected]="condicionEventoComportamiento() === opt.value"
-              (click)="selectCondicion(opt.value, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ opt.label }}
-              </span>
-              @if (condicionEventoComportamiento() === opt.value) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-          </div>
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 12. Reconocimiento Facial -->
-    @if (selectedType() === 'face_recognition') {
-    <div class="row g-3 align-inputs-bottom">
+      @if (selectedType() === 'face_recognition' || selectedType() === 'license_plate_recognition') {
+      @let listKind = selectedType() === 'face_recognition' ? 'RF' : 'LPR';
       <div class="col-12 position-relative">
         <label class="form-label text-muted small font-semibold mb-1"
-          title="Vincular una o más listas de control.">Vincular Lista de Control</label>
-        
+          [title]="listKind === 'RF' ? 'Vincular una o más listas de control.' : 'Vincular una o más listas de patentes o vehículos autorizados/restringidos.'">
+          {{ listKind === 'RF' ? 'Vincular Lista de Control' : 'Vincular Lista de Control LPR' }}
+        </label>
+
         <button type="button"
           class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
           [class.active]="isListsDropdownOpen()"
           [class.is-open]="isListsDropdownOpen()"
           [class.is-invalid]="isParamInvalid('list_id')"
           [class.element-highlight-amber-pulse]="highlightErrorTarget === 'list_id'"
-          [title]="getSelectedListNames('RF')"
+          [title]="getSelectedListNames(listKind)"
           (click)="toggleListsDropdown($event)">
           <div class="d-flex align-items-center gap-2 min-w-0 flex-fill me-2 overflow-hidden">
-            <span class="icon-svg icon-user text-muted flex-shrink-0" style="width: 14px; height: 14px;"></span>
+            <span class="icon-svg text-muted flex-shrink-0"
+              [class.icon-user]="listKind === 'RF'" [class.icon-car]="listKind === 'LPR'"
+              style="width: 14px; height: 14px;"></span>
             <span class="text-truncate font-semibold text-start flex-fill" style="font-size: 0.8125rem;">
-              {{ getSelectedListNames('RF') }}
+              {{ getSelectedListNames(listKind) }}
             </span>
           </div>
           <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
@@ -1312,10 +485,10 @@
         </button>
 
         @if (isListsDropdownOpen()) {
-        <div class="classes-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
+        <div class="filter-dropdown-menu classes-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
           (click)="$event.stopPropagation()">
           <div class="multiselect-options-list pe-1" style="max-height: 16rem;">
-            @for (l of getListsForType('RF'); track l.list_id) {
+            @for (l of getListsForType(listKind); track l.list_id) {
             @let isSelected = isListSelected(l.list_id);
             <div
               class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer w-100 min-w-0"
@@ -1323,7 +496,9 @@
               [title]="l.description ? (l.name + ' — ' + l.description) : l.name"
               (click)="toggleListSelection(l.list_id)">
               <div class="d-flex align-items-center gap-2 min-w-0 flex-fill me-2 overflow-hidden">
-                <span class="icon-svg icon-user text-muted flex-shrink-0" style="width: 15px; height: 15px;"></span>
+                <span class="icon-svg text-muted flex-shrink-0"
+                  [class.icon-user]="listKind === 'RF'" [class.icon-car]="listKind === 'LPR'"
+                  style="width: 15px; height: 15px;"></span>
                 <div class="min-w-0 flex-fill overflow-hidden list-meta-container">
                   <div class="list-name-marquee-container min-w-0">
                     <span class="option-name list-marquee-text font-semibold text-body d-block" [title]="l.name">{{ l.name }}</span>
@@ -1340,9 +515,9 @@
               }
             </div>
             }
-            @if (getListsForType('RF').length === 0) {
+            @if (getListsForType(listKind).length === 0) {
             <div class="p-3 text-center text-muted small">
-              No hay listas de control disponibles
+              {{ listKind === 'RF' ? 'No hay listas de control disponibles' : 'No hay listas de control LPR disponibles' }}
             </div>
             }
           </div>
@@ -1350,12 +525,16 @@
         }
 
         @if (isParamInvalid('list_id') || selectedListIds().length === 0) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debes seleccionar al menos una Lista de Control
+        <div class="app-field-error" role="alert">
+          {{ listKind === 'RF' ? 'Debes seleccionar al menos una Lista de Control' : 'Debes seleccionar al menos una Lista de Control LPR' }}
         </div>
+        } @else if (serverErrorFor('list_id'); as srvErr) {
+        <div class="app-field-error" role="alert" [title]="srvErr">{{ srvErr }}</div>
         }
       </div>
-      <!-- Fila 2 (col-12): Umbral de Similitud Facial (Range Slider a ancho completo) -->
+      }
+
+      @if (selectedType() === 'face_recognition') {
       <div class="col-12 slider-field-group"
         title="Umbral de similitud al comparar rostros con una lista de control (0% a 100% - escala interna 0.0 a 0.57; estándar: 86% ≈ 0.49).">
         <div class="d-flex justify-content-between align-items-center mb-1">
@@ -1368,317 +547,102 @@
           </span>
         </div>
         <input type="range" class="form-range custom-slider"
-          min="0" max="100" step="1"
+          [min]="paramSpec('confianza_rf').min" [max]="paramSpec('confianza_rf').max" step="1"
           [class.element-highlight-amber-pulse]="highlightErrorTarget === 'confianza_rf'"
           [class.is-invalid]="isParamInvalid('confianza_rf')"
           [ngModel]="confianzaRF()" (ngModelChange)="confianzaRF.set(+$event)"
           title="Umbral de similitud al comparar rostros con una lista de control (0% a 100% - escala interna 0.0 a 0.57; estándar: 86% ≈ 0.49)." />
         @if (isParamInvalid('confianza_rf')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 0 y 100
+        <div class="app-field-error" role="alert">
+          {{ paramError('confianza_rf') }}
         </div>
+        } @else if (serverErrorFor('confianza_rf'); as srvErr) {
+        <div class="app-field-error" role="alert" [title]="srvErr">{{ srvErr }}</div>
         }
-      </div>
-
-      <!-- Fila 3 Inferior Izquierda (col-6): Filtro de Detecciones Previas -->
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Número de veces que se debe detectar un rostro antes de hacer comparación con una lista, ayuda a reducir la carga de procesamiento (min: 1 - max: 5).">
-          Filtro de Detecciones Previas
-        </label>
-        <input type="number" class="form-control text-paragraph-sm rounded-3" min="1" max="5"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'n_detecciones_rf'"
-          [class.is-invalid]="isParamInvalid('n_detecciones_rf')"
-          [ngModel]="nDeteccionesRF()" (ngModelChange)="nDeteccionesRF.set($event)"
-          title="Número de veces que se debe detectar un rostro antes de hacer comparación con una lista, ayuda a reducir la carga de procesamiento (min: 1 - max: 5)." />
-        @if (isParamInvalid('n_detecciones_rf')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 1 y 5
-        </div>
-        }
-      </div>
-
-      <!-- Fila 3 Inferior Derecha (col-6): Confirmaciones de Coincidencia -->
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Cantidad de veces que un rostro debe hacer match con una lista definida para que se genere el evento (min: 1 - max: 5).">
-          Confirmaciones de Coincidencia
-        </label>
-        <input type="number" class="form-control text-paragraph-sm rounded-3" min="1" max="5"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'n_reconocimientos_rf'"
-          [class.is-invalid]="isParamInvalid('n_reconocimientos_rf')"
-          [ngModel]="nReconocimientosRF()" (ngModelChange)="nReconocimientosRF.set($event)"
-          title="Cantidad de veces que un rostro debe hacer match con una lista definida para que se genere el evento (min: 1 - max: 5)." />
-        @if (isParamInvalid('n_reconocimientos_rf')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 1 y 5
-        </div>
-        }
-      </div>
-    </div>
-    }
-
-    <!-- 13. Reconocimiento de Placas -->
-    @if (selectedType() === 'license_plate_recognition') {
-    <div class="mb-3 position-relative">
-      <label class="form-label text-muted small font-semibold mb-1"
-        title="Vincular una o más listas de patentes o vehículos autorizados/restringidos.">Vincular Lista de Control LPR</label>
-
-      <button type="button"
-        class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-        [class.active]="isListsDropdownOpen()"
-        [class.is-open]="isListsDropdownOpen()"
-        [class.is-invalid]="isParamInvalid('list_id')"
-        [class.element-highlight-amber-pulse]="highlightErrorTarget === 'list_id'"
-        [title]="getSelectedListNames('LPR')"
-        (click)="toggleListsDropdown($event)">
-        <div class="d-flex align-items-center gap-2 min-w-0 flex-fill me-2 overflow-hidden">
-          <span class="icon-svg icon-car text-muted flex-shrink-0" style="width: 14px; height: 14px;"></span>
-          <span class="text-truncate font-semibold text-start flex-fill" style="font-size: 0.8125rem;">
-            {{ getSelectedListNames('LPR') }}
-          </span>
-        </div>
-        <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-          [class.rotated]="isListsDropdownOpen()" [class.rotate-180]="isListsDropdownOpen()"
-          style="width: 0.8125rem; height: 0.8125rem;"></span>
-      </button>
-
-      @if (isListsDropdownOpen()) {
-      <div class="classes-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-        (click)="$event.stopPropagation()">
-        <div class="multiselect-options-list pe-1" style="max-height: 16rem;">
-          @for (l of getListsForType('LPR'); track l.list_id) {
-          @let isSelected = isListSelected(l.list_id);
-          <div
-            class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer w-100 min-w-0"
-            [class.is-selected]="isSelected"
-            [title]="l.description ? (l.name + ' — ' + l.description) : l.name"
-            (click)="toggleListSelection(l.list_id)">
-            <div class="d-flex align-items-center gap-2 min-w-0 flex-fill me-2 overflow-hidden">
-              <span class="icon-svg icon-car text-muted flex-shrink-0" style="width: 15px; height: 15px;"></span>
-              <div class="min-w-0 flex-fill overflow-hidden list-meta-container">
-                <div class="list-name-marquee-container min-w-0">
-                  <span class="option-name list-marquee-text font-semibold text-body d-block" [title]="l.name">{{ l.name }}</span>
-                </div>
-                @if (l.description) {
-                <div class="list-desc-marquee-container min-w-0">
-                  <span class="list-desc list-marquee-text text-muted text-micro d-block" [title]="l.description">{{ l.description }}</span>
-                </div>
-                }
-              </div>
-            </div>
-            @if (isSelected) {
-            <span class="icon-svg icon-check text-primary flex-shrink-0 ms-auto" style="width: 14px; height: 14px;"></span>
-            }
-          </div>
-          }
-          @if (getListsForType('LPR').length === 0) {
-          <div class="p-3 text-center text-muted small">
-            No hay listas de control LPR disponibles
-          </div>
-          }
-        </div>
       </div>
       }
 
-      @if (isParamInvalid('list_id') || selectedListIds().length === 0) {
-      <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-        Debes seleccionar al menos una Lista de Control LPR
+      @if (selectedType() === 'line_crossing' || selectedType() === 'capacity_control' || selectedType() === 'traffic_analysis') {
+      <div [class]="selectedType() === 'traffic_analysis' ? 'col-12 position-relative' : 'col-6 position-relative'">
+        <label class="form-label text-muted small font-semibold mb-1"
+          [title]="selectedType() === 'line_crossing'
+            ? 'Dirección del objeto al cruzar la línea de análisis (Bidireccional, De A a B, De B a A).'
+            : (selectedType() === 'capacity_control'
+              ? 'Dirección en la que se cuenta el ingreso o salida de personas.'
+              : 'Dirección de flujo vehicular a monitorear.')">
+          {{ selectedType() === 'capacity_control' ? 'Dirección de Conteo' : 'Dirección de Detección' }}
+        </label>
+        <app-custom-select
+          variant="field"
+          [options]="directionSelectOptions"
+          [value]="canonicalOptionValue(directionOptions, strDirection())"
+          placeholder="Seleccionar dirección"
+          ariaLabel="Dirección"
+          (openChange)="$event && closeDropdowns()"
+          (valueChange)="selectDirection($event)" />
       </div>
       }
-    </div>
-    }
 
-    <!-- 14. Cruce de Línea -->
-    @if (selectedType() === 'line_crossing') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-6 position-relative">
+      <!-- Parámetros numéricos estándar de la analítica seleccionada -->
+      @for (field of numericParamFields(); track field.key) {
+      <div class="col-6">
         <label class="form-label text-muted small font-semibold mb-1"
-          title="Dirección del objeto al cruzar la línea de análisis (Bidireccional, De A a B, De B a A).">Dirección de
-          Detección</label>
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isDirectionDropdownOpen()" [class.is-open]="isDirectionDropdownOpen()"
-          [title]="getDirectionLabel()" (click)="toggleDirectionDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ getDirectionLabel() }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isDirectionDropdownOpen()" [class.rotate-180]="isDirectionDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-        @if (isDirectionDropdownOpen()) {
-        <div class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          style="z-index: 1060;" (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 14rem;">
-            @for (opt of directionOptions; track opt.value) {
-            <div class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer"
-              [class.is-selected]="strDirection() === opt.value"
-              (click)="selectDirection(opt.value, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ opt.label }}
-              </span>
-              @if (strDirection() === opt.value) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-          </div>
+          [title]="paramHint(field.key)">{{ field.label }}</label>
+        <app-metric-input
+          [unit]="field.unit ?? null"
+          [step]="field.step ?? null"
+          [class.element-highlight-amber-pulse]="highlightErrorTarget === field.key"
+          [title]="paramHint(field.key)"
+          [min]="paramSpec(field.key).min"
+          [max]="paramSpec(field.key).max"
+          [invalid]="isParamInvalid(field.key)"
+          [value]="paramValue(field.key)"
+          (valueChange)="setParamValue(field.key, $event)">
+        </app-metric-input>
+        @if (isParamInvalid(field.key)) {
+        <div class="app-field-error" role="alert">
+          {{ paramError(field.key) }}
         </div>
+        } @else if (serverErrorFor(field.key); as srvErr) {
+        <div class="app-field-error" role="alert" [title]="srvErr">{{ srvErr }}</div>
         }
       </div>
+      }
+
+      <!-- Controles no numéricos posteriores a los campos numéricos -->
+      @if (selectedType() === 'object_in_area' || selectedType() === 'line_crossing') {
       <div class="col-6 position-relative">
         <label class="form-label text-muted small font-semibold mb-1"
-          title="Código RGB o tono de color del objeto del que se quiera validar el cruce para generar eventos.">Filtro
+          [title]="selectedType() === 'object_in_area'
+            ? 'Código o tono de color del objeto del que se quiera validar la presencia para generar eventos.'
+            : 'Código RGB o tono de color del objeto del que se quiera validar el cruce para generar eventos.'">Filtro
           de Color</label>
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isColorFiltroDropdownOpen()" [class.is-open]="isColorFiltroDropdownOpen()"
-          [title]="getColorFiltroLabel()" (click)="toggleColorFiltroDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ getColorFiltroLabel() }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isColorFiltroDropdownOpen()" [class.rotate-180]="isColorFiltroDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-        @if (isColorFiltroDropdownOpen()) {
-        <div class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          style="z-index: 1060;" (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 14rem;">
-            @for (opt of colorFiltroOptions; track opt.value) {
-            <div class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer"
-              [class.is-selected]="colorFiltro() === opt.value"
-              (click)="selectColorFiltro(opt.value, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ opt.label }}
-              </span>
-              @if (colorFiltro() === opt.value) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-          </div>
-        </div>
-        }
+        <app-custom-select
+          variant="field"
+          [options]="colorFiltroSelectOptions"
+          [value]="canonicalOptionValue(colorFiltroOptions, colorFiltro())"
+          placeholder="Sin filtro de color"
+          ariaLabel="Filtro de Color"
+          (openChange)="$event && closeDropdowns()"
+          (valueChange)="selectColorFiltro($event)" />
       </div>
-    </div>
-    }
+      }
 
-    <!-- 15. Control de Aforo -->
-    @if (selectedType() === 'capacity_control') {
-    <div class="row g-3 align-inputs-bottom">
+      @if (selectedType() === 'human_behavior') {
       <div class="col-6 position-relative">
         <label class="form-label text-muted small font-semibold mb-1"
-          title="Dirección en la que se cuenta el ingreso o salida de personas.">Dirección de Conteo</label>
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isDirectionDropdownOpen()" [class.is-open]="isDirectionDropdownOpen()"
-          [title]="getDirectionLabel()" (click)="toggleDirectionDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ getDirectionLabel() }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isDirectionDropdownOpen()" [class.rotate-180]="isDirectionDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-        @if (isDirectionDropdownOpen()) {
-        <div class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          style="z-index: 1060;" (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 14rem;">
-            @for (opt of directionOptions; track opt.value) {
-            <div class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer"
-              [class.is-selected]="strDirection() === opt.value"
-              (click)="selectDirection(opt.value, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ opt.label }}
-              </span>
-              @if (strDirection() === opt.value) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-          </div>
-        </div>
-        }
+          title="Parámetro que permite seleccionar la condición que dispara los eventos cuando se cumple o no la secuencia de los micromovimientos (Cumple / No cumple).">Condición
+          de Disparo</label>
+        <app-custom-select
+          variant="field"
+          [options]="condicionSelectOptions"
+          [value]="canonicalOptionValue(condicionOptions, condicionEventoComportamiento())"
+          placeholder="Seleccionar condición"
+          ariaLabel="Condición de Disparo"
+          (openChange)="$event && closeDropdowns()"
+          (valueChange)="selectCondicion($event)" />
       </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Aforo máximo permitido (min: 0 - max: 10000).">Aforo Máximo Permitido</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'aforo_maximo'"
-          title="Aforo máximo permitido (min: 0 - max: 10000).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="0" max="10000"
-            [class.is-invalid]="isParamInvalid('aforo_maximo')"
-            [ngModel]="aforoMaximo()" (ngModelChange)="aforoMaximo.set($event)"
-            title="Aforo máximo permitido (min: 0 - max: 10000)." />
-          <span class="input-group-text text-micro font-monospace bg-light">personas</span>
-        </div>
-        @if (isParamInvalid('aforo_maximo')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 1 y 10000
-        </div>
-        }
-      </div>
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Aforo actual inicial (min: 0 - max: 10000).">Conteo de Aforo Inicial</label>
-        <div class="input-group rounded-3"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'aforo_actual'"
-          title="Aforo actual inicial (min: 0 - max: 10000).">
-          <input type="number" class="form-control text-paragraph-sm rounded-start-3" min="0" max="10000"
-            [class.is-invalid]="isParamInvalid('aforo_actual')"
-            [ngModel]="aforoActual()" (ngModelChange)="aforoActual.set($event)"
-            title="Aforo actual inicial (min: 0 - max: 10000)." />
-          <span class="input-group-text text-micro font-monospace bg-light">personas</span>
-        </div>
-        @if (isParamInvalid('aforo_actual')) {
-        <div class="text-danger small mt-1" style="font-size: 0.72rem; font-weight: 500;">
-          Debe estar entre 0 y 10000
-        </div>
-        }
-      </div>
+      }
     </div>
-    }
-
-    <!-- 16. Análisis de Tráfico -->
-    @if (selectedType() === 'traffic_analysis') {
-    <div class="row g-3 align-inputs-bottom">
-      <div class="col-12 position-relative">
-        <label class="form-label text-muted small font-semibold mb-1"
-          title="Dirección de flujo vehicular a monitorear.">Dirección de Detección</label>
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isDirectionDropdownOpen()" [class.is-open]="isDirectionDropdownOpen()"
-          [title]="getDirectionLabel()" (click)="toggleDirectionDropdown($event)">
-          <span class="text-truncate font-semibold text-start flex-fill me-2" style="font-size: 0.8125rem;">
-            {{ getDirectionLabel() }}
-          </span>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isDirectionDropdownOpen()" [class.rotate-180]="isDirectionDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
-        @if (isDirectionDropdownOpen()) {
-        <div class="classes-dropdown-menu type-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          style="z-index: 1060;" (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 14rem;">
-            @for (opt of directionOptions; track opt.value) {
-            <div class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer"
-              [class.is-selected]="strDirection() === opt.value"
-              (click)="selectDirection(opt.value, $event)">
-              <span class="option-name font-semibold text-body me-2 text-nowrap">
-                {{ opt.label }}
-              </span>
-              @if (strDirection() === opt.value) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-            </div>
-            }
-          </div>
-        </div>
-        }
-      </div>
-    </div>
-    }
   </div>
 </div>

@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { createEntityStore } from '../utils/entity-store.util';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { DashboardItem } from '../domain/entities/dashboard.models';
@@ -9,48 +10,32 @@ import { IDashboardRepository } from '../domain/repositories/dashboard.repositor
 })
 export class DashboardService {
   private dashboardRepository = inject(IDashboardRepository);
+  private readonly store = createEntityStore<DashboardItem>({
+    getId: d => d.id,
+    newHighlightMs: 2000,
+    updatedHighlightMs: 2000
+  });
 
-  readonly dashboards = signal<DashboardItem[]>([]);
+  readonly dashboards = this.store.items;
   readonly isLoading = signal<boolean>(false);
   readonly isViewActive = signal<boolean>(false);
   readonly selectedDashboard = signal<DashboardItem | null>(null);
 
   // Señales reactivas para animaciones en vivo vía WebSocket
-  readonly newRecordIds = signal<Set<string>>(new Set());
-  readonly updatedRecordIds = signal<Set<string>>(new Set());
-  readonly deletingRecordIds = signal<Set<string>>(new Set());
+  readonly newRecordIds = this.store.newIds;
+  readonly updatedRecordIds = this.store.updatedIds;
+  readonly deletingRecordIds = this.store.deletingIds;
 
   markAsNew(id: string): void {
-    this.newRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.newRecordIds.update(s => {
-        const next = new Set(s);
-        next.delete(id);
-        return next;
-      });
-    }, 2000);
+    this.store.markNew(id);
   }
 
   markAsUpdated(id: string): void {
-    this.updatedRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.updatedRecordIds.update(s => {
-        const next = new Set(s);
-        next.delete(id);
-        return next;
-      });
-    }, 2000);
+    this.store.markUpdated(id);
   }
 
   markAsDeleting(id: string): void {
-    this.deletingRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.deletingRecordIds.update(s => {
-        const next = new Set(s);
-        next.delete(id);
-        return next;
-      });
-    }, 1000);
+    this.store.markDeleting(id);
   }
 
   loadDashboards(): Observable<DashboardItem[]> {
@@ -69,15 +54,7 @@ export class DashboardService {
   }
 
   addOrUpdateDashboardLocal(item: DashboardItem): void {
-    this.dashboards.update(list => {
-      const index = list.findIndex(d => d.id === item.id);
-      if (index >= 0) {
-        const updated = [...list];
-        updated[index] = { ...list[index], ...item };
-        return updated;
-      }
-      return [item, ...list];
-    });
+    this.store.upsert(item, { insertAt: 'start', mergeExisting: true });
 
     // Si el tablero actualizado es el que está abierto actualmente en el visor, actualizar su referencia
     if (this.selectedDashboard()?.id === item.id) {
@@ -86,7 +63,7 @@ export class DashboardService {
   }
 
   deleteDashboardLocal(id: string): void {
-    this.dashboards.update(list => list.filter(d => d.id !== id));
+    this.store.remove(id);
 
     // Si el tablero que se eliminó estaba abierto en pantalla completa o lienzo, deseleccionarlo
     if (this.selectedDashboard()?.id === id) {

@@ -3,17 +3,18 @@ import {
   OnInit, OnDestroy, AfterViewInit,
   HostListener, ViewChild, ElementRef
 } from '@angular/core';
+import { LoggerService } from '../../../core/services/logger.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute } from '@angular/router';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { Subject, Subscription, interval } from 'rxjs';
+import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { HostService, HostFilterOptions } from '../../../core/services/host.service';
 import { CameraService } from '../../../core/services/camera.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
-import { Host, GpuObservability } from '../../../core/domain/entities/host.models';
+import { Host } from '../../../core/domain/entities/host.models';
 import { Camera } from '../../../core/domain/entities/camera.models';
 import {
   getCameraEffectiveStatus,
@@ -21,7 +22,8 @@ import {
   getCameraStatusFilterLabel
 } from '../../../core/utils/camera-status.utils';
 import { copyToClipboard } from '../../../core/utils/clipboard.util';
-import { PaginationControlsComponent } from '../../shared/pagination-controls/pagination-controls.component';
+import { extractHttpErrorDetail } from '../../../core/utils/http-error.util';
+import { PaginationControlsComponent, computeVisiblePages } from '../../shared/pagination-controls/pagination-controls.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { SearchInputComponent } from '../../shared/search-input/search-input.component';
 import { ViewModeToggleComponent } from '../../shared/view-mode-toggle/view-mode-toggle.component';
@@ -38,6 +40,9 @@ import { exportToCsv, exportToXlsx, ExportColumn } from '../../../core/utils/exp
   styleUrl: './nodos.css',
 })
 export class Nodos implements OnInit, AfterViewInit, OnDestroy {
+  private readonly logger = inject(LoggerService);
+  readonly migrateError = signal<string | null>(null);
+  readonly hostActionNotice = signal<{ type: 'warning' | 'danger'; text: string } | null>(null);
   public hostService = inject(HostService);
   public cameraService = inject(CameraService);
   public permissionsService = inject(PermissionsService);
@@ -72,6 +77,7 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
     const host = this.hostToDelete();
     if (!host) return;
 
+    this.hostActionNotice.set(null);
     this.isDeletingHost.set(true);
     this.hostService.deleteHost(host.fingerprint).subscribe({
       next: () => {
@@ -79,7 +85,11 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
         this.closeDeleteHostModal();
       },
       error: (err) => {
-        console.error('Error deleting host:', err);
+        this.logger.error('Error deleting host:', err);
+        this.hostActionNotice.set({
+          type: 'danger',
+          text: extractHttpErrorDetail(err, 'No se pudo eliminar el nodo.')
+        });
         this.isDeletingHost.set(false);
         this.closeDeleteHostModal();
       }
@@ -372,29 +382,9 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
     Array.from({ length: this.totalPages() }, (_, i) => i + 1)
   );
 
-  readonly visiblePages = computed<number[]>(() => {
-    const current = this.currentPage();
-    const total = this.totalPages();
-    const pagesToShow = 5;
-
-    let start = Math.max(1, current - 2);
-    let end = Math.min(total, current + 2);
-
-    if (current <= 3) {
-      end = Math.min(total, pagesToShow);
-    }
-    if (current >= total - 2) {
-      start = Math.max(1, total - pagesToShow + 1);
-    }
-
-    const pageArr: number[] = [];
-    for (let i = start; i <= end; i++) {
-      if (i >= 1 && i <= total) {
-        pageArr.push(i);
-      }
-    }
-    return pageArr;
-  });
+  readonly visiblePages = computed<number[]>(() =>
+    computeVisiblePages(this.currentPage(), this.totalPages())
+  );
 
   // ── Resize observer ──────────────────────────────────────────────────────────
   private resizeSubject = new Subject<number>();
@@ -489,7 +479,7 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
           );
         },
         error: (err) => {
-          console.warn(`Failed to fetch initial heartbeat for host ${host.hostname}:`, err);
+          this.logger.warn(`Failed to fetch initial heartbeat for host ${host.hostname}:`, err);
           // Si falla la petición del heartbeat, marcar como inactivo (offline)
           this.hostService.updateHostMetrics(host.fingerprint, null, 'offline');
         }
@@ -912,6 +902,7 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
     this.isNewDropdownOpen.set(false);
     this.isMigrating.set(false);
     this.migrationProgress.set(null);
+    this.migrateError.set(null);
     this.showMigrateModal.set(true);
   }
 
@@ -919,6 +910,7 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
     this.showMigrateModal.set(false);
     this.selectedCameraIds.set(new Set());
     this.migrationProgress.set(null);
+    this.migrateError.set(null);
     this.isOldDropdownOpen.set(false);
     this.isNewDropdownOpen.set(false);
   }
@@ -929,18 +921,19 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
 
     if (!oldFp || !newFp) return;
 
+    this.migrateError.set(null);
+    this.hostActionNotice.set(null);
     this.isMigrating.set(true);
     this.hostService.migrateSetup(oldFp, newFp).subscribe({
       next: () => {
         this.isMigrating.set(false);
         this.closeMigrateModal();
         this.cameraService.getAllCameras().subscribe();
-        alert('Migración de configuración completada con éxito.');
       },
       error: (err) => {
-        console.error('Error migrating host setup:', err);
+        this.logger.error('Error migrating host setup:', err);
         this.isMigrating.set(false);
-        alert('Error al migrar la configuración del nodo.');
+        this.migrateError.set(extractHttpErrorDetail(err, 'Error al migrar la configuración del nodo.'));
       }
     });
   }
@@ -950,6 +943,8 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
     const targetFp = this.selectedNewFingerprint();
     if (cameraIds.length === 0 || !targetFp) return;
 
+    this.migrateError.set(null);
+    this.hostActionNotice.set(null);
     this.isMigrating.set(true);
     this.migrationProgress.set({ current: 1, total: cameraIds.length });
 
@@ -967,19 +962,18 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
         this.closeMigrateModal();
         this.cameraService.getAllCameras().subscribe();
 
-        if (result.failed.length === 0) {
-          alert(result.total > 1
-            ? `Se migraron con éxito las ${result.total} cámaras seleccionadas.`
-            : 'Cámara migrada con éxito.');
-        } else {
-          alert(`Migración completada parcialmente: ${result.succeeded.length} exitosas, ${result.failed.length} con error.`);
+        if (result.failed.length > 0) {
+          this.hostActionNotice.set({
+            type: 'warning',
+            text: `Migración completada parcialmente: ${result.succeeded.length} exitosas, ${result.failed.length} con error.`
+          });
         }
       },
       error: (err) => {
-        console.error('Error migrating cameras:', err);
+        this.logger.error('Error migrating cameras:', err);
         this.isMigrating.set(false);
         this.migrationProgress.set(null);
-        alert('Error inesperado al ejecutar la migración de cámaras.');
+        this.migrateError.set('Error inesperado al ejecutar la migración de cámaras.');
       }
     });
   }
@@ -1001,7 +995,7 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
         this.copiedRowId.set(null);
       }, 2000);
     }).catch(err => {
-      console.error('Error al copiar al portapapeles', err);
+      this.logger.error('Error al copiar al portapapeles', err);
     });
   }
 

@@ -1,4 +1,5 @@
 import { Component, Input, Output, EventEmitter, signal, computed, OnChanges, SimpleChanges } from '@angular/core';
+import { getAnalyticTypeShortLabel } from '../../../core/utils/analytic-display.util';
 import { CommonModule } from '@angular/common';
 import { Camera } from '../../../core/domain/entities/camera.models';
 import { Host } from '../../../core/domain/entities/host.models';
@@ -13,6 +14,7 @@ import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilte
   styleUrl: './camera-selection-modal.component.css'
 })
 export class CameraSelectionModalComponent implements OnChanges {
+  readonly getAnalyticLabel = getAnalyticTypeShortLabel;
   // Reactive Backing Signals for Inputs
   readonly showSignal = signal<boolean>(false);
   readonly camerasSignal = signal<Camera[]>([]);
@@ -218,24 +220,6 @@ export class CameraSelectionModalComponent implements OnChanges {
 
   onConfirm(): void {
     this.confirm.emit(new Set(this.selectedCameraIds()));
-  }
-
-  // --- Analytic & Status Helpers ---
-  getAnalyticLabel(type: string): string {
-    const map: Record<string, string> = {
-      'face_recognition': 'Facial',
-      'lpr': 'LPR',
-      'intrusion_detection': 'Intrusión',
-      'fall_detection': 'Caída',
-      'weapon_detection': 'Armas',
-      'fire_detection': 'Fuego',
-      'smoke_detection': 'Humo',
-      'people_counting': 'Aforo',
-      'vehicle_counting': 'Conteo Vehicular',
-      'crowd_detection': 'Multitudes',
-      'loitering_detection': 'Merodeo'
-    };
-    return map[type] || type;
   }
 
   getCameraAnalytics(camera: Camera): string[] {

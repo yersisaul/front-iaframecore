@@ -88,10 +88,12 @@
 
       <!-- Aviso: falló la actualización pero se conserva la lista ya cargada -->
       @if (refreshError()) {
-      <div class="report-type-alert is-danger d-flex align-items-start gap-2 mb-3" role="alert">
-        <span class="icon-svg icon-warning flex-shrink-0 mt-0.5" style="width: 14px; height: 14px; background-color: currentColor;"></span>
-        <span class="flex-grow-1">No se pudo actualizar la lista: {{ refreshError() }}</span>
-        <button type="button" class="btn-alert-action flex-shrink-0" (click)="loadReportTypes()">Reintentar</button>
+      <div class="app-alert is-danger mb-3" role="alert">
+        <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text" [title]="refreshError()">No se pudo actualizar la lista: {{ refreshError() }}</span>
+        <div class="app-alert-actions">
+          <button type="button" class="app-alert-action" (click)="loadReportTypes()">Reintentar</button>
+        </div>
       </div>
       }
 
@@ -295,9 +297,9 @@
         </div>
 
         @if (formError()) {
-        <div class="report-type-alert is-danger d-flex align-items-start gap-2" role="alert">
-          <span class="icon-svg icon-warning flex-shrink-0 mt-0.5" style="width: 14px; height: 14px; background-color: currentColor;"></span>
-          <span>{{ formError() }}</span>
+        <div class="app-alert is-danger" role="alert">
+          <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+          <span class="app-alert-text" [title]="formError()">{{ formError() }}</span>
         </div>
         }
 

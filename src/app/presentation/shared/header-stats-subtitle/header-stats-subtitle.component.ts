@@ -1,4 +1,5 @@
 import { Component, input, computed, signal, HostListener, ChangeDetectionStrategy } from '@angular/core';
+import { getAnalyticTypeLabel, normalizeAnalyticType } from '../../../core/utils/analytic-display.util';
 import { CommonModule } from '@angular/common';
 import { Camera } from '../../../core/domain/entities/camera.models';
 import { Analytic } from '../../../core/domain/entities/analytic.models';
@@ -110,7 +111,7 @@ export class HeaderStatsSubtitleComponent {
       }
 
       const rawType = a.type || 'otros';
-      const normType = this.normalizeAnalyticType(rawType);
+      const normType = normalizeAnalyticType(rawType);
 
       const current = map.get(normType) || { active: 0, inactive: 0 };
       if (isInactive) {
@@ -132,7 +133,7 @@ export class HeaderStatsSubtitleComponent {
 
     const typeRows = Array.from(map.entries()).map(([normType, counts]) => ({
       typeKey: normType,
-      label: this.getAnalyticLabel(normType),
+      label: getAnalyticTypeLabel(normType) || 'General',
       active: counts.active,
       inactive: counts.inactive,
       total: counts.active + counts.inactive,
@@ -173,43 +174,6 @@ export class HeaderStatsSubtitleComponent {
       inactive
     };
   });
-
-  private normalizeAnalyticType(type: string): string {
-    return (type || '')
-      .toLowerCase()
-      .trim()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[\s-]+/g, '_');
-  }
-
-  getAnalyticLabel(type: string): string {
-    const norm = this.normalizeAnalyticType(type);
-    const labels: Record<string, string> = {
-      object_detection: 'Detección de Objetos',
-      face_recognition: 'Reconocimiento Facial',
-      plate_recognition: 'Lectura de Placas',
-      people_counting: 'Conteo de Personas',
-      intrusion_detection: 'Detección de Intrusión',
-      comportamiento_humano: 'Comportamiento Humano',
-      cruce_de_linea: 'Cruce de Línea',
-      objeto_en_area: 'Objeto en Área',
-      aglomeracion: 'Aglomeración',
-      control_de_aforo: 'Control de Aforo',
-      analisis_de_trafico: 'Análisis de Tráfico',
-      objeto_fuera_de_area: 'Objeto Fuera de Área',
-      personas_con_objetos: 'Personas con Objetos',
-      vigilancia_de_objeto: 'Vigilancia de Objeto',
-      vigilancia_vehicular: 'Vigilancia Vehicular',
-      medicion_de_velocidad: 'Medición de Velocidad',
-      permanencia_de_objeto: 'Permanencia de Objeto',
-      reconocimiento_facial: 'Reconocimiento Facial',
-      cercania_entre_objetos: 'Cercanía entre Objetos',
-      reconocimiento_de_placas: 'Reconocimiento de Placas',
-      gestion_de_estacionamientos: 'Gestión de Estacionamientos'
-    };
-    return labels[norm] ?? (type ? type.replace(/_/g, ' ') : 'General');
-  }
 
   // Métodos de control de popover
   togglePopover(type: 'cameras' | 'analytics', event?: Event): void {

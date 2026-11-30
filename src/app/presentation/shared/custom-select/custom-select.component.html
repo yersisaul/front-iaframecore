@@ -1,26 +1,93 @@
-<div class="custom-select-wrapper position-relative d-inline-block" [class.is-open]="isOpen()"
-  [class.is-disabled]="disabled" [class.open-upward]="openUpward()">
-  <!-- Trigger Pill Button -->
-  <button type="button" class="custom-select-trigger d-flex align-items-center justify-content-between gap-2 shadow-sm"
-    [class.size-sm]="size === 'sm'" [class.size-md]="size === 'md'" [class.size-lg]="size === 'lg'"
-    [disabled]="disabled" (click)="toggleOpen($event)" [attr.aria-expanded]="isOpen()">
-    <span class="custom-select-label text-truncate">{{ displayLabel() }}</span>
+<div class="custom-select-wrapper position-relative" [class.d-inline-block]="variant() === 'pill'"
+  [class.cs-field]="variant() === 'field'" [class.is-open]="isOpen()"
+  [class.is-disabled]="isDisabled()" [class.open-upward]="openUpward()">
+  <!-- Trigger -->
+  <button type="button" class="custom-select-trigger d-flex align-items-center justify-content-between gap-2"
+    [class.shadow-sm]="variant() === 'pill'"
+    [class.size-sm]="variant() === 'pill' && size() === 'sm'" [class.size-md]="variant() === 'pill' && size() === 'md'"
+    [class.size-lg]="variant() === 'pill' && size() === 'lg'"
+    [attr.id]="inputId()" [attr.aria-label]="ariaLabel() || null" aria-haspopup="listbox"
+    [disabled]="isDisabled()" [title]="displayLabel()" (click)="toggleOpen($event)" (keydown)="onTriggerKeydown($event)"
+    [attr.aria-expanded]="isOpen()">
+    @if (selectedOption()?.color; as color) {
+    <span class="custom-select-dot" [style.background-color]="color" aria-hidden="true"></span>
+    } @else if (resolvedTriggerIcon(); as tIcon) {
+    <span class="custom-select-trigger-icon icon-svg {{ tIcon }}" aria-hidden="true"></span>
+    }
+    <span class="custom-select-label text-truncate" [class.is-placeholder]="isPlaceholder()">{{ displayLabel() }}</span>
+    @if (selectedOption()?.badge !== undefined && selectedOption()?.badge !== null && selectedOption()?.badge !== '') {
+    <span class="custom-select-badge" [class.is-danger]="selectedOption()?.badgeTone === 'danger'"
+      [class.is-primary]="selectedOption()?.badgeTone === 'primary'"
+      [class.is-success]="selectedOption()?.badgeTone === 'success'">{{ selectedOption()?.badge }}</span>
+    }
     <span class="custom-select-arrow icon-svg icon-chevron-down transition-transform" [class.rotated]="isOpen()"></span>
   </button>
 
-  <!-- Dropdown Menu (Replicando el diseño idéntico de los otros dropdowns de la app) -->
+  <!-- Dropdown Menu -->
   @if (isOpen()) {
-  <div class="filter-dropdown-menu custom-select-menu p-1 shadow-lg"
+  <div class="filter-dropdown-menu custom-select-menu p-1 shadow-lg" role="listbox"
     [class.menu-upward]="openUpward()"
     [class.animation-popover-in]="!openUpward()"
+    [style.min-width]="menuMinWidth() || null"
     (click)="$event.stopPropagation()">
-    <div class="custom-select-menu-inner">
-      @for (opt of normalizedOptions(); track opt.value) {
-      <button type="button"
-        class="dropdown-item py-1.5 px-3 rounded d-flex align-items-center justify-content-between w-100"
-        [class.active]="isSelected(opt.value)" (click)="selectOption(opt, $event)">
-        <span class="option-label text-truncate">{{ opt.label }} {{ labelSuffix }}</span>
+    @if (searchable()) {
+    <div class="custom-select-search">
+      <span class="icon-svg icon-search custom-select-search-icon" aria-hidden="true"></span>
+      <input type="text" class="custom-select-search-input" [placeholder]="searchPlaceholder()"
+        [value]="searchQuery()" (input)="onSearchInput($any($event.target).value)"
+        (keydown)="onSearchKeydown($event)" (click)="$event.stopPropagation()" autocomplete="off" />
+      @if (searchQuery()) {
+      <button type="button" class="custom-select-search-clear" (click)="onSearchInput(''); $event.stopPropagation()"
+        aria-label="Limpiar búsqueda" title="Limpiar búsqueda">✕</button>
+      }
+    </div>
+    }
+    @if (hasTabs()) {
+    <div class="custom-select-tabs" role="tablist" aria-label="Filtrar por origen">
+      <button type="button" role="tab" class="custom-select-tab" [class.active]="activeTab() === null"
+        [attr.aria-selected]="activeTab() === null" (click)="selectTab(null, $event)">
+        {{ allTabLabel() }}
       </button>
+      @for (group of groupNames(); track group) {
+      <button type="button" role="tab" class="custom-select-tab" [class.active]="activeTab() === group"
+        [attr.aria-selected]="activeTab() === group" (click)="selectTab(group, $event)">
+        {{ group }}
+      </button>
+      }
+    </div>
+    }
+    <div class="custom-select-menu-inner">
+      @for (opt of visibleOptions(); track opt.value; let i = $index) {
+      @if (showGroupHeader(i)) {
+      <div class="custom-select-group-label">{{ opt.group }}</div>
+      }
+      <button type="button" role="option"
+        class="dropdown-item py-1.5 px-3 rounded d-flex align-items-center justify-content-between w-100"
+        [class.active]="isSelected(opt.value)" [class.is-kb-active]="activeIndex() === i"
+        [attr.aria-selected]="isSelected(opt.value)" [attr.data-value]="opt.value" [disabled]="opt.disabled"
+        (mouseenter)="!opt.disabled && activeIndex.set(i)" (click)="selectOption(opt, $event)">
+        @if (opt.color) {
+        <span class="custom-select-dot" [style.background-color]="opt.color" aria-hidden="true"></span>
+        } @else if (opt.icon) {
+        <span class="custom-select-option-icon icon-svg {{ opt.icon }}" aria-hidden="true"></span>
+        }
+        <span class="custom-select-option-text">
+          <span class="option-label text-truncate">{{ opt.label }} {{ labelSuffix() }}</span>
+          @if (opt.hint) {
+          <span class="option-hint">{{ opt.hint }}</span>
+          }
+        </span>
+        @if (opt.badge !== undefined && opt.badge !== null && opt.badge !== '') {
+        <span class="custom-select-badge" [class.is-danger]="opt.badgeTone === 'danger'"
+          [class.is-primary]="opt.badgeTone === 'primary'"
+          [class.is-success]="opt.badgeTone === 'success'">{{ opt.badge }}</span>
+        }
+        @if (variant() === 'field' && isSelected(opt.value)) {
+        <span class="icon-svg icon-check custom-select-check" aria-hidden="true"></span>
+        }
+      </button>
+      } @empty {
+      <div class="custom-select-empty">{{ emptyText() }}</div>
       }
     </div>
   </div>

@@ -1,4 +1,24 @@
-import { Component, Input, Output, EventEmitter, inject, signal, computed, HostListener, OnChanges, OnDestroy, AfterViewInit, SimpleChanges, ViewChild, ElementRef } from '@angular/core';
+import {
+  Component,
+  Output,
+  EventEmitter,
+  inject,
+  signal,
+  computed,
+  HostListener,
+  OnChanges,
+  OnDestroy,
+  AfterViewInit,
+  SimpleChanges,
+  ViewChild,
+  ElementRef,
+  input,
+  DestroyRef,
+  Injector,
+  afterNextRender
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription, timer } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -7,36 +27,62 @@ import { CameraService } from '../../../core/services/camera.service';
 import { ScheduleService } from '../../../core/services/schedule.service';
 import { AnalyticService } from '../../../core/services/analytic.service';
 import { HostService } from '../../../core/services/host.service';
-import { ListService } from '../../../core/services/list.service';
-import { ReportTypeService } from '../../../core/services/report-type.service';
-import { InvalidScheduledActionReason, validateScheduledActions } from '../../../core/utils/scheduled-actions-validation.util';
-
-const SCHEDULED_ACTION_ERROR_MESSAGES: Record<InvalidScheduledActionReason, string> = {
-  'missing-target-analytic': 'No se puede guardar: debes seleccionar la analítica objetivo a activar o desactivar en las acciones programadas.',
-  'missing-domain': 'Ingresa el dominio en «Enviar a API».',
-  'invalid-domain': 'Dominio inválido en «Enviar a API».',
-  'unreachable-domain': 'No se pudo consultar el dominio de «Enviar a API».',
-  'missing-report-type': 'Selecciona el tipo de reporte en «Enviar a API».',
-  'unknown-report-type': 'El tipo de reporte de «Enviar a API» no existe en su dominio.'
-};
+import { SCHEDULED_ACTION_ERROR_MESSAGES, SEND_TO_API_PENDING_MESSAGE, validateScheduledActions } from '../../../core/utils/scheduled-actions-validation.util';
 import { PermissionsService } from '../../../core/services/permissions.service';
-import { WebsocketService } from '../../../core/services/websocket.service';
-import { WebRtcService } from '../../../core/services/webrtc.service';
-import { MediaFileService } from '../../../core/services/media-file.service';
-import { IEventRepository } from '../../../core/domain/repositories/event.repository';
+import { SceneRuleService } from '../../../core/services/scene-rule.service';
+import { FloatingDockService } from '../../../core/services/floating-dock.service';
+import { LoggerService } from '../../../core/services/logger.service';
+import { extractHttpErrorDetail } from '../../../core/utils/http-error.util';
 
 import { Camera } from '../../../core/domain/entities/camera.models';
-import { Analytic } from '../../../core/domain/entities/analytic.models';
-import { Schedule } from '../../../core/domain/entities/schedule.models';
+import {
+  ANALYTIC_GEOMETRY_DEFAULTS,
+  Analytic,
+  hasAnalyticShape,
+  LineDirection,
+  AnalyticMapper
+} from '../../../core/domain/entities/analytic.models';
+import {
+  getSceneRuleDisplayName,
+  isSceneRuleAnalytic,
+  SceneRuleCreateResponse,
+  SceneZoneMap
+} from '../../../core/domain/entities/scene-rule.models';
+import {
+  Schedule,
+  findScheduleForAnalytic,
+  formatScheduleDateRange,
+  formatScheduleTimeRange
+} from '../../../core/domain/entities/schedule.models';
 import { copyToClipboard } from '../../../core/utils/clipboard.util';
 import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusColor } from '../../../core/utils/camera-status.utils';
 import { ConfirmDeleteModalComponent } from '../confirm-delete-modal/confirm-delete-modal.component';
 import { CreateCameraModalComponent } from '../create-camera-modal/create-camera-modal.component';
-import { AnalyticCanvasComponent } from './components/analytic-canvas/analytic-canvas.component';
+import { AnalyticCanvasComponent, SceneZonesSaveEvent } from './components/analytic-canvas/analytic-canvas.component';
 import { AnalyticParamsFormComponent } from './components/analytic-params-form/analytic-params-form.component';
 import { AnalyticActionsBuilderComponent } from './components/analytic-actions-builder/analytic-actions-builder.component';
 import { AnalyticCommandTerminalComponent } from '../analytic-command-terminal/analytic-command-terminal.component';
+import { SceneZonesParamsFormComponent } from './components/scene-zones-params-form/scene-zones-params-form.component';
+import {
+  IDLE_RULE_GENERATION,
+  RuleGenerationStatus,
+  SceneRuleParamsFormComponent,
+  SceneRuleUpdatedEvent
+} from './components/scene-rule-params-form/scene-rule-params-form.component';
+import {
+  CameraDetailDrawerFacade,
+  SceneRuleCardView
+} from './helpers/camera-detail-drawer.facade';
 
+import { SchedulePickerComponent } from '../schedule-picker/schedule-picker.component';
+import { CustomSelectComponent, SelectOption } from '../custom-select/custom-select.component';
+import { getAnalyticTypeColor, getAnalyticTypeLabel } from '../../../core/utils/analytic-display.util';
+
+/** Tiempo que el campo con error queda resaltado y que dura la confirmación «Copiado» (ms). */
+const ERROR_HIGHLIGHT_MS = 2600;
+const COPIED_FEEDBACK_MS = 2000;
+/** Espera antes de que el terminal consulte el estado real del comando de activar / desactivar (ms). */
+const COMMAND_REFRESH_DELAY_MS = 2000;
 @Component({
   selector: 'app-camera-detail-drawer',
   standalone: true,
@@ -50,14 +96,32 @@ import { AnalyticCommandTerminalComponent } from '../analytic-command-terminal/a
     AnalyticCanvasComponent,
     AnalyticParamsFormComponent,
     AnalyticActionsBuilderComponent,
-    AnalyticCommandTerminalComponent
+    AnalyticCommandTerminalComponent,
+    SceneZonesParamsFormComponent,
+    SceneRuleParamsFormComponent,
+    SchedulePickerComponent,
+    CustomSelectComponent
   ],
+  providers: [CameraDetailDrawerFacade],
   templateUrl: './camera-detail-drawer.component.html',
   styleUrl: './camera-detail-drawer.component.css'
 })
 export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterViewInit {
+  private readonly hostEl = inject(ElementRef<HTMLElement>);
+  private readonly facade = inject(CameraDetailDrawerFacade);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly logger = inject(LoggerService);
+  readonly drawerError = signal<string | null>(null);
+  // Tipo de analítica: etiqueta y color compartidos (core/utils/analytic-display.util)
+  readonly getAnalyticLabel = getAnalyticTypeLabel;
+  readonly getAnalyticColor = getAnalyticTypeColor;
+
   @ViewChild(AnalyticParamsFormComponent) paramsFormComponent?: AnalyticParamsFormComponent;
   @ViewChild(AnalyticActionsBuilderComponent) actionsBuilderComponent?: AnalyticActionsBuilderComponent;
+  @ViewChild('canvasRef') analyticCanvasRef?: AnalyticCanvasComponent;
+  @ViewChild('zonesCanvasRef') zonesCanvasRef?: AnalyticCanvasComponent;
+  @ViewChild('ruleParamsForm') ruleParamsForm?: SceneRuleParamsFormComponent;
   @ViewChild('cameraTitleContainer') cameraTitleContainer?: ElementRef<HTMLElement>;
   @ViewChild('cameraTitleEl') cameraTitleEl?: ElementRef<HTMLElement>;
 
@@ -65,25 +129,22 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
   readonly hoveredAnalyticId = signal<string | null>(null);
   private titleResizeObserver?: ResizeObserver;
 
-  get resolvedHostFingerprint(): string {
-    if (this.camera?.hostFingerprint) return this.camera.hostFingerprint;
-    if (this.hostId) return this.hostId;
-    const cam = this.camera as any;
-    if (cam?.fingerprint_host) return cam.fingerprint_host;
-    if (cam?.host_fingerprint) return cam.host_fingerprint;
-    if (cam?.fingerprint) return cam.fingerprint;
-    if (cam?.host_id) return cam.host_id;
-    if (cam?.hostId) return cam.hostId;
-    if (this.camera?.id) {
-      const foundCam = this.cameraService.cameras().find(c => c.id === this.camera!.id);
-      if (foundCam?.hostFingerprint) return foundCam.hostFingerprint;
+  /**
+   * Host de la cámara del panel: el suyo, el de la vista que lo abrió o el de su versión en el store. Vacío si no se
+   * conoce: entonces no se guarda nada (nunca se elige otro host por descarte).
+   */
+  readonly hostFingerprint = computed(() => {
+    const cam = this.camera();
+    if (!cam) {
+      return this.hostId() || '';
     }
-    const all = this.hostService.allHosts();
-    if (all.length > 0 && all[0].fingerprint) {
-      return all[0].fingerprint;
-    }
-    return '';
-  }
+    return (
+      cam.hostFingerprint ||
+      this.hostId() ||
+      this.cameraService.cameras().find(c => c.id === cam.id)?.hostFingerprint ||
+      ''
+    );
+  });
 
   ngAfterViewInit(): void {
     this.setupTitleObserver();
@@ -114,6 +175,10 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     }
   }
 
+  readonly geometryDefaults = ANALYTIC_GEOMETRY_DEFAULTS;
+  readonly formatScheduleDateRange = formatScheduleDateRange;
+  readonly formatScheduleTimeRange = formatScheduleTimeRange;
+
   ngOnChanges(changes: SimpleChanges): void {
     const showJustOpened = !!(changes['show'] && changes['show'].currentValue && !changes['show'].previousValue);
     const cameraJustChanged = !!(changes['camera'] && (
@@ -122,76 +187,107 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     ));
     const hostJustChanged = !!(changes['hostId'] && changes['hostId'].previousValue !== changes['hostId'].currentValue);
 
-    if (this.show) {
+    if (this.show()) {
       this.cameraService.isViewActive.set(true);
       this.analyticService.isViewActive.set(true);
       this.scheduleService.isViewActive.set(true);
       this.hostService.isViewActive.set(true);
 
-      setTimeout(() => this.checkTitleOverflow(), 60);
-      setTimeout(() => this.checkTitleOverflow(), 300);
+      afterNextRender(() => this.checkTitleOverflow(), { injector: this.injector });
 
       if (showJustOpened || cameraJustChanged || hostJustChanged) {
-        this.lastEventImageUrl.set('');
-        this.liveWebRtcFrameUrl.set('');
-        this.tryCaptureLiveFrame();
-        setTimeout(() => this.tryCaptureLiveFrame(), 150);
-        this.fetchLastEventImage();
-        const fp = this.resolvedHostFingerprint;
-        if (fp) {
-          this.fetchHostInfoModels(fp);
-        }
-        this.scheduleService.getAllSchedules().subscribe();
-        this.listService.loadLists().subscribe();
+        this.releaseCameraSnapshot();
+        this.snapshotUrl.set('');
+        this.sceneRulePhaseNotice.set(null);
+        this.facade.loadDrawerDetails(this.camera()?.id, this.hostFingerprint());
       }
     } else {
-      this.cleanupWebRtcForDrawer();
+      this.releaseCameraSnapshot();
     }
   }
 
   ngOnDestroy(): void {
     this.titleResizeObserver?.disconnect();
-    this.cleanupWebRtcForDrawer();
+    this.notificationTimer?.unsubscribe();
+    this.copiedTimer?.unsubscribe();
+    this.releaseCameraSnapshot();
+    this.floatingDock.setRulePipDocked(false);
   }
 
   private cameraService = inject(CameraService);
   private scheduleService = inject(ScheduleService);
   private analyticService = inject(AnalyticService);
   private hostService = inject(HostService);
-  private eventRepository = inject(IEventRepository);
-  private websocketService = inject(WebsocketService);
-  private webRtcService = inject(WebRtcService);
-  private mediaFileService = inject(MediaFileService);
-  private listService = inject(ListService);
-  private reportTypeService = inject(ReportTypeService);
   public permissionsService = inject(PermissionsService);
+  public sceneRuleService = inject(SceneRuleService);
 
-  private drawerOffscreenVideo: HTMLVideoElement | null = null;
-  private activePeerConnection: RTCPeerConnection | null = null;
-
-  // Control inteligente de sesión WebRTC abierta exclusivamente por este drawer
-  readonly openedWebRtcForDrawer = signal<boolean>(false);
-
-  @Input() show: boolean = false;
-  @Input() camera: Camera | null = null;
-  @Input() hostId: string | null = null;
+  readonly show = input(false);
+  readonly camera = input<Camera | null>(null);
+  readonly hostId = input<string | null>(null);
 
   @Output() close = new EventEmitter<void>();
-  @Output() cameraUpdated = new EventEmitter<Camera>();
   @Output() cameraDeleted = new EventEmitter<Camera>();
+  /** Al restaurar la regla minimizada, el panel debe volver a abrirse con la cámara de esa regla. */
+  @Output() reopenRequest = new EventEmitter<{ camera: Camera; hostId: string | null }>();
 
   // Signals para analíticas, horarios y captura del último evento o frame WebRTC
   readonly analytics = this.analyticService.analytics;
   readonly schedules = this.scheduleService.schedules;
-  readonly lastEventImageUrl = signal<string>('');
-  readonly liveWebRtcFrameUrl = signal<string>('');
-  readonly analyticCanvasSnapshotUrl = signal<string>('');
+  /** Imagen de fondo de los lienzos: fotograma en vivo o, mientras llega, la captura del último evento. */
+  readonly snapshotUrl = this.facade.snapshotUrl;
 
   // Sub-drawer secundario de configuración de analítica
   readonly showAnalyticConfigDrawer = signal<boolean>(false);
+  readonly showSceneRuleDrawer = signal<boolean>(false);
+  /**
+   * El drawer de reglas está reducido a la ventana flotante (PiP) generando en segundo plano. El panel de la
+   * cámara se cierra (la página queda libre) pero la regla sigue viva: nada la cierra salvo resolverla en el modal.
+   * Estado compartido en `SceneRuleService` para que el layout acomode la campana y el PiP de monitoreo.
+   */
+  private readonly floatingDock = inject(FloatingDockService);
+  readonly sceneRuleMinimized = this.floatingDock.isRulePipDocked;
+  /**
+   * Cámara, host e imagen con los que se minimizó la regla: el panel puede abrirse para otras cámaras mientras
+   * tanto, y la regla no debe cambiar de cámara ni de imagen. Se libera al cerrar el drawer de reglas.
+   */
+  private pinnedRuleContext: { camera: Camera; host: string; imageUrl: string } | null = null;
+
+  // ── Marco del sub-drawer de Reglas de Escena: generación con IA, ventana flotante (PiP) y confirmaciones ──
+  /** Estado de la generación que informa el formulario (Prompt IA al crear o recompilar al editar). */
+  readonly ruleGeneration = signal<RuleGenerationStatus>(IDLE_RULE_GENERATION);
+  /** Confirmación pendiente: cancelar la generación en curso o salir perdiendo la respuesta de la IA. */
+  readonly ruleConfirmDialog = signal<'cancel-generation' | 'discard-response' | null>(null);
+  readonly isRuleGenerating = computed<boolean>(() => this.ruleGeneration().phase === 'compiling');
+  /** Ya hay una respuesta de la IA (propuestas) que se perdería al salir. */
+  readonly ruleHasAiResponse = computed<boolean>(() => this.ruleGeneration().proposals > 0);
+  readonly rulePipTitle = computed<string>(() => {
+    switch (this.ruleGeneration().phase) {
+      case 'compiling':
+        return 'Generando regla…';
+      case 'done':
+        return 'Regla generada';
+      case 'attention':
+        return 'La IA necesita tu atención';
+      default:
+        return '';
+    }
+  });
+  readonly rulePipSubtitle = computed<string>(() => {
+    const g = this.ruleGeneration();
+    return g.phase === 'compiling' ? `${g.elapsed} · Toca para abrir` : 'Toca para abrir';
+  });
+  readonly showSceneZonesDrawer = signal<boolean>(false);
+  readonly isSavingSceneZones = signal<boolean>(false);
+  readonly sceneZonesFeedback = signal<{ type: 'success' | 'danger' | 'warning'; text: string } | null>(null);
+  readonly sceneZonesErrorsByZone = signal<Record<number, string[]>>({});
+  readonly sceneZonesGeneralErrors = signal<string[]>([]);
+  readonly selectedSceneRuleForEdit = signal<Analytic | null>(null);
+  readonly selectedSceneRuleScheduleId = signal<string | null>(null);
+  readonly sceneRuleInitialMode = signal<'create' | 'edit' | 'zones'>('create');
+  readonly sceneRulePhaseNotice = signal<string | null>(null);
   readonly selectedAnalyticForConfig = signal<Analytic | null>(null);
-  readonly availableModels = signal<any>(null);
-  readonly isLoadingModels = signal<boolean>(false);
+  readonly availableModels = this.facade.availableModels;
+  readonly isLoadingModels = this.facade.isLoadingModels;
   readonly drawnGeometryData = signal<any>(null);
   readonly canvasGeometryType = signal<'polygon' | 'speed_quad' | 'line'>('polygon');
   readonly analyticFormState = signal<any>(null);
@@ -201,180 +297,406 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
   readonly validationMessage = signal<string | null>(null);
   readonly validationMessageType = signal<'warning' | 'danger' | 'success'>('warning');
   readonly activeErrorTarget = signal<'classes' | 'canvas' | 'prueba_movimiento' | string | null>(null);
+  /** Errores que se muestran bajo su propio componente (no arriba del drawer): lienzo y acciones programadas. */
+  readonly canvasError = signal<string | null>(null);
+  readonly actionsError = signal<string | null>(null);
+  /** Error del servidor atribuido a un campo del formulario: se muestra bajo ese campo, no arriba del drawer. */
+  readonly serverFieldError = signal<{ target: string; message: string } | null>(null);
+  private serverFieldErrorSnapshot: string | null = null;
   readonly hasAttemptedSubmitAnalytic = signal<boolean>(false);
   readonly hasUserModifiedCanvas = signal<boolean>(false);
-  private notificationTimeoutId: any = null;
+  private notificationTimer: Subscription | null = null;
 
   triggerErrorHighlight(target: 'classes' | 'canvas' | 'prueba_movimiento' | string): void {
     this.activeErrorTarget.set(target);
-    setTimeout(() => {
-      if (this.activeErrorTarget() === target) {
-        this.activeErrorTarget.set(null);
-      }
-    }, 2600);
+    timer(ERROR_HIGHLIGHT_MS)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (this.activeErrorTarget() === target) {
+          this.activeErrorTarget.set(null);
+        }
+      });
   }
 
   showNotification(message: string, type: 'warning' | 'danger' | 'success' = 'warning', durationMs: number = 10000): void {
-    if (this.notificationTimeoutId) {
-      clearTimeout(this.notificationTimeoutId);
-      this.notificationTimeoutId = null;
-    }
-
+    this.notificationTimer?.unsubscribe();
     this.validationMessage.set(message);
     this.validationMessageType.set(type);
-
-    this.notificationTimeoutId = setTimeout(() => {
-      this.validationMessage.set(null);
-      this.notificationTimeoutId = null;
-    }, durationMs);
+    this.notificationTimer = timer(durationMs).subscribe(() => this.validationMessage.set(null));
   }
 
   clearNotification(): void {
-    if (this.notificationTimeoutId) {
-      clearTimeout(this.notificationTimeoutId);
-      this.notificationTimeoutId = null;
-    }
+    this.notificationTimer?.unsubscribe();
     this.validationMessage.set(null);
+    this.canvasError.set(null);
+    this.actionsError.set(null);
+    this.serverFieldError.set(null);
+    this.serverFieldErrorSnapshot = null;
+  }
+
+  /**
+   * Coloca un error del servidor donde corresponde: bajo el lienzo, bajo el campo del formulario que lo causó o,
+   * si no se puede atribuir a un control, en el aviso general del drawer.
+   */
+  placeServerError(backendMsg: string, targetField: string | null): void {
+    if (!targetField) {
+      this.showNotification(`Error del Servidor: ${backendMsg}`, 'danger');
+      return;
+    }
+    if (targetField === 'actions') {
+      // Bajo el constructor de acciones; se va al editar las acciones
+      this.actionsError.set(backendMsg);
+      this.actionsBuilderComponent?.focusAction();
+      return;
+    }
+    this.triggerErrorHighlight(targetField);
+    if (targetField === 'canvas') {
+      this.canvasError.set(backendMsg);
+      return;
+    }
+    this.serverFieldError.set({ target: targetField, message: backendMsg });
+    this.serverFieldErrorSnapshot = JSON.stringify(this.analyticFormState() ?? null);
+    this.paramsFormComponent?.scrollToHighlightedField();
   }
 
   private isGeometryValid(): boolean {
-    const geoData = this.drawnGeometryData();
-    if (!geoData) return false;
+    return hasAnalyticShape(this.drawnGeometryData(), this.canvasGeometryType());
+  }
 
-    const type = this.canvasGeometryType();
-    if (type === 'line') {
-      const lines = geoData.lines || geoData.lineas || [];
-      if (!Array.isArray(lines) || lines.length === 0) return false;
-      return lines.some((l: any) => {
-        const pts = l.extreme_points || l.points || l.line || [];
-        return Array.isArray(pts) && pts.length >= 2;
-      });
-    } else if (type === 'speed_quad') {
-      const polygons = geoData.polygons || geoData.poligonos || [];
-      const quads = geoData.speed_quads || [];
-      const list = (Array.isArray(polygons) && polygons.length > 0) ? polygons : quads;
-      if (!Array.isArray(list) || list.length === 0) return false;
-      return list.some((p: any) => {
-        const pts = p.original_area || p.outer_area || p.points || [];
-        return Array.isArray(pts) && pts.length >= 3;
-      });
+  readonly sceneRuleRequiresZoneMessage =
+    'Necesitas crear al menos una zona de escena en esta cámara para poder crear reglas de escena.';
+
+  canCreateSceneRule(cam: Camera | null | undefined): boolean {
+    return this.getCameraZonesCount(cam) > 0;
+  }
+
+  openCreateSceneRule(): void {
+    if (!this.canCreateSceneRule(this.camera()) || this.sceneRuleMinimized()) {
+      return;
+    }
+    if (this.showAnalyticConfigDrawer()) {
+      this.closeAnalyticConfigDrawer();
+    }
+    if (this.showSceneZonesDrawer()) {
+      this.closeSceneZonesDrawer();
+    }
+    this.selectedSceneRuleForEdit.set(null);
+    this.selectedSceneRuleScheduleId.set(null);
+    this.sceneRuleInitialMode.set('create');
+    this.sceneRulePhaseNotice.set(null);
+    this.drawerError.set(null);
+    this.sceneZonesFeedback.set(null);
+    this.sceneZonesErrorsByZone.set({});
+    this.sceneZonesGeneralErrors.set([]);
+    this.loadCameraSnapshot();
+    this.scheduleService.getAllSchedules().subscribe();
+    this.ruleGeneration.set(IDLE_RULE_GENERATION);
+    this.ruleConfirmDialog.set(null);
+    this.showSceneRuleDrawer.set(true);
+  }
+
+  onSceneRuleMinimizedChange(minimized: boolean): void {
+    if (minimized) {
+      const cam = this.ruleDrawerCamera;
+      this.pinnedRuleContext = cam
+        ? { camera: cam, host: this.ruleDrawerHostFingerprint, imageUrl: this.ruleDrawerImageUrl }
+        : null;
+      this.floatingDock.setRulePipDocked(true);
+      // La regla queda en la ventana flotante y el panel de la cámara se cierra: la página principal queda libre
+      this.close.emit();
+      return;
+    }
+
+    this.floatingDock.setRulePipDocked(false);
+    // Lo abierto entretanto para otra cámara se cierra: el modal vuelve exactamente sobre el panel de su cámara
+    if (this.showAnalyticConfigDrawer()) {
+      this.closeAnalyticConfigDrawer();
+    }
+    if (this.showSceneZonesDrawer()) {
+      this.closeSceneZonesDrawer();
+    }
+    const pinned = this.pinnedRuleContext;
+    if (pinned && (!this.show() || this.camera()?.id !== pinned.camera.id)) {
+      this.reopenRequest.emit({ camera: pinned.camera, hostId: pinned.host || null });
+    }
+  }
+
+  /** La regla quedó fijada a otra cámara distinta de la que muestra ahora el panel (o el panel está cerrado). */
+  private get isRuleContextDetached(): boolean {
+    const pinned = this.pinnedRuleContext;
+    return !!pinned && (!this.show() || this.camera()?.id !== pinned.camera.id);
+  }
+
+  /** Cámara que recibe el drawer de reglas: la fijada al minimizar, o la del panel. */
+  get ruleDrawerCamera(): Camera | null {
+    return this.isRuleContextDetached ? this.pinnedRuleContext!.camera : this.camera();
+  }
+
+  /** Host que recibe el drawer de reglas: el fijado al minimizar, o el de la cámara actual. */
+  get ruleDrawerHostFingerprint(): string {
+    return this.isRuleContextDetached ? this.pinnedRuleContext!.host : this.hostFingerprint();
+  }
+
+  /** Imagen del lienzo de la regla: la que tenía al minimizar (se conserva igual) hasta que se recapture. */
+  get ruleDrawerImageUrl(): string {
+    return this.pinnedRuleContext?.imageUrl || this.snapshotUrl();
+  }
+
+  onRuleDrawerRecapture(): void {
+    if (this.pinnedRuleContext) {
+      this.pinnedRuleContext = { ...this.pinnedRuleContext, imageUrl: '' };
+    }
+    this.recaptureSnapshotForZones();
+  }
+
+  /** Hay una regla en la ventana flotante: no se puede abrir otra hasta resolverla. */
+  readonly sceneRuleBusyTitle = 'Hay una regla generándose en la ventana flotante. Ábrela para terminarla antes de crear o editar otra.';
+
+  private releaseMinimizedRule(): void {
+    this.floatingDock.setRulePipDocked(false);
+    this.pinnedRuleContext = null;
+  }
+
+  /** Zonas de la cámara de la regla (el lienzo del drawer de reglas es de solo lectura). */
+  /** Cancelar (cabecera): sin respuesta de la IA cierra; con respuesta pide confirmación; generando, minimiza. */
+  requestCloseSceneRule(): void {
+    if (this.isRuleGenerating()) {
+      this.minimizeSceneRule();
+      return;
+    }
+    if (this.ruleHasAiResponse()) {
+      this.ruleConfirmDialog.set('discard-response');
+      return;
+    }
+    this.closeSceneRuleDrawer();
+  }
+
+  minimizeSceneRule(event?: Event): void {
+    // El clic no debe llegar al marco: allí «tocar» el panel minimizado lo restaura
+    event?.stopPropagation();
+    if (this.isRuleGenerating() && !this.sceneRuleMinimized()) {
+      this.onSceneRuleMinimizedChange(true);
+    }
+  }
+
+  /** Minimizado, tocar cualquier parte de la ventana flotante lo vuelve a abrir (abierto no hace nada). */
+  restoreSceneRule(): void {
+    if (this.sceneRuleMinimized()) {
+      this.onSceneRuleMinimizedChange(false);
+    }
+  }
+
+  onRuleGenerationStatus(status: RuleGenerationStatus): void {
+    this.ruleGeneration.set(status);
+    // Si la generación se cancela mientras está minimizado no queda nada que mostrar en el PiP
+    if (status.phase === 'idle') {
+      this.restoreSceneRule();
+    }
+  }
+
+  /** El formulario pidió cancelar la generación: se pide confirmación (con el drawer visible). */
+  onRuleCancelRequested(): void {
+    this.restoreSceneRule();
+    this.ruleConfirmDialog.set('cancel-generation');
+  }
+
+  ruleConfirmAccepted(): void {
+    const kind = this.ruleConfirmDialog();
+    this.ruleConfirmDialog.set(null);
+    if (kind === 'cancel-generation') {
+      this.ruleParamsForm?.cancelCompile();
+    } else if (kind === 'discard-response') {
+      this.closeSceneRuleDrawer();
+    }
+  }
+
+  ruleConfirmDismissed(): void {
+    this.ruleConfirmDialog.set(null);
+  }
+
+  /** Esc en el drawer de reglas: cierra la confirmación abierta o aplica el cierre habitual. */
+  private handleSceneRuleEscape(): void {
+    if (this.ruleConfirmDialog()) {
+      this.ruleConfirmDialog.set(null);
+      return;
+    }
+    this.requestCloseSceneRule();
+  }
+
+  closeSceneRuleDrawer(): void {
+    this.releaseMinimizedRule();
+    this.releaseCameraSnapshot();
+    this.ruleGeneration.set(IDLE_RULE_GENERATION);
+    this.ruleConfirmDialog.set(null);
+    this.showSceneRuleDrawer.set(false);
+    this.selectedSceneRuleForEdit.set(null);
+    this.selectedSceneRuleScheduleId.set(null);
+    this.sceneZonesFeedback.set(null);
+    this.sceneZonesErrorsByZone.set({});
+    this.sceneZonesGeneralErrors.set([]);
+  }
+
+  onSceneRuleCreated(event: { response: SceneRuleCreateResponse; scheduleId: string | null }): void {
+    // La respuesta trae la analítica completa: entra al store sin recargar la lista (sus zonas faltantes y su
+    // validación pendiente ya las registró SceneRuleService.createRule)
+    const created = AnalyticMapper.toDomain(event.response.analytic);
+    this.analyticService.upsertAnalyticLocal(created);
+    if (event.scheduleId) {
+      this.assignAnalyticSchedule(created.id, event.scheduleId);
+    }
+
+    this.closeSceneRuleDrawer();
+
+    const missing = event.response.zonas_faltantes;
+    if (missing.length > 0) {
+      this.sceneRulePhaseNotice.set(
+        `Regla creada (inactiva). La regla usa zonas que la cámara no tiene: ${missing.join(', ')}. No avisará hasta que las dibuje.`
+      );
+    }
+  }
+
+  openEditSceneRule(analytic: Analytic): void {
+    if (this.sceneRuleMinimized()) {
+      return;
+    }
+    if (this.showAnalyticConfigDrawer()) {
+      this.closeAnalyticConfigDrawer();
+    }
+    if (this.showSceneZonesDrawer()) {
+      this.closeSceneZonesDrawer();
+    }
+    this.selectedSceneRuleForEdit.set(analytic);
+    this.sceneRuleInitialMode.set('edit');
+    this.sceneRulePhaseNotice.set(null);
+    this.drawerError.set(null);
+    this.sceneZonesFeedback.set(null);
+    this.sceneZonesErrorsByZone.set({});
+    this.sceneZonesGeneralErrors.set([]);
+
+    const matchedLocal = findScheduleForAnalytic(analytic, this.schedules());
+    this.selectedSceneRuleScheduleId.set(matchedLocal?.id || null);
+
+    this.loadCameraSnapshot();
+    this.scheduleService.getAllSchedules().subscribe({
+      next: schedules => {
+        const matched = findScheduleForAnalytic(analytic, schedules);
+        if (matched && this.selectedSceneRuleForEdit()?.id === analytic.id) {
+          this.selectedSceneRuleScheduleId.set(matched.id);
+        }
+      }
+    });
+
+    this.ruleGeneration.set(IDLE_RULE_GENERATION);
+    this.ruleConfirmDialog.set(null);
+    this.showSceneRuleDrawer.set(true);
+  }
+
+  onSceneRuleUpdated(event: SceneRuleUpdatedEvent): void {
+    const analyticId = event?.analyticId;
+    if (analyticId) {
+      const wasFailed = this.sceneRuleService.validationStatus()[analyticId]?.state === 'failed';
+      if (event.ruleOrModelChanged || wasFailed) {
+        this.sceneRuleService.markPendingAck(analyticId);
+      }
+
+      const selectedSchedObj = event.scheduleId
+        ? this.schedules().find(s => s.id === event.scheduleId) || null
+        : null;
+      this.assignAnalyticSchedule(analyticId, selectedSchedObj?.id ?? null);
+    }
+
+    this.closeSceneRuleDrawer();
+    this.facade.refreshAfterSceneRuleUpdate(this.camera()?.id, this.hostFingerprint());
+  }
+
+  onZonesSpecRowClick(event: Event): void {
+    if (!this.permissionsService.hasPermission('Cámaras', 'editar')) {
+      return;
+    }
+    event.stopPropagation();
+    this.openCameraZonesEditor();
+  }
+
+  openCameraZonesEditor(): void {
+    if (this.showAnalyticConfigDrawer()) {
+      this.closeAnalyticConfigDrawer();
+    }
+    // La regla minimizada sigue viva en su ventana flotante aunque se editen zonas de otra cámara
+    if (this.showSceneRuleDrawer() && !this.sceneRuleMinimized()) {
+      this.closeSceneRuleDrawer();
+    }
+    this.sceneRulePhaseNotice.set(null);
+    this.drawerError.set(null);
+    this.sceneZonesFeedback.set(null);
+    this.sceneZonesErrorsByZone.set({});
+    this.sceneZonesGeneralErrors.set([]);
+    this.sceneRuleInitialMode.set('zones');
+    this.sceneRuleService.prefetchCatalog();
+    this.loadCameraSnapshot();
+    this.showSceneZonesDrawer.set(true);
+  }
+
+  closeSceneZonesDrawer(): void {
+    this.releaseCameraSnapshot();
+    this.showSceneZonesDrawer.set(false);
+    this.sceneZonesFeedback.set(null);
+    this.sceneZonesErrorsByZone.set({});
+    this.sceneZonesGeneralErrors.set([]);
+  }
+
+  recaptureSnapshot(): void {
+    this.loadCameraSnapshot();
+  }
+
+  recaptureSnapshotForZones(): void {
+    this.recaptureSnapshot();
+  }
+
+  getCurrentCameraSceneZones(): SceneZoneMap | null {
+    return this.camera()?.sceneZones ?? null;
+  }
+
+  onSaveSceneZones(event: SceneZonesSaveEvent): void {
+    const camId = this.camera()?.id;
+    if (!camId) return;
+
+    this.sceneZonesFeedback.set(null);
+    this.sceneZonesErrorsByZone.set({});
+    this.sceneZonesGeneralErrors.set([]);
+    this.isSavingSceneZones.set(true);
+
+    this.facade.saveSceneZones(camId, event.sceneZones, event.renames, this.hostFingerprint(), {
+      onSavedAndClosed: () => {
+        this.isSavingSceneZones.set(false);
+        this.closeSceneZonesDrawer();
+      },
+      onRenameWarning: text => {
+        this.isSavingSceneZones.set(false);
+        this.sceneZonesFeedback.set({ type: 'warning', text });
+      },
+      onValidationError: (byZone, general, text) => {
+        this.isSavingSceneZones.set(false);
+        this.sceneZonesErrorsByZone.set(byZone);
+        this.sceneZonesGeneralErrors.set(general);
+        this.sceneZonesFeedback.set({ type: 'danger', text });
+      }
+    });
+  }
+
+  dismissSceneRulePhaseNotice(): void {
+    this.sceneRulePhaseNotice.set(null);
+  }
+
+  onEditAnalyticClick(analytic: Analytic): void {
+    if (isSceneRuleAnalytic(analytic)) {
+      this.openEditSceneRule(analytic);
     } else {
-      // 'polygon' (Objeto en área, permanencia, aglomeración, etc.)
-      const polygons = geoData.polygons || geoData.poligonos || [];
-      if (!Array.isArray(polygons) || polygons.length === 0) return false;
-      return polygons.some((p: any) => {
-        const pts = p.original_area || p.outer_area || p.points || [];
-        return Array.isArray(pts) && pts.length >= 3;
-      });
+      this.openEditAnalytic(analytic);
     }
-  }
-
-  get cameraSnapshotUrl(): string {
-    // Orden de prioridad estricto:
-    // 1. CAPTURA CONGELADA: Imagen única establecida para la sesión del lienzo
-    if (this.analyticCanvasSnapshotUrl()) {
-      return this.analyticCanvasSnapshotUrl();
-    }
-    // 2. WEBRTC: Captura en tiempo real del video WebRTC activo
-    if (this.liveWebRtcFrameUrl()) {
-      return this.liveWebRtcFrameUrl();
-    }
-    // 3. EVENTO: Foto del último evento registrado si no hay WebRTC activo
-    if (this.lastEventImageUrl()) {
-      return this.lastEventImageUrl();
-    }
-    if (!this.camera) return '';
-    const cam = this.camera as any;
-    // 4. Fallback de propiedades de la cámara
-    return cam.lastSnapshotUrl || cam.snapshotUrl || cam.urlImg || cam.snapshot || cam.lastEventImg || '';
-  }
-
-  tryCaptureLiveFrame(): boolean {
-    if (!this.camera || this.liveWebRtcFrameUrl()) return false;
-    const frameDataUrl = this.captureWebRtcFrameForCamera(this.camera);
-    if (frameDataUrl && frameDataUrl.length > 5000) {
-      this.liveWebRtcFrameUrl.set(frameDataUrl);
-      this.analyticCanvasSnapshotUrl.set(frameDataUrl);
-      console.log(`[CameraDetailDrawer] ✅ Fotograma WebRTC capturado exitosamente para cámara "${this.camera.name}" (${frameDataUrl.length} bytes).`);
-      if (this.openedWebRtcForDrawer()) {
-        console.log(`[CameraDetailDrawer] Deteniendo stream WebRTC exclusivo del drawer (webrtc_stop)...`);
-        this.cleanupWebRtcForDrawer();
-      } else {
-        console.log(`[CameraDetailDrawer] Stream WebRTC global preservado ininterrumpido.`);
-      }
-      return true;
-    }
-    return false;
-  }
-
-  private captureWebRtcFrameForCamera(cam: Camera): string | null {
-    if (!cam) return null;
-
-    // 1. Prioridad absoluta al video offscreen creado exclusivamente para la conexión WebRTC de este drawer
-    if (this.drawerOffscreenVideo && this.drawerOffscreenVideo.videoWidth > 0 && this.drawerOffscreenVideo.videoHeight > 0) {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = this.drawerOffscreenVideo.videoWidth;
-        canvas.height = this.drawerOffscreenVideo.videoHeight;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(this.drawerOffscreenVideo, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-          if (dataUrl && dataUrl.length > 5000) {
-            console.log(`[CameraDetailDrawer] Captura en vivo obtenida exitosamente desde drawerOffscreenVideo (${canvas.width}x${canvas.height}).`);
-            return dataUrl;
-          }
-        }
-      } catch (err) {
-        console.warn('[CameraDetailDrawer] Error capturando de drawerOffscreenVideo:', err);
-      }
-    }
-
-    // 2. Fallback: Buscar otros elementos de video activos en el DOM
-    const camName = (cam.name || '').trim().toLowerCase();
-    const camId = (cam.id || '').trim().toLowerCase();
-    const videoElements = Array.from(document.querySelectorAll('video')) as HTMLVideoElement[];
-
-    for (const video of videoElements) {
-      if (video && video !== this.drawerOffscreenVideo && video.videoWidth > 0 && video.videoHeight > 0) {
-        const dataCamId = (video.getAttribute('data-camera-id') || '').trim().toLowerCase();
-        const dataCamName = (video.getAttribute('data-camera-name') || '').trim().toLowerCase();
-        const videoId = (video.id || '').toLowerCase();
-        const slotEl = video.closest('.grid-slot-cell, .occupied-slot-content, .grid-slot-card, .vms-slot-card, .camera-card, .main-content-layout, [data-id]');
-        const textContent = (slotEl?.textContent || '').toLowerCase();
-
-        const isMatch =
-          (dataCamId && (dataCamId === camId || dataCamId.includes(camId))) ||
-          (dataCamName && (dataCamName === camName || dataCamName.includes(camName))) ||
-          (videoId && (videoId.includes(camId) || videoId.includes(camName))) ||
-          (textContent && (textContent.includes(camName) || textContent.includes(camId)));
-
-        if (isMatch) {
-          try {
-            const canvas = document.createElement('canvas');
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-              const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-              if (dataUrl && dataUrl.length > 5000) {
-                console.log(`[CameraDetailDrawer] Captura obtenida desde elemento de video DOM secundario (${canvas.width}x${canvas.height}).`);
-                return dataUrl;
-              }
-            }
-          } catch (err) {
-            console.warn('[CameraDetailDrawer] Error capturando canvas WebRTC:', err);
-          }
-        }
-      }
-    }
-    return null;
   }
 
   openCreateAnalytic(): void {
-    this.liveWebRtcFrameUrl.set('');
-    this.analyticCanvasSnapshotUrl.set('');
+    this.sceneRulePhaseNotice.set(null);
     this.selectedAnalyticForConfig.set(null);
     this.selectedScheduleId.set(null);
     this.hasAttemptedSubmitAnalytic.set(false);
@@ -382,71 +704,13 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     this.clearNotification();
     this.canvasGeometryType.set('polygon'); // Reset a Polígono por defecto para nueva analítica
     this.drawnGeometryData.set(null);
-    this.ensureWebRtcConnectionForCamera();
+    this.loadCameraSnapshot();
     this.showAnalyticConfigDrawer.set(true);
-    this.fetchLastEventImage();
     this.scheduleService.getAllSchedules().subscribe();
-    if (this.camera?.hostFingerprint) {
-      this.fetchHostInfoModels(this.camera.hostFingerprint);
+    const fp = this.hostFingerprint();
+    if (fp) {
+      this.fetchHostInfoModels(fp);
     }
-  }
-
-  private isLiveVideoPresentInDom(camId: string): boolean {
-    if (!camId) return false;
-    const camIdLower = camId.toLowerCase().trim();
-    const videoElements = Array.from(document.querySelectorAll('video')) as HTMLVideoElement[];
-    return videoElements.some(video => {
-      if (video && video.videoWidth > 0 && video.videoHeight > 0) {
-        const dataCamId = (video.getAttribute('data-camera-id') || '').trim().toLowerCase();
-        const videoId = (video.id || '').toLowerCase();
-        const slotEl = video.closest('.grid-slot-cell, .occupied-slot-content, .grid-slot-card, .vms-slot-card, .camera-card, [data-id]');
-        const textContent = (slotEl?.textContent || '').toLowerCase();
-        return (dataCamId && dataCamId.includes(camIdLower)) ||
-               (videoId && videoId.includes(camIdLower)) ||
-               (textContent && textContent.includes(camIdLower));
-      }
-      return false;
-    });
-  }
-
-  private tryCaptureLiveFrameWithRetry(maxRetries: number = 60, delayMs: number = 300): void {
-    if (this.liveWebRtcFrameUrl()) return;
-
-    const success = this.tryCaptureLiveFrame();
-
-    if (!success && maxRetries > 0) {
-      setTimeout(() => {
-        if (!this.liveWebRtcFrameUrl() && (this.showAnalyticConfigDrawer() || this.show)) {
-          this.tryCaptureLiveFrameWithRetry(maxRetries - 1, delayMs);
-        }
-      }, delayMs);
-    } else if (!success) {
-      console.warn(`[CameraDetailDrawer] Tiempo límite de espera alcanzado para captura WebRTC. Emitiendo webrtc_stop y conservando imagen de respaldo.`);
-      this.cleanupWebRtcForDrawer();
-    }
-  }
-
-
-
-
-
-  private calculateAnalysisZone(p1: { x: number; y: number }, p2: { x: number; y: number }, halfWidth: number): { x: number; y: number }[] {
-    if (!p1 || !p2) return [];
-    const vx = p2.x - p1.x;
-    const vy = p2.y - p1.y;
-    const len = Math.hypot(vx, vy);
-    if (len === 0) return [p1, p1, p2, p2];
-    const nx = -vy / len;
-    const ny = vx / len;
-    const hw = halfWidth > 0 ? halfWidth : 20;
-    const ox = nx * hw;
-    const oy = ny * hw;
-    return [
-      { x: Math.round(p1.x - ox), y: Math.round(p1.y - oy) },
-      { x: Math.round(p1.x + ox), y: Math.round(p1.y + oy) },
-      { x: Math.round(p2.x + ox), y: Math.round(p2.y + oy) },
-      { x: Math.round(p2.x - ox), y: Math.round(p2.y - oy) }
-    ];
   }
 
   onGeometryChanged(data: any): void {
@@ -454,18 +718,26 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     if (data?.hasUserModified) {
       this.hasUserModifiedCanvas.set(true);
     }
+    if (this.canvasError() && this.isGeometryValid()) {
+      this.canvasError.set(null);
+    }
   }
 
   readonly maxAreas = signal<number>(10);
 
   onAnalyticFormChanged(data: any): void {
     this.analyticFormState.set(data);
+    // El error del servidor bajo un campo se va en cuanto el usuario cambia algo del formulario
+    if (this.serverFieldError() && JSON.stringify(data ?? null) !== this.serverFieldErrorSnapshot) {
+      this.serverFieldError.set(null);
+      this.serverFieldErrorSnapshot = null;
+    }
     if (data?.maxAreas) {
       this.maxAreas.set(data.maxAreas);
     }
   }
 
-  onCanvasDirectionChanged(direction: 'Bidireccional' | 'De A a B' | 'De B a A'): void {
+  onCanvasDirectionChanged(direction: LineDirection): void {
     if (this.paramsFormComponent) {
       this.paramsFormComponent.selectDirection(direction);
     } else {
@@ -481,50 +753,9 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
 
   onActionsChanged(actions: any): void {
     this.analyticActionsState.set(actions);
-  }
-
-  toggleScheduleSelection(scheduleId: string): void {
-    this.selectedScheduleId.update(current => current === scheduleId ? null : scheduleId);
-  }
-
-  clearScheduleSelection(): void {
-    this.selectedScheduleId.set(null);
-  }
-
-  /** Nombre legible del tipo de reporte para los logs de depuración ("Nombre (id)" o solo el id si no está en caché). */
-  private describeReportType(id: string | null | undefined): string {
-    if (!id) return '-';
-    const reportType = this.reportTypeService.findAnyCachedReportType(id);
-    return reportType ? `${reportType.name} (${id})` : id;
-  }
-
-  /**
-   * Desplaza la vista hasta el selector de la acción programada indicada (o al primero con advertencia).
-   * Con `focusDomain`, enfoca el input de dominio de Azor Panel de esa acción.
-   */
-  private scrollToActionTrigger(actionKey?: string, focusDomain: boolean = false): void {
-    setTimeout(() => {
-      const actionSelector = `app-analytic-actions-builder [data-action-index="${actionKey}"]`;
-      if (actionKey !== undefined && focusDomain) {
-        const domainInput = document.querySelector(`${actionSelector} app-send-to-api-action input`) as HTMLInputElement | null;
-        if (domainInput) {
-          domainInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          domainInput.focus({ preventScroll: true });
-          return;
-        }
-      }
-      const specificTrigger = actionKey !== undefined
-        ? document.querySelector(`${actionSelector} .btn-target-selector-trigger`) as HTMLElement | null
-        : null;
-      const target = specificTrigger
-        || document.querySelector('app-analytic-actions-builder .btn-target-selector-trigger.is-warning') as HTMLElement | null;
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      } else {
-        const actionsBuilderEl = document.querySelector('app-analytic-actions-builder') as HTMLElement | null;
-        actionsBuilderEl?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      }
-    }, 60);
+    if (this.actionsError()) {
+      this.actionsError.set(null);
+    }
   }
 
   submitAnalyticForm(sendToApiVerified: boolean = false): void {
@@ -539,10 +770,12 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     if (this.paramsFormComponent) {
       const validation = this.paramsFormComponent.validateAllParams();
       if (!validation.valid) {
+        // Cada error (clases, numéricos, listas) se muestra bajo su propio control en el formulario; aquí solo se
+        // resalta y se lleva a la vista el campo, sin repetir el mensaje arriba del drawer.
         if (validation.target) {
           this.triggerErrorHighlight(validation.target);
-        }
-        if (validation.message) {
+          this.paramsFormComponent?.scrollToHighlightedField();
+        } else if (validation.message) {
           this.showNotification(validation.message, 'warning');
         }
         return;
@@ -554,18 +787,19 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
       this.triggerErrorHighlight('canvas');
       const geoType = this.canvasGeometryType();
       const label = geoType === 'line' ? 'la línea de cruce' : 'el polígono o zona de análisis';
-      this.showNotification(`Por favor, dibuja ${label} en el lienzo antes de guardar.`, 'warning');
+      // Bajo el lienzo, no arriba del drawer; se va solo en cuanto hay una geometría válida
+      this.canvasError.set(`Por favor, dibuja ${label} en el lienzo antes de guardar.`);
       return;
     }
 
     // 3. Validar Cámara Asignada
-    if (!this.camera?.id) {
+    if (!this.camera()?.id) {
       this.showNotification('No se ha especificado una cámara válida para asociar la analítica.', 'danger');
       return;
     }
 
     // 4. Validar Fingerprint de Nodo
-    const hostFp = this.resolvedHostFingerprint;
+    const hostFp = this.hostFingerprint();
     if (!hostFp) {
       this.showNotification('No se pudo determinar el Fingerprint del Nodo asociado a la cámara.', 'danger');
       return;
@@ -581,463 +815,77 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     const invalidAction = actionsValidation.invalid;
 
     // Algún dominio aún se está escribiendo o verificando: se espera y se reintenta una sola vez
-    if (!sendToApiVerified && actionsValidation.pendingSendToApi && !invalidAction) {
+    const builder = this.actionsBuilderComponent;
+    if (!sendToApiVerified && actionsValidation.pendingSendToApi && !invalidAction && builder) {
       this.isSubmittingAnalytic.set(true);
-      // setTimeout: se reintenta después de que la acción haya emitido el endpoint del dominio resuelto
-      const retry = () => setTimeout(() => {
+      builder.whenSendToApiSettled().subscribe(() => {
         this.isSubmittingAnalytic.set(false);
         this.submitAnalyticForm(true);
       });
-      const wait$ = this.actionsBuilderComponent?.waitForSendToApiChecks();
-      if (wait$) {
-        wait$.subscribe({ complete: retry, error: retry });
-      } else {
-        retry();
-      }
       return;
     }
 
     if (invalidAction) {
-      this.showNotification(SCHEDULED_ACTION_ERROR_MESSAGES[invalidAction.reason], 'warning');
+      // Bajo el constructor de acciones; se va solo al corregir las acciones
+      this.actionsError.set(SCHEDULED_ACTION_ERROR_MESSAGES[invalidAction.reason]);
       const isDomainProblem = ['missing-domain', 'invalid-domain', 'unreachable-domain'].includes(invalidAction.reason);
-      this.scrollToActionTrigger(invalidAction.key, isDomainProblem);
+      this.actionsBuilderComponent?.focusAction(invalidAction.key, isDomainProblem);
       return;
     }
 
     // Tras esperar, un dominio que sigue sin verificarse no permite guardar un endpoint sin confirmar
     if (actionsValidation.pendingSendToApi) {
-      this.showNotification('Verificando el dominio de «Enviar a API». Intenta de nuevo.', 'warning');
+      this.actionsError.set(SEND_TO_API_PENDING_MESSAGE);
       return;
     }
 
     this.isSubmittingAnalytic.set(true);
 
-    const activeSchedId = this.selectedScheduleId();
-    let selectedSchedObj: Schedule | undefined = undefined;
-    let selectedSchedName = 'Sin horario';
-
-    if (activeSchedId) {
-      selectedSchedObj = this.schedules().find(s => s.id === activeSchedId);
-      if (selectedSchedObj) {
-        selectedSchedName = selectedSchedObj.name;
-      }
-    }
-
     const editingAnalytic = this.selectedAnalyticForConfig();
+    const selectedSchedObj = this.schedules().find(s => s.id === this.selectedScheduleId());
+    const cam = this.camera()!;
 
-    const currentZoneWidth = formState?.detection_params?.zona_analisis ?? formState?.specific_params?.zona_analisis ?? 40;
-    const halfW = Number(currentZoneWidth) / 2;
-    const currentDirection = formState?.str_direction || formState?.specific_params?.str_direction || 'Bidireccional';
-
-    let cleanGeometricObjects: any;
-    if (editingAnalytic && !this.hasUserModifiedCanvas() && editingAnalytic.geometricObjects) {
-      cleanGeometricObjects = {
-        ...editingAnalytic.geometricObjects,
-        ...(this.canvasGeometryType() === 'line' && Array.isArray(editingAnalytic.geometricObjects['lines'])
-          ? {
-              lines: editingAnalytic.geometricObjects['lines'].map((l: any) => ({
-                ...l,
-                str_direction: currentDirection
-              }))
-            }
-          : {})
-      };
-    } else {
-      const rawGeo = this.drawnGeometryData();
-      cleanGeometricObjects = {
-        ...(rawGeo?.canvas_resolution ? { canvas_resolution: rawGeo.canvas_resolution } : {}),
-        polygons: Array.isArray(rawGeo?.polygons) ? rawGeo.polygons.map((p: any) => {
-          const cleaned = { ...p };
-          delete cleaned.camera_id;
-          return cleaned;
-        }) : [],
-        lines: Array.isArray(rawGeo?.lines) ? rawGeo.lines.map((l: any) => {
-          const pts = l.extreme_points || l.points || [];
-          const p1 = pts[0] || { x: 0, y: 0 };
-          const p2 = pts[1] || p1;
-          const freshAnalysisZone = this.calculateAnalysisZone(p1, p2, halfW);
-
-          return {
-            ...l,
-            camera_id: l.camera_id || this.camera?.id || '',
-            str_direction: currentDirection,
-            analysis_zone: freshAnalysisZone
-          };
-        }) : []
-      };
-    }
-
-    // Calcular estado inicial inteligente según horario
-    let calculatedStatus: 'active' | 'inactive';
-    if (selectedSchedObj) {
-      calculatedStatus = this.scheduleService.isScheduleActive(selectedSchedObj) ? 'active' : 'inactive';
-    } else if (editingAnalytic) {
-      calculatedStatus = editingAnalytic.status === 'active' ? 'active' : 'inactive';
-    } else {
-      calculatedStatus = 'active';
-    }
-
-    const analyticParameters: any = {
-      Modelo: formState?.model || formState?.specific_params?.['Modelo'] || 'dependencias/weights/objetc_detection/yolo26m.pt',
-      ...formState?.tracker,
-      ...formState?.detection_params,
-      ...formState?.specific_params,
-    };
-
-    delete analyticParameters.scale_area;
-    delete analyticParameters.str_direction;
-
-    if (selectedSchedObj && selectedSchedName && selectedSchedName.trim().toLowerCase() !== 'sin horario') {
-      analyticParameters.horario = selectedSchedName;
-    }
-
-    const payload: any = {
-      camera_id: this.camera?.id || '',
-      fingerprint_host: hostFp,
-      target_cameras: [{ camera_id: this.camera?.id || '', camera_name: this.camera?.name || '' }],
-      analytic_type: formState?.analytic_type || 'Objeto en area',
-      analytic_status: calculatedStatus,
-      detection_classes: classes,
-      parameters: analyticParameters,
-      geometric_objects: cleanGeometricObjects,
-      acciones: this.analyticActionsState() || {}
-    };
-
-    if (editingAnalytic) {
-      payload.analytic_id = editingAnalytic.id;
-    }
-
-    const modeLabel = editingAnalytic ? 'EDIT ANALYTIC' : 'CREATE ANALYTIC';
-    const methodStr = editingAnalytic ? 'PUT' : 'POST';
-    const endpointUrl = editingAnalytic 
-      ? `/frontend/analytics/${editingAnalytic.id}`
-      : `/frontend/analytics/`;
-
-    console.group(`🔍 [DEBUG ${modeLabel}] Enviando petición al Backend (${methodStr} ${endpointUrl})`);
-    console.log('📌 Modo de Operación:', modeLabel);
-    console.log('📹 Cámara Target:', { id: this.camera?.id, name: this.camera?.name });
-    console.log('🔑 Fingerprint Host:', hostFp);
-    if (editingAnalytic) {
-      console.log('🆔 Analytic ID:', editingAnalytic.id);
-    }
-    console.log('🏷️ Tipo de Analítica:', payload.analytic_type);
-    console.log('🤖 Modelo de IA (Path enviado):', payload.parameters['Modelo']);
-    console.log('📋 Clases a Monitorear (Resumen):', classes);
-    console.table(payload.detection_classes);
-    console.log('⚙️ Parámetros Generales y Específicos:', payload.parameters);
-    console.log('📐 Objetos Geométricos (Lienzo):', payload.geometric_objects);
-    console.log('⚡ Acciones / Triggers:', payload.acciones);
-    console.log('📦 Payload JSON Completo Transmitido:', JSON.stringify(payload, null, 2));
-    console.groupEnd();
-
-    // ── DEBUGGER ESPECÍFICO DE ACCIONES: ENVIADAS AL BACKEND ──
-    console.group('%c🚀 [DEBUG ACCIONES ENVIADAS]', 'background: #2563eb; color: #fff; font-weight: bold; font-size: 11px; padding: 3px 8px; border-radius: 4px;');
-    console.log('📌 Endpoint:', `${methodStr} ${endpointUrl}`);
-    if (payload.acciones && Object.keys(payload.acciones).length > 0) {
-      console.table(
-        Object.entries(payload.acciones).map(([key, val]: [string, any]) => ({
-          'Key': key,
-          'Tipo Backend': val?.tipo,
-          'Estado': val?.accion?.estado || '-',
-          'Analítica Objetivo': val?.accion?.analitica || '-',
-          'Tipo de Reporte': this.describeReportType(val?.accion?.id_report_type),
-          'Detalle Acción': JSON.stringify(val?.accion)
-        }))
-      );
-      console.log('📦 Payload acciones transmitido:', payload.acciones);
-    } else {
-      console.log('ℹ️ Sin acciones automatizadas configuradas en esta analítica.');
-    }
-    console.groupEnd();
-
-    const request$ = editingAnalytic
-      ? this.analyticService.updateAnalytic(editingAnalytic.id, payload)
-      : this.analyticService.registerAnalytic(payload);
-
-    request$.subscribe({
-      next: (res) => {
-        console.group(`✅ [DEBUG ${modeLabel} SUCCESS] Respuesta del Servidor (Status 20x)`);
-        console.log('📥 Respuesta del Backend:', res);
-        console.groupEnd();
-
-        // ── DEBUGGER ESPECÍFICO DE ACCIONES: CONFIRMADAS POR EL BACKEND ──
-        console.group('%c📥 [DEBUG ACCIONES CONFIRMADAS]', 'background: #059669; color: #fff; font-weight: bold; font-size: 11px; padding: 3px 8px; border-radius: 4px;');
-        const returnedAcciones = res?.acciones || res?.data?.acciones || res?.analytic?.acciones || res?.parameters?.acciones;
-        if (returnedAcciones && Object.keys(returnedAcciones).length > 0) {
-          console.table(
-            Object.entries(returnedAcciones).map(([key, val]: [string, any]) => ({
-              'Key': key,
-              'Tipo Backend': val?.tipo,
-              'Estado': val?.accion?.estado || '-',
-              'Analítica Objetivo': val?.accion?.analitica || '-',
-              'Tipo de Reporte': this.describeReportType(val?.accion?.id_report_type),
-              'Detalle Acción': JSON.stringify(val?.accion)
-            }))
-          );
-          console.log('⚡ Acciones confirmadas en backend:', returnedAcciones);
-        } else {
-          console.log('ℹ️ Petición exitosa. Respuesta recibida del backend:', res);
-        }
-        console.groupEnd();
-
-        this.isSubmittingAnalytic.set(false);
-        this.closeAnalyticConfigDrawer();
-
-        const analyticId = editingAnalytic?.id || res?.analytic_id || res?.id || res?.data?.analytic_id;
-        if (analyticId) {
-          const currentScheds = this.getSchedulesForAnalytic(analyticId);
-          const currentSchedId = currentScheds.length > 0 ? currentScheds[0].id : null;
-          const newSchedId = selectedSchedObj ? selectedSchedObj.id : null;
-
-          if (currentSchedId !== newSchedId) {
-            for (const oldSched of currentScheds) {
-              if (!selectedSchedObj || oldSched.id !== selectedSchedObj.id) {
-                this.toggleScheduleAssociation(oldSched, analyticId, false);
-              }
-            }
-            if (selectedSchedObj) {
-              this.toggleScheduleAssociation(selectedSchedObj, analyticId, true);
-            }
-          }
-        }
-
-        if (hostFp) {
-          this.analyticService.getAnalyticsByHost(hostFp, true).subscribe();
-        }
+    this.facade.saveTraditionalAnalytic(
+      {
+        form: formState,
+        camera: cam,
+        hostFingerprint: hostFp,
+        geometryType: this.canvasGeometryType(),
+        drawnGeometry: this.drawnGeometryData(),
+        editing: editingAnalytic,
+        keepSavedGeometry: !this.hasUserModifiedCanvas(),
+        selectedSchedule: selectedSchedObj,
+        actions: this.analyticActionsState() || {}
       },
-      error: (err) => {
-        console.group(`❌ [DEBUG ${modeLabel} ERROR] Fallo al enviar petición de analítica`);
-        console.error('Status Code:', err.status, err.statusText);
-        console.error('Cuerpo del Error Backend:', err.error);
-        console.error('Detalles del Error:', err);
-        console.groupEnd();
-
-        this.isSubmittingAnalytic.set(false);
-
-        // EXTRAER MENSAJE DE ERROR DEL BACKEND Y MANTENER EL PANEL ABIERTO
-        let backendMsg = 'Error al guardar la analítica en el servidor.';
-        if (err.error) {
-          if (typeof err.error === 'string') {
-            backendMsg = err.error;
-          } else if (err.error.detail) {
-            if (Array.isArray(err.error.detail)) {
-              backendMsg = err.error.detail.map((d: any) => d?.msg || JSON.stringify(d)).join('. ');
-            } else {
-              backendMsg = typeof err.error.detail === 'string' ? err.error.detail : JSON.stringify(err.error.detail);
-            }
-          } else if (err.error.message) {
-            backendMsg = err.error.message;
-          }
-        } else if (err.message) {
-          backendMsg = err.message;
+      {
+        onSuccess: () => {
+          this.isSubmittingAnalytic.set(false);
+          this.closeAnalyticConfigDrawer();
+        },
+        onServerError: (backendMsg, targetField) => {
+          this.isSubmittingAnalytic.set(false);
+          this.placeServerError(backendMsg, targetField);
         }
-
-        const mapErrorToTarget = (msg: string): string | null => {
-          const lower = msg.toLowerCase();
-          if (lower.includes('prueba_movimiento')) return 'prueba_movimiento';
-          if (lower.includes('tiempo_permanencia') || (lower.includes('tiempo') && lower.includes('permanencia'))) return 'tiempo_permanencia';
-          if (lower.includes('validaciones') || lower.includes('n_validaciones')) return 'n_validaciones';
-          if (lower.includes('escala_orbita') || lower.includes('orbita')) return 'escala_orbita';
-          if (lower.includes('n_detecciones') || lower.includes('detecciones')) return 'n_detecciones';
-          if (lower.includes('humbral_maximo')) return 'humbral_maximo';
-          if (lower.includes('humbral_minmo') || lower.includes('humbral_minimo')) return 'humbral_minimo';
-          if (lower.includes('n_objetos') || lower.includes('objetos')) return 'n_objetos';
-          if (lower.includes('consecutive_frames_matched') || lower.includes('consecutive_frames') || lower.includes('consecutive')) return 'consecutive_frames_matched';
-          if (lower.includes('tiempo_descenso') || lower.includes('descenso')) return 'tiempo_descenso';
-          if (lower.includes('similitud')) return 'similitud';
-          if (lower.includes('embeding') || lower.includes('embedding')) return 'n_embeddings';
-          if (lower.includes('minimo_personas') || lower.includes('personas')) return 'minimo_personas';
-          if (lower.includes('densidad')) return 'densidad';
-          if (lower.includes('tiempo_abandono') || lower.includes('abandono')) return 'tiempo_abandono';
-          if (lower.includes('max_speed') || lower.includes('velocidad') || lower.includes('speed')) return 'max_speed';
-          if (lower.includes('distancia_a_b')) return 'distancia_a_b';
-          if (lower.includes('distancia_b_c')) return 'distancia_b_c';
-          if (lower.includes('min_points')) return 'min_points_for_speed';
-          if (lower.includes('postura') || lower.includes('confianza_postura')) return 'confianza_postura';
-          if (lower.includes('list_id') || lower.includes('lista')) return 'list_id';
-          if (lower.includes('confianza')) return 'confianza_rf';
-          if (lower.includes('aforo_maximo') || lower.includes('aforo')) return 'aforo_maximo';
-          if (lower.includes('clase') || lower.includes('class')) return 'classes';
-          if (lower.includes('geometric') || lower.includes('poligono') || lower.includes('linea') || lower.includes('area')) return 'canvas';
-          return null;
-        };
-
-        const targetField = mapErrorToTarget(backendMsg);
-        if (targetField) {
-          this.triggerErrorHighlight(targetField);
-        }
-
-        this.showNotification(`Error del Servidor: ${backendMsg}`, 'danger');
       }
-    });
+    );
   }
 
-  fetchLastEventImage(): void {
-    if (!this.camera?.name && !this.camera?.id) return;
-    const camNames = [this.camera.name, this.camera.id].filter((v): v is string => !!v && v.trim().length > 0);
-
-    this.eventRepository.search({
-      search: '',
-      camaras: camNames,
-      analiticas: [],
-      objetos: [],
-      timestampDesde: null,
-      timestampHasta: null
-    }, 1, 10).subscribe({
-      next: (res) => {
-        if (res.records && res.records.length > 0) {
-          const withImg = res.records.find(r => !!(r.imgMinioObjectName || r.urlImg));
-          if (withImg) {
-             const rawTarget = withImg.imgMinioObjectName || withImg.urlImg;
-            if (rawTarget) {
-              this.mediaFileService.getFileUrl(rawTarget).subscribe(resolvedUrl => {
-                if (resolvedUrl) {
-                  this.lastEventImageUrl.set(resolvedUrl);
-                  if (!this.liveWebRtcFrameUrl() && !this.analyticCanvasSnapshotUrl()) {
-                    this.analyticCanvasSnapshotUrl.set(resolvedUrl);
-                  }
-                }
-              });
-            }
-          }
-        }
-      },
-      error: (err) => {
-        console.warn('[CameraDetailDrawer] No se pudo consultar la captura del último evento:', err);
-      }
-    });
-
-    // Fallback inmediato si el objeto cámara ya contiene una imagen/snapshot
-    const cam = this.camera as any;
-    const fallbackRaw = cam?.lastSnapshotUrl || cam?.snapshotUrl || cam?.urlImg || cam?.snapshot || cam?.lastEventImg;
-    if (fallbackRaw && !this.lastEventImageUrl()) {
-      this.mediaFileService.getFileUrl(fallbackRaw).subscribe(resolvedUrl => {
-        if (resolvedUrl && !this.lastEventImageUrl()) {
-          this.lastEventImageUrl.set(resolvedUrl);
-          if (!this.liveWebRtcFrameUrl() && !this.analyticCanvasSnapshotUrl()) {
-            this.analyticCanvasSnapshotUrl.set(resolvedUrl);
-          }
-        }
-      });
-    }
+  private loadCameraSnapshot(): void {
+    this.facade.loadCameraSnapshot(this.camera(), this.hostFingerprint());
   }
 
-  /**
-   * Asegura la disponibilidad de la conexión WebRTC para la cámara seleccionada.
-   * Si la cámara ya se encuentra en transmisión activa (ej. desde el Panel de Monitoreo en Tiempo Real),
-   * reutiliza el stream sin emitir webrtc_start ni realizar negociación SDP adicional.
-   * Si NO está activa, emite webrtc_start vía WebSocket Y ADEMÁS conecta con WebRtcService (POST /frontend/webrtc/${cameraId})
-   * para obtener la señal de video que permita capturar el fotograma.
-   */
-  ensureWebRtcConnectionForCamera(): void {
-    if (!this.camera?.id) return;
-    const camId = this.camera.id;
-    const hostFp = this.resolvedHostFingerprint;
-
-    const isAlreadyActive = this.websocketService.isWebRtcActive(camId) || this.isLiveVideoPresentInDom(camId);
-
-    if (!isAlreadyActive) {
-      console.log(`[CameraDetailDrawer] Cámara "${camId}" sin WebRTC activo. Emitiendo webrtc_start e iniciando conexión SDP con endpoint WebRTC...`);
-      this.openedWebRtcForDrawer.set(true);
-      this.websocketService.sendWebRtcStart(camId, hostFp);
-
-      // Crear elemento de video posicionado sutilmente con resolución real de decodificación (320x240)
-      if (!this.drawerOffscreenVideo) {
-        this.drawerOffscreenVideo = document.createElement('video');
-        this.drawerOffscreenVideo.autoplay = true;
-        this.drawerOffscreenVideo.muted = true;
-        this.drawerOffscreenVideo.playsInline = true;
-        this.drawerOffscreenVideo.style.position = 'fixed';
-        this.drawerOffscreenVideo.style.top = '0px';
-        this.drawerOffscreenVideo.style.left = '0px';
-        this.drawerOffscreenVideo.style.width = '320px';
-        this.drawerOffscreenVideo.style.height = '240px';
-        this.drawerOffscreenVideo.style.opacity = '0.001';
-        this.drawerOffscreenVideo.style.pointerEvents = 'none';
-        this.drawerOffscreenVideo.style.zIndex = '-99999';
-        this.drawerOffscreenVideo.setAttribute('data-camera-id', camId);
-        document.body.appendChild(this.drawerOffscreenVideo);
-      } else {
-        this.drawerOffscreenVideo.setAttribute('data-camera-id', camId);
-      }
-
-      const onFrameReady = () => {
-        if (this.drawerOffscreenVideo && this.drawerOffscreenVideo.videoWidth > 0) {
-          this.tryCaptureLiveFrame();
-        }
-      };
-
-      this.drawerOffscreenVideo.onloadedmetadata = onFrameReady;
-      this.drawerOffscreenVideo.oncanplay = onFrameReady;
-      this.drawerOffscreenVideo.onplaying = onFrameReady;
-      this.drawerOffscreenVideo.ontimeupdate = onFrameReady;
-
-      this.webRtcService.startStream(camId, this.drawerOffscreenVideo).then(pc => {
-        this.activePeerConnection = pc;
-        if (this.drawerOffscreenVideo) {
-          this.drawerOffscreenVideo.play().catch(e => console.warn('[CameraDetailDrawer] Offscreen video play warning:', e));
-        }
-      }).catch(err => {
-        console.warn('[CameraDetailDrawer] Error al conectar con endpoint WebRTC:', err);
-      });
-
-    } else {
-      console.log(`[CameraDetailDrawer] Cámara "${camId}" YA tiene transmisión WebRTC activa en la aplicación. Reutilizando stream de video del DOM.`);
-      this.openedWebRtcForDrawer.set(false);
-    }
-
-    this.tryCaptureLiveFrameWithRetry(60, 300);
+  private releaseCameraSnapshot(): void {
+    this.facade.releaseCameraSnapshot();
   }
-
-  /**
-   * Libera la conexión WebRTC y cierra la RTCPeerConnection ÚNICAMENTE si fue abierta de forma exclusiva por este drawer.
-   * Si la cámara está activa en el Panel de Monitoreo en Tiempo Real, preserva la transmisión ininterrumpida.
-   */
-  cleanupWebRtcForDrawer(): void {
-    if (this.activePeerConnection) {
-      this.webRtcService.stopStream(this.activePeerConnection);
-      this.activePeerConnection = null;
-    }
-
-    if (this.drawerOffscreenVideo) {
-      try {
-        this.drawerOffscreenVideo.onloadedmetadata = null;
-        this.drawerOffscreenVideo.oncanplay = null;
-        this.drawerOffscreenVideo.onplaying = null;
-        this.drawerOffscreenVideo.ontimeupdate = null;
-        this.drawerOffscreenVideo.srcObject = null;
-        if (this.drawerOffscreenVideo.parentNode) {
-          this.drawerOffscreenVideo.parentNode.removeChild(this.drawerOffscreenVideo);
-        }
-      } catch (e) {}
-      this.drawerOffscreenVideo = null;
-    }
-
-    if (this.openedWebRtcForDrawer() && this.camera?.id) {
-      const camId = this.camera.id;
-      const hostFp = this.resolvedHostFingerprint;
-      console.log(`[CameraDetailDrawer] Cerrando transmisión WebRTC abierta por este drawer para cámara "${camId}". Emitiendo webrtc_stop...`);
-      this.websocketService.sendWebRtcStop(camId, hostFp);
-      this.openedWebRtcForDrawer.set(false);
-    } else if (this.camera?.id && this.websocketService.isWebRtcActive(this.camera.id)) {
-      console.log(`[CameraDetailDrawer] Transmisión WebRTC conservada para la cámara (permanece activa en el Panel de Monitoreo en Tiempo Real).`);
-    } else {
-      console.log(`[CameraDetailDrawer] Transmisión WebRTC ya finalizada previamente.`);
-    }
-  }
-
-
 
   openEditAnalytic(analytic: Analytic): void {
-    this.liveWebRtcFrameUrl.set('');
-    this.analyticCanvasSnapshotUrl.set('');
     this.selectedAnalyticForConfig.set(analytic);
     this.hasAttemptedSubmitAnalytic.set(false);
     this.hasUserModifiedCanvas.set(false);
     this.clearNotification();
 
     // Pre-seleccionar horario asociado localmente o coincidente por parámetro de analítica
-    const matchedLocal = this.findScheduleForAnalytic(analytic, this.schedules());
+    const matchedLocal = findScheduleForAnalytic(analytic, this.schedules());
     if (matchedLocal) {
       this.selectedScheduleId.set(matchedLocal.id);
     } else {
@@ -1046,7 +894,7 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
 
     this.scheduleService.getAllSchedules().subscribe({
       next: (schedules) => {
-        const matched = this.findScheduleForAnalytic(analytic, schedules);
+        const matched = findScheduleForAnalytic(analytic, schedules);
         if (matched) {
           this.selectedScheduleId.set(matched.id);
         }
@@ -1066,38 +914,23 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
       this.drawnGeometryData.set(analytic.geometricObjects);
     }
 
-    this.ensureWebRtcConnectionForCamera();
+    this.loadCameraSnapshot();
     this.showAnalyticConfigDrawer.set(true);
-    this.fetchLastEventImage();
-    if (this.camera?.hostFingerprint) {
-      this.fetchHostInfoModels(this.camera.hostFingerprint);
+    const fp = this.hostFingerprint();
+    if (fp) {
+      this.fetchHostInfoModels(fp);
     }
   }
 
   fetchHostInfoModels(fingerprint: string): void {
-    if (!fingerprint) return;
-    if (!this.availableModels()) {
-      this.isLoadingModels.set(true);
-    }
-    this.hostService.getHostInfoModels(fingerprint).subscribe({
-      next: (models) => {
-        this.availableModels.set(models);
-        this.isLoadingModels.set(false);
-      },
-      error: () => {
-        this.availableModels.set(null);
-        this.isLoadingModels.set(false);
-      }
-    });
+    this.facade.fetchHostInfoModels(fingerprint);
   }
 
   closeAnalyticConfigDrawer(): void {
-    this.cleanupWebRtcForDrawer();
+    this.releaseCameraSnapshot();
     this.showAnalyticConfigDrawer.set(false);
     this.selectedAnalyticForConfig.set(null);
-    this.analyticCanvasSnapshotUrl.set('');
-    this.liveWebRtcFrameUrl.set('');
-    this.lastEventImageUrl.set('');
+    this.snapshotUrl.set('');
     this.hasAttemptedSubmitAnalytic.set(false);
     this.hasUserModifiedCanvas.set(false);
     this.clearNotification();
@@ -1119,7 +952,7 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
 
   // Feedback de copiado al portapapeles
   readonly copiedRowId = signal<string | null>(null);
-  private copiedTimeout: any;
+  private copiedTimer: Subscription | null = null;
 
   // Modales de confirmación
   readonly showDeleteModal = signal<boolean>(false);
@@ -1138,17 +971,66 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     this.activeAddScheduleDropdown.set(null);
   }
 
-  @HostListener('document:keydown.escape')
-  handleEscapeKey(): void {
+  /** Cancelar de la columna derecha de cada sub-drawer (plantilla `subDrawerActions`). */
+  onSubDrawerCancel(kind: 'analytic' | 'zones' | 'rule'): void {
+    if (kind === 'analytic') {
+      this.closeAnalyticConfigDrawer();
+    } else if (kind === 'zones') {
+      this.closeSceneZonesDrawer();
+    } else {
+      this.requestCloseSceneRule();
+    }
+  }
+
+  /** Guardar de la columna derecha de cada sub-drawer (plantilla `subDrawerActions`). */
+  onSubDrawerSave(kind: 'analytic' | 'zones' | 'rule'): void {
+    if (kind === 'analytic') {
+      this.submitAnalyticForm();
+    } else if (kind === 'zones') {
+      this.zonesCanvasRef?.requestSave();
+    } else {
+      this.ruleParamsForm?.submit();
+    }
+  }
+
+  @HostListener('document:keydown.escape', ['$event'])
+  handleEscapeKey(event?: Event): void {
     if (this.showDeleteModal()) {
       this.closeDeleteModal();
     } else if (this.showDeleteAnalyticModal()) {
       this.closeDeleteAnalyticModal();
+    } else if (this.showEditModal()) {
+      this.closeEditModal();
+    } else if (this.ruleParamsForm?.deleteTarget() || this.hasOpenNestedDialog()) {
+      return;
     } else if (this.showAnalyticConfigDrawer()) {
+      // Primero el lienzo: cancelar el trazo, cerrar su menú o deseleccionar
+      if (this.analyticCanvasRef?.handleEscapeAction()) {
+        event?.stopPropagation();
+        return;
+      }
       this.closeAnalyticConfigDrawer();
-    } else if (this.show) {
+    } else if (this.showSceneZonesDrawer()) {
+      if (this.zonesCanvasRef?.handleEscapeAction()) {
+        event?.stopPropagation();
+        return;
+      }
+      this.closeSceneZonesDrawer();
+    } else if (this.showSceneRuleDrawer() && !this.sceneRuleMinimized()) {
+      // Confirmar, minimizar la generación en curso o cerrar. Minimizada, Esc no la toca: solo se reabre
+      // desde su ventana flotante
+      this.handleSceneRuleEscape();
+    } else if (this.show()) {
       this.closeDrawer();
     }
+  }
+
+  private hasOpenNestedDialog(): boolean {
+    return Boolean(
+      this.hostEl.nativeElement.querySelector(
+        'app-analytic-actions-builder .modal-backdrop-custom, app-scene-rule-params-form .modal-backdrop-custom, dialog[open]'
+      )
+    );
   }
 
   private backdropMouseDownTarget: EventTarget | null = null;
@@ -1174,6 +1056,11 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     if (this.showAnalyticConfigDrawer()) {
       // Si el desplegable izquierdo de analíticas está abierto, al hacer clic afuera SOLO se cierra el desplegable izquierdo
       this.closeAnalyticConfigDrawer();
+    } else if (this.showSceneZonesDrawer()) {
+      this.closeSceneZonesDrawer();
+    } else if (this.showSceneRuleDrawer() && !this.sceneRuleMinimized()) {
+      // Con la regla minimizada el fondo solo cierra el panel de la cámara: la ventana flotante no se toca
+      this.closeSceneRuleDrawer();
     } else {
       // Si solo está abierto el drawer de detalle de cámara, se cierra el drawer de cámara
       this.closeDrawer();
@@ -1181,7 +1068,19 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
   }
 
   closeDrawer(): void {
+    // Una regla minimizada sobrevive al cierre del panel: solo se cierra resolviéndola desde su modal
+    if (!this.sceneRuleMinimized()) {
+      this.releaseMinimizedRule();
+      this.showSceneRuleDrawer.set(false);
+      this.selectedSceneRuleForEdit.set(null);
+    }
     this.showEditModal.set(false);
+    this.showSceneZonesDrawer.set(false);
+    this.sceneRulePhaseNotice.set(null);
+    this.drawerError.set(null);
+    this.sceneZonesFeedback.set(null);
+    this.sceneZonesErrorsByZone.set({});
+    this.sceneZonesGeneralErrors.set([]);
     this.closeAnalyticConfigDrawer();
     this.close.emit();
   }
@@ -1194,9 +1093,8 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     this.showEditModal.set(false);
   }
 
-  onCameraUpdatedFromModal(updatedCam: Camera): void {
-    this.camera = updatedCam;
-    this.cameraUpdated.emit(updatedCam);
+  /** La cámara editada ya está en el store, del que el layout alimenta `camera`: solo se cierra el modal. */
+  onCameraUpdatedFromModal(): void {
     this.closeEditModal();
   }
 
@@ -1214,26 +1112,19 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     const cam = this.cameraToDelete();
     if (!cam) return;
 
+    this.drawerError.set(null);
     this.isDeletingCamera.set(true);
-    this.cameraService.deleteCamera(cam.id).subscribe({
-      next: () => {
+    this.facade.deleteCamera(cam, {
+      onSuccess: () => {
         this.isDeletingCamera.set(false);
         this.closeDeleteModal();
         this.cameraDeleted.emit(cam);
         this.closeDrawer();
       },
-      error: (err) => {
-        if (err?.status >= 400 && err?.status < 500) {
-          console.error('Error deleting camera:', err);
-          this.isDeletingCamera.set(false);
-          alert('Error al eliminar la cámara. Por favor, intente de nuevo.');
-        } else {
-          console.warn('[CameraDetailDrawer] delete 5xx swallowed:', err?.status);
-          this.isDeletingCamera.set(false);
-          this.closeDeleteModal();
-          this.cameraDeleted.emit(cam);
-          this.closeDrawer();
-        }
+      onClientError: msg => {
+        this.isDeletingCamera.set(false);
+        this.closeDeleteModal();
+        this.drawerError.set(msg);
       }
     });
   }
@@ -1252,22 +1143,17 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     const analytic = this.analyticToDelete();
     if (!analytic) return;
 
+    this.drawerError.set(null);
     this.isDeletingAnalytic.set(true);
-    this.analyticService.deleteAnalytic(analytic.id).subscribe({
-      next: () => {
+    this.facade.deleteAnalytic(analytic, {
+      onSuccess: () => {
         this.isDeletingAnalytic.set(false);
         this.closeDeleteAnalyticModal();
       },
-      error: (err) => {
-        if (err?.status >= 400 && err?.status < 500) {
-          console.error('Error deleting analytic:', err);
-          this.isDeletingAnalytic.set(false);
-          alert('Error al eliminar la analítica. Por favor, intente de nuevo.');
-        } else {
-          console.warn('[CameraDetailDrawer] delete analytic 5xx swallowed:', err?.status);
-          this.isDeletingAnalytic.set(false);
-          this.closeDeleteAnalyticModal();
-        }
+      onClientError: msg => {
+        this.isDeletingAnalytic.set(false);
+        this.closeDeleteAnalyticModal();
+        this.drawerError.set(msg);
       }
     });
   }
@@ -1291,79 +1177,65 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     return getCameraStatusColor(status);
   }
 
-  getAnalyticsForCamera(cameraId: string): Analytic[] {
-    const list = this.analytics().filter(a => (!this.hostId || a.hostFingerprint === this.hostId) && a.targetCameraIds.includes(cameraId));
-    return [...list].sort((a, b) => {
+  /** Analíticas de la cámara del panel (del host de la vista, si lo hay): activas primero y luego por título. */
+  readonly cameraAnalytics = computed<Analytic[]>(() => {
+    const cam = this.camera();
+    if (!cam) {
+      return [];
+    }
+    const host = this.hostId();
+    const list = this.analytics().filter(a => (!host || a.hostFingerprint === host) && a.targetCameraIds.includes(cam.id));
+    return list.sort((a, b) => {
       const activeA = a.status === 'active' || a.status === 'online';
       const activeB = b.status === 'active' || b.status === 'online';
       if (activeA !== activeB) {
         return activeA ? -1 : 1;
       }
-      const labelA = this.getAnalyticLabel(a.type);
-      const labelB = this.getAnalyticLabel(b.type);
+      const labelA = this.getAnalyticCardTitle(a);
+      const labelB = this.getAnalyticCardTitle(b);
       return labelA.localeCompare(labelB, undefined, { numeric: true, sensitivity: 'base' });
     });
+  });
+
+  /** Lo que muestra cada tarjeta de regla de escena de la cámara, por id de analítica. */
+  readonly sceneRuleCards = computed(
+    () => new Map(this.cameraAnalytics().filter(a => isSceneRuleAnalytic(a)).map(a => [a.id, this.sceneRuleCard(a)]))
+  );
+
+  isSceneRule(analytic: Analytic | null | undefined): boolean {
+    return isSceneRuleAnalytic(analytic);
   }
 
-  normalizeAnalyticType(type: string): string {
-    if (!type) return '';
-    const clean = type.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const norm = clean.toLowerCase().replace(/[- ]/g, '_').trim();
-
-    const variations: Record<string, string> = {
-      objectdetection: 'object_detection',
-      facerecognition: 'face_recognition',
-      platerecognition: 'plate_recognition',
-      peoplecounting: 'people_counting',
-      intrusiondetection: 'intrusion_detection',
-      comportamientohumano: 'comportamiento_humano',
-      crucedelinea: 'cruce_de_linea',
-      objetoenarea: 'objeto_en_area',
-      deteccion_de_objetos: 'object_detection',
-      deteccion_objetos: 'object_detection',
-      reconocimiento_facial: 'face_recognition',
-      lectura_de_placas: 'plate_recognition',
-      lectura_placas: 'plate_recognition',
-      conteo_de_personas: 'people_counting',
-      conteo_personas: 'people_counting',
-      deteccion_de_intrusion: 'intrusion_detection',
-      deteccion_intrusion: 'intrusion_detection',
-      cruce_de_linea: 'cruce_de_linea',
-      objeto_en_area: 'objeto_en_area',
-      comportamiento_humano: 'comportamiento_humano'
-    };
-
-    return variations[norm] ?? variations[norm.replace(/_/g, '')] ?? norm;
+  getAnalyticCardTitle(analytic: Analytic | null | undefined): string {
+    if (!analytic) return '';
+    if (isSceneRuleAnalytic(analytic)) {
+      return getSceneRuleDisplayName(analytic);
+    }
+    return this.getAnalyticLabel(analytic.type);
   }
 
-  getAnalyticLabel(type: string): string {
-    const norm = this.normalizeAnalyticType(type);
-    const labels: Record<string, string> = {
-      object_detection: 'Detección de Objetos',
-      face_recognition: 'Reconocimiento Facial',
-      plate_recognition: 'Lectura de Placas',
-      people_counting: 'Conteo de Personas',
-      intrusion_detection: 'Detección de Intrusión',
-      comportamiento_humano: 'Comportamiento Humano',
-      cruce_de_linea: 'Cruce de Línea',
-      objeto_en_area: 'Objeto en Área',
-    };
-    return labels[norm] ?? type.replace(/_/g, ' ');
+  getCameraZonesCount(cam: Camera | null | undefined): number {
+    if (!cam?.id) return cam?.sceneZones?.zonas?.length ?? 0;
+    const storeCam = this.cameraService.cameras().find(c => c.id === cam.id);
+    const source = storeCam?.sceneZones !== undefined ? storeCam : cam;
+    return source.sceneZones?.zonas?.length ?? 0;
   }
 
-  getAnalyticColor(type: string): string {
-    const norm = this.normalizeAnalyticType(type);
-    const colors: Record<string, string> = {
-      object_detection: 'var(--color-analytic-object-detection)',
-      face_recognition: 'var(--color-analytic-face-recognition)',
-      plate_recognition: 'var(--color-analytic-plate-recognition)',
-      people_counting: 'var(--color-analytic-people-counting)',
-      intrusion_detection: 'var(--color-analytic-intrusion-detection)',
-      comportamiento_humano: 'var(--color-analytic-comportamiento-humano)',
-      cruce_de_linea: 'var(--color-analytic-cruce-de-linea)',
-      objeto_en_area: 'var(--color-analytic-objeto-en-area)',
-    };
-    return colors[norm] ?? 'var(--color-analytic-unknown)';
+  isCameraHostOffline(): boolean {
+    const targetFp = (this.hostFingerprint() || '').trim().toLowerCase();
+    if (!targetFp) return false;
+    const host = this.hostService.allHosts().find(h =>
+      (h.fingerprint && h.fingerprint.trim().toLowerCase() === targetFp) ||
+      (h.id && h.id.trim().toLowerCase() === targetFp) ||
+      (h.hostname && h.hostname.trim().toLowerCase() === targetFp)
+    );
+    if (!host) return false;
+    const status = (host.status || '').trim().toLowerCase();
+    return status !== 'online' && status !== 'active' && status !== 'activo';
+  }
+
+  private sceneRuleCard(analytic: Analytic): SceneRuleCardView {
+    return this.facade.buildSceneRuleCardView(analytic, this.isCameraHostOffline());
   }
 
   readonly refreshCommandTrigger = signal<Record<string, number>>({});
@@ -1372,101 +1244,69 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     return this.refreshCommandTrigger()[analyticId] || 0;
   }
 
+  isAnalyticSwitchPending(analyticId: string): boolean {
+    return this.sceneRuleService.pendingStatusToggleIds().has(analyticId);
+  }
+
+  isAnalyticSwitchDisabled(analytic: Analytic): boolean {
+    if (!this.permissionsService.hasPermission('Analíticas', 'activar_desactivar')) {
+      return true;
+    }
+    if (!isSceneRuleAnalytic(analytic)) {
+      return false;
+    }
+    if (this.isAnalyticSwitchPending(analytic.id)) {
+      return true;
+    }
+    const validation = this.sceneRuleService.validationStatus()[analytic.id] ?? null;
+    if (validation && (validation.state === 'pending' || validation.state === 'failed')) {
+      return true;
+    }
+    return false;
+  }
+
+  getAnalyticSwitchTooltip(analytic: Analytic): string {
+    if (!isSceneRuleAnalytic(analytic)) {
+      return '';
+    }
+    if (this.isAnalyticSwitchPending(analytic.id)) {
+      return 'Aplicando cambio de estado en el host…';
+    }
+    const validation = this.sceneRuleService.validationStatus()[analytic.id] ?? null;
+    if (validation?.state === 'pending') {
+      return 'Pendiente de validación del host antes de activar';
+    }
+    if (validation?.state === 'failed') {
+      return 'La regla fue rechazada por el host; edítala o elimínala';
+    }
+    return '';
+  }
+
+  /**
+   * Activa o desactiva una analítica. Una regla de escena queda pendiente hasta que el host confirme su estado real
+   * por WebSocket; una analítica tradicional se actualiza en el store al confirmarlo el backend.
+   */
   toggleAnalyticStatus(analytic: Analytic): void {
-    const newStatus = analytic.status === 'active' ? 'inactive' : 'active';
-    this.analyticService.updateAnalyticStatus(analytic.id, newStatus).subscribe({
-      next: () => {
-        this.analyticService.analytics.update(all =>
-          all.map(a => a.id === analytic.id ? { ...a, status: newStatus } : a)
-        );
-        // Solo una consulta después de 2s para sincronizar el estado real del comando despachado
-        setTimeout(() => {
-          this.refreshCommandTrigger.update(m => ({ ...m, [analytic.id]: Date.now() }));
-        }, 2000);
-      },
-      error: (err) => {
-        console.error('Error toggling analytic status:', err);
-        alert('Error al cambiar el estado de la analítica en caliente. Por favor, intente de nuevo.');
-        this.analyticService.analytics.update(all => [...all]);
-      }
-    });
+    if (this.isAnalyticSwitchDisabled(analytic)) {
+      return;
+    }
+    this.drawerError.set(null);
+    this.facade.toggleAnalyticStatus(
+      analytic,
+      () => this.refreshCommandStatusLater(analytic.id),
+      msg => this.drawerError.set(msg)
+    );
+  }
+
+  /** El terminal de comandos consulta el estado real del comando despachado poco después del cambio. */
+  private refreshCommandStatusLater(analyticId: string): void {
+    timer(COMMAND_REFRESH_DELAY_MS)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshCommandTrigger.update(m => ({ ...m, [analyticId]: Date.now() })));
   }
 
   getAnalyticSubtitle(analytic: Analytic): string | null {
-    if (!analytic) return null;
-
-    const rawType = (analytic.type || '').toLowerCase();
-    const isNoClassesAnalytic = rawType.includes('facial') ||
-      rawType.includes('face') ||
-      rawType.includes('placa') ||
-      rawType.includes('plate') ||
-      rawType === 'face_recognition' ||
-      rawType === 'license_plate_recognition';
-
-    // Si la analítica tiene detection_classes con list_id (RF o LPR), resolver el nombre oficial de la lista
-    if (analytic.detection_classes && analytic.detection_classes.length > 0) {
-      const allLists = this.listService.lists();
-      const names = analytic.detection_classes.map(dc => {
-        if (dc.list_id) {
-          const found = allLists.find(l => l.list_id === dc.list_id);
-          if (found && found.name) return found.name;
-        }
-        return dc.class_name;
-      }).filter(Boolean);
-      if (names.length > 0) {
-        const slice = names.slice(0, 3).join(', ');
-        return `${slice}${names.length > 3 ? '...' : ''}`;
-      }
-    }
-
-    // Si la analítica tiene detectionClasses (ej. clases YOLO o nombre de lista de control), retornarlas
-    if (analytic.detectionClasses && analytic.detectionClasses.length > 0) {
-      const classesSlice = analytic.detectionClasses.slice(0, 3).join(', ');
-      const suffix = analytic.detectionClasses.length > 3 ? '...' : '';
-      return `${classesSlice}${suffix}`;
-    }
-
-    // Fallback retrocompatible para analíticas antiguas con list_id en parameters
-    const params = analytic.parameters || {};
-    const listId = params['list_id'] || params['listId'] || params['id_lista'] || params['lista_id'];
-
-    if (listId) {
-      const allLists = this.listService.lists();
-      const foundList = allLists.find(l => String(l.list_id) === String(listId));
-      if (foundList && foundList.name) {
-        return foundList.name;
-      }
-    }
-
-    const directName = params['list_name'] || params['listName'] || params['nombre_lista'];
-    if (directName && String(directName).trim()) {
-      return String(directName).trim();
-    }
-
-    return null;
-  }
-
-  private findScheduleForAnalytic(analytic: Analytic | null, schedulesList: Schedule[]): Schedule | undefined {
-    if (!analytic || !schedulesList || schedulesList.length === 0) return undefined;
-
-    // 1. Buscar primero por ID de analítica en las asociaciones de horarios locales
-    const assocByAnalyticId = schedulesList.find(s => s.analyticIds && s.analyticIds.includes(analytic.id));
-    if (assocByAnalyticId) return assocByAnalyticId;
-
-    // 2. Buscar por el valor guardado en los parámetros de la analítica ('horario', 'Horario', 'schedule', etc.)
-    const params = analytic.parameters || {};
-    const schedNameOrId = params['horario'] || params['Horario'] || params['schedule'] || params['horario_nombre'] || params['schedule_name'] || params['schedule_id'];
-
-    if (schedNameOrId && String(schedNameOrId).trim() !== '' && String(schedNameOrId).toLowerCase() !== 'sin horario') {
-      const targetStr = String(schedNameOrId).trim().toLowerCase();
-      const matchedByNameOrId = schedulesList.find(s =>
-        s.id.toLowerCase() === targetStr ||
-        s.name.toLowerCase().trim() === targetStr
-      );
-      if (matchedByNameOrId) return matchedByNameOrId;
-    }
-
-    return undefined;
+    return this.facade.getAnalyticSubtitle(analytic);
   }
 
   getSchedulesForAnalytic(analyticId: string): Schedule[] {
@@ -1475,6 +1315,23 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
 
   getUnassociatedSchedules(analyticId: string): Schedule[] {
     return this.schedules().filter(s => !s.analyticIds.includes(analyticId) && s.status === 'activo');
+  }
+
+  getUnassociatedScheduleOptions(analyticId: string): SelectOption[] {
+    return this.getUnassociatedSchedules(analyticId).map(sched => ({
+      value: sched.id,
+      label: sched.name,
+      hint: `${formatScheduleTimeRange(sched)} · ${formatScheduleDateRange(sched)}`,
+      badge: sched.frequency || 'Programado',
+      badgeTone: 'neutral'
+    }));
+  }
+
+  onAddScheduleSelected(analyticId: string, scheduleId: string): void {
+    const sched = this.schedules().find(s => s.id === scheduleId);
+    if (!sched) return;
+    this.toggleScheduleAssociation(sched, analyticId, true);
+    this.activeAddScheduleDropdown.set(null);
   }
 
   toggleAnalyticDetails(analyticId: string): void {
@@ -1494,83 +1351,24 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
   }
 
   toggleScheduleAssociation(schedule: Schedule, analyticId: string, associate: boolean): void {
-    if (associate) {
-      // Garantizar estrictamente 1 horario por analítica: limpiar de cualquier otro horario anterior
-      const currentSchedules = this.getSchedulesForAnalytic(analyticId);
-      for (const oldSched of currentSchedules) {
-        if (oldSched.id !== schedule.id) {
-          const cleanedIds = oldSched.analyticIds.filter(id => id !== analyticId);
-          this.scheduleService.addOrUpdateScheduleLocal({
-            ...oldSched,
-            analyticIds: cleanedIds
-          });
+    this.drawerError.set(null);
+    this.scheduleService
+      .setAnalyticAssociation(schedule, analyticId, associate)
+      .subscribe({
+        error: err => {
+          this.logger.error('[CameraDetailDrawer] toggleScheduleAssociation error:', err);
+          this.drawerError.set(extractHttpErrorDetail(err, 'No se pudo actualizar el horario de la analítica.'));
         }
-      }
-    }
+      });
+  }
 
-    const currentAnalyticIds = schedule.analyticIds;
-    let newAnalyticIds: string[];
-    if (associate) {
-      newAnalyticIds = currentAnalyticIds.includes(analyticId) ? currentAnalyticIds : [...currentAnalyticIds, analyticId];
-    } else {
-      newAnalyticIds = currentAnalyticIds.filter(id => id !== analyticId);
-    }
-
-    const formatPayloadDate = (d: Date): string => {
-      const pad = (num: number) => num.toString().padStart(2, '0');
-      const day = pad(d.getDate());
-      const month = pad(d.getMonth() + 1);
-      const year = d.getFullYear();
-      const hours = pad(d.getHours());
-      const minutes = pad(d.getMinutes());
-      return `${day}/${month}/${year} ${hours}:${minutes}`;
-    };
-
-    const payload = {
-      nombre: schedule.name,
-      fingerprint_host: schedule.hostFingerprint || '',
-      analytics_ids: newAnalyticIds.map(id => ({ id_analytic: id })),
-      timestamp_inicio: formatPayloadDate(schedule.start),
-      timestamp_fin: formatPayloadDate(schedule.end),
-      frecuencia: schedule.frequency,
-      estado: schedule.status
-    };
-
-    this.scheduleService.updateSchedule(schedule.id, payload).subscribe({
-      next: () => {
-        const updatedSchedule: Schedule = {
-          ...schedule,
-          analyticIds: newAnalyticIds
-        };
-        this.scheduleService.addOrUpdateScheduleLocal(updatedSchedule);
-      },
-      error: (err) => {
-        console.error('[CameraDetailDrawerComponent] toggleScheduleAssociation failed:', err);
-      }
-    });
+  private assignAnalyticSchedule(analyticId: string, scheduleId: string | null): void {
+    this.facade.assignAnalyticSchedule(analyticId, scheduleId, msg => this.drawerError.set(msg));
   }
 
   toggleAddScheduleDropdown(analyticId: string, event: Event): void {
     event.stopPropagation();
     this.activeAddScheduleDropdown.update(cur => cur === analyticId ? null : analyticId);
-  }
-
-  getScheduleDateLabelCompact(sched: Schedule): string {
-    const pad = (num: number) => num.toString().padStart(2, '0');
-    const yStart = sched.start.getFullYear().toString().slice(-2);
-    const yEnd = sched.end.getFullYear().toString().slice(-2);
-
-    const dStart = `${pad(sched.start.getDate())}/${pad(sched.start.getMonth() + 1)}/${yStart}`;
-    const dEnd = `${pad(sched.end.getDate())}/${pad(sched.end.getMonth() + 1)}/${yEnd}`;
-
-    return dStart === dEnd ? dStart : `${dStart} al ${dEnd}`;
-  }
-
-  getScheduleTimeLabelCompact(sched: Schedule): string {
-    const pad = (num: number) => num.toString().padStart(2, '0');
-    const tStart = `${pad(sched.start.getHours())}:${pad(sched.start.getMinutes())}`;
-    const tEnd = `${pad(sched.end.getHours())}:${pad(sched.end.getMinutes())}`;
-    return `${tStart} a ${tEnd}`;
   }
 
   getCleanModelName(path: string): string {
@@ -1593,14 +1391,13 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
 
   copyRowContent(value: string, uniqueKey: string): void {
     if (!value) return;
-    copyToClipboard(value).then(() => {
-      this.copiedRowId.set(uniqueKey);
-      if (this.copiedTimeout) clearTimeout(this.copiedTimeout);
-      this.copiedTimeout = setTimeout(() => {
-        this.copiedRowId.set(null);
-      }, 2000);
-    }).catch(err => {
-      console.error('Error al copiar al portapapeles', err);
-    });
+    copyToClipboard(value).then(
+      () => {
+        this.copiedRowId.set(uniqueKey);
+        this.copiedTimer?.unsubscribe();
+        this.copiedTimer = timer(COPIED_FEEDBACK_MS).subscribe(() => this.copiedRowId.set(null));
+      },
+      err => this.logger.warn('[CameraDetailDrawer] No se pudo copiar al portapapeles:', err)
+    );
   }
 }

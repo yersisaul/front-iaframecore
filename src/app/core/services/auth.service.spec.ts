@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AuthService } from './auth.service';
+import { SessionStore } from './session-store.service';
 import { AppEnvironment } from '../config/app-environment';
 import { LoginRequestDTO } from '../../data/repositories/dtos/login-request.dto';
 import { AuthResponseDTO } from '../../data/repositories/dtos/auth-response.dto';
@@ -20,6 +21,8 @@ describe('AuthService', () => {
   };
 
   beforeEach(() => {
+    // Si un test deja peticiones abiertas, su afterEach falla antes que el reset global: así no arrastra al resto
+    TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -50,8 +53,10 @@ describe('AuthService', () => {
   describe('login', () => {
     it('should authenticate user, store token and update signals on success', () => {
       const credentials: LoginRequestDTO = { email: 'testadmin@iaframecore.com', password: 'secret' };
+      let emitted = false;
 
       service.login(credentials).subscribe(user => {
+        emitted = true;
         expect(user).toBeTruthy();
         expect(user.email).toBe('testadmin@iaframecore.com');
         expect(service.currentUser()).toEqual(user);
@@ -78,6 +83,13 @@ describe('AuthService', () => {
       permissionsReq.flush([
         { permiso_id: 'p1', codigo: 'roles.create', descripcion: 'Crear roles' }
       ]);
+
+      // PermissionsService carga también los usuarios (forkJoin): sin esta respuesta el login nunca emite
+      const usersReq = httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/users/`);
+      expect(usersReq.request.method).toBe('GET');
+      usersReq.flush([]);
+
+      expect(emitted).toBe(true);
     });
 
     it('should clear local storage, user signal and throw error on failed login', () => {
@@ -100,15 +112,14 @@ describe('AuthService', () => {
 
   describe('logout', () => {
     it('should clear user signal and remove token from local storage', () => {
-      sessionStorage.setItem('auth_token', 'token');
-      sessionStorage.setItem('auth_user', JSON.stringify({ email: 'user@iaframecore.com' }));
-      service.currentUser.set({
+      TestBed.inject(SessionStore).start('token', {
         id: 'testadmin',
         email: 'testadmin@iaframecore.com',
         name: 'Test Admin',
         role: 'ADMIN',
         createdAt: new Date()
       });
+      expect(service.isAuthenticated()).toBe(true);
 
       service.logout().subscribe(() => {
         expect(service.currentUser()).toBeNull();

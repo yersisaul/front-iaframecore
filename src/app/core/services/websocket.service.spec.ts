@@ -1,3 +1,4 @@
+import { SessionStore } from './session-store.service';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { of, Subject } from 'rxjs';
@@ -14,6 +15,7 @@ import { ListService } from './list.service';
 import { UserService } from './user.service';
 import { HostService } from './host.service';
 import { PermissionsService } from './permissions.service';
+import { SceneRuleService } from './scene-rule.service';
 import { IMetadataRepository } from '../domain/repositories/metadata.repository';
 import { IEventRepository } from '../domain/repositories/event.repository';
 import { IUserRepository } from '../domain/repositories/user.repository';
@@ -38,6 +40,7 @@ describe('WebsocketService Handlers', () => {
   let hostServiceSpy: any;
   let dashboardServiceSpy: any;
   let permissionsServiceSpy: any;
+  let sceneRuleServiceSpy: any;
   let metadataRepoSpy: any;
   let eventRepoSpy: any;
   let userRepoSpy: any;
@@ -175,7 +178,9 @@ describe('WebsocketService Handlers', () => {
       deleteHostLocal: vi.fn(),
       markAsNewHost: vi.fn(),
       markAsUpdatedHost: vi.fn(),
-      markAsDeletingHost: vi.fn()
+      markAsDeletingHost: vi.fn(),
+      updateHostMetrics: vi.fn(),
+      loadReliabilityHosts: vi.fn().mockReturnValue(of([]))
     };
 
     dashboardServiceSpy = {
@@ -220,7 +225,14 @@ describe('WebsocketService Handlers', () => {
     };
 
     websocketConnectionServiceSpy = {
-      messages$: new Subject<any>()
+      messages$: new Subject<any>(),
+      send: vi.fn()
+    };
+
+    sceneRuleServiceSpy = {
+      handleWsSceneRuleStatus: vi.fn(),
+      clearStatusTogglePending: vi.fn(),
+      clearAnalyticState: vi.fn()
     };
 
     TestBed.configureTestingModule({
@@ -238,6 +250,7 @@ describe('WebsocketService Handlers', () => {
         { provide: HostService, useValue: hostServiceSpy },
         { provide: DashboardService, useValue: dashboardServiceSpy },
         { provide: PermissionsService, useValue: permissionsServiceSpy },
+        { provide: SceneRuleService, useValue: sceneRuleServiceSpy },
         { provide: IMetadataRepository, useValue: metadataRepoSpy },
         { provide: IEventRepository, useValue: eventRepoSpy },
         { provide: IUserRepository, useValue: userRepoSpy },
@@ -587,7 +600,7 @@ describe('WebsocketService Handlers', () => {
   });
 
   it('should process "user_updated" and sync permissions if user matches', () => {
-    authServiceSpy.currentUser.set({ id: 'u111', email: 'admin@test.com', roleId: 'role-old' });
+    TestBed.inject(SessionStore).start('token', { id: 'u111', email: 'admin@test.com', roleId: 'role-old' } as any);
     const mockUpdatedUser = { id: 'u111', email: 'admin@test.com', roleId: 'role-new' };
     userRepoSpy.getAll.mockReturnValue(of([mockUpdatedUser]));
 
@@ -605,7 +618,7 @@ describe('WebsocketService Handlers', () => {
   });
 
   it('should process "role_updated" and sync permissions if role matches', () => {
-    authServiceSpy.currentUser.set({ id: 'u111', email: 'admin@test.com', roleId: 'role-match' });
+    TestBed.inject(SessionStore).start('token', { id: 'u111', email: 'admin@test.com', roleId: 'role-match' } as any);
 
     const payload = {
       action: 'role_updated',
@@ -762,5 +775,119 @@ describe('WebsocketService Handlers', () => {
     expect(dashboardServiceSpy.markAsDeleting).toHaveBeenCalledWith('dash-del-789');
     vi.runAllTimers();
     expect(dashboardServiceSpy.deleteDashboardLocal).toHaveBeenCalledWith('dash-del-789');
+  });
+
+  it('should delegate "scene_rule_status" accepted with host_outdated to SceneRuleService', () => {
+    const payload = {
+      action: 'scene_rule_status',
+      body: {
+        analytic_id: 'sr-1',
+        result: 'accepted',
+        host_outdated: true,
+        analytic_status: 'inactive'
+      }
+    };
+
+    (service as any).handleMessage(payload);
+
+    expect(sceneRuleServiceSpy.handleWsSceneRuleStatus).toHaveBeenCalledWith({
+      analytic_id: 'sr-1',
+      result: 'accepted',
+      host_outdated: true,
+      analytic_status: 'inactive'
+    });
+    expect(analyticServiceSpy.updateAnalyticStatusLocal).toHaveBeenCalledWith('sr-1', 'inactive');
+  });
+
+  it('should delegate "scene_rule_status" failed and sync analytic_status locally', () => {
+    const payload = {
+      action: 'scene_rule_status',
+      body: {
+        analytic_id: 'sr-2',
+        result: 'failed',
+        detail: 'La cámara no tiene zona tipo=puerta',
+        analytic_status: 'inactive'
+      }
+    };
+
+    (service as any).handleMessage(payload);
+
+    expect(sceneRuleServiceSpy.handleWsSceneRuleStatus).toHaveBeenCalledWith({
+      analytic_id: 'sr-2',
+      result: 'failed',
+      detail: 'La cámara no tiene zona tipo=puerta',
+      analytic_status: 'inactive'
+    });
+    expect(analyticServiceSpy.updateAnalyticStatusLocal).toHaveBeenCalledWith('sr-2', 'inactive');
+  });
+
+  it('should delegate "scene_rule_status" with origen="zonas" without overwriting analytic status', () => {
+    const payload = {
+      action: 'scene_rule_status',
+      body: {
+        analytic_id: 'sr-3',
+        origen: 'zonas',
+        camera_id: 'cam-1',
+        zonas_faltantes: ['nombre=Acera norte']
+      }
+    };
+
+    (service as any).handleMessage(payload);
+
+    expect(sceneRuleServiceSpy.handleWsSceneRuleStatus).toHaveBeenCalledWith(payload.body);
+    expect(analyticServiceSpy.updateAnalyticStatusLocal).not.toHaveBeenCalled();
+  });
+
+  it('should notify SceneRuleService on "analytic_status" and "analytic_deleted"', () => {
+    (service as any).handleMessage({
+      action: 'analytic_status',
+      body: { analytic_id: 'sr-4', status: 'active' }
+    });
+    expect(analyticServiceSpy.updateAnalyticStatusLocal).toHaveBeenCalledWith('sr-4', 'active');
+    expect(sceneRuleServiceSpy.clearStatusTogglePending).toHaveBeenCalledWith('sr-4');
+
+    (service as any).handleMessage({
+      action: 'analytic_deleted',
+      body: { analytic_id: 'sr-4' }
+    });
+    expect(sceneRuleServiceSpy.clearAnalyticState).toHaveBeenCalledWith('sr-4');
+  });
+
+  it('should throttle loadReliabilityHosts calls on bursty "metrics" messages', () => {
+    const payload = { action: 'metrics', body: { fingerprint_host: 'fp-1', cpu: 10 } };
+
+    (service as any).handleMessage(payload);
+    (service as any).handleMessage(payload);
+    (service as any).handleMessage(payload);
+
+    expect(hostServiceSpy.updateHostMetrics).toHaveBeenCalledTimes(3);
+    expect(hostServiceSpy.loadReliabilityHosts).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(10_000);
+    expect(hostServiceSpy.loadReliabilityHosts).toHaveBeenCalledTimes(2);
+  });
+
+  it('should reference-count webrtc_start and webrtc_stop across multiple consumers', () => {
+    service.sendWebRtcStart('cam-1', 'fp-1');
+    service.sendWebRtcStart('cam-1', 'fp-1');
+
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(1);
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledWith({
+      action: 'webrtc_start',
+      body: { camera_id: 'cam-1', fingerprint_host: 'fp-1' }
+    });
+    expect(service.isWebRtcActive('cam-1')).toBe(true);
+
+    service.sendWebRtcStop('cam-1', 'fp-1');
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(1);
+    expect(service.isWebRtcActive('cam-1')).toBe(true);
+
+    service.sendWebRtcStop('cam-1', 'fp-1');
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(2);
+    expect(websocketConnectionServiceSpy.send).toHaveBeenLastCalledWith({
+      action: 'webrtc_stop',
+      body: { camera_id: 'cam-1', fingerprint_host: 'fp-1' }
+    });
+    expect(service.isWebRtcActive('cam-1')).toBe(false);
   });
 });

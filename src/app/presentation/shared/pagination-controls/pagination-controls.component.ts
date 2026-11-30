@@ -1,6 +1,27 @@
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
+/** Calcula la ventana deslizante de páginas visibles centrada en `currentPage`. */
+export function computeVisiblePages(currentPage: number, totalPages: number, pagesToShow = 5): number[] {
+  let start = Math.max(1, currentPage - 2);
+  let end = Math.min(totalPages, currentPage + 2);
+
+  if (currentPage <= 3) {
+    end = Math.min(totalPages, pagesToShow);
+  }
+  if (currentPage >= totalPages - 2) {
+    start = Math.max(1, totalPages - pagesToShow + 1);
+  }
+
+  const pageArr: number[] = [];
+  for (let i = start; i <= end; i++) {
+    if (i >= 1 && i <= totalPages) {
+      pageArr.push(i);
+    }
+  }
+  return pageArr;
+}
+
 @Component({
   selector: 'app-pagination-controls',
   standalone: true,

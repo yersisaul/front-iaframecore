@@ -10,6 +10,8 @@ import { IStorageRepository } from '../../../core/domain/repositories/storage.re
 import { IMetadataRepository } from '../../../core/domain/repositories/metadata.repository';
 import { IListRepository } from '../../../core/domain/repositories/list.repository';
 import { ICameraRepository } from '../../../core/domain/repositories/camera.repository';
+import { ISceneRuleRepository } from '../../../core/domain/repositories/scene-rule.repository';
+import { SceneRuleHttpRepository } from '../../../data/repositories/scene-rule-http.repository';
 import { IAuthRepository } from '../../../core/domain/repositories/auth.repository';
 import { MediaFileService } from '../../../core/services/media-file.service';
 
@@ -58,6 +60,7 @@ describe('Metadatos', () => {
         { provide: IMetadataRepository, useValue: mockMetadataRepository },
         { provide: IListRepository, useValue: mockListRepository },
         { provide: ICameraRepository, useValue: mockCameraRepository },
+        { provide: ISceneRuleRepository, useClass: SceneRuleHttpRepository },
         { provide: IAuthRepository, useValue: { login: () => of() } },
         { provide: MediaFileService, useValue: { getFileUrl: (name: string) => of(name ? `https://minio.local/${name}` : '') } }
       ]

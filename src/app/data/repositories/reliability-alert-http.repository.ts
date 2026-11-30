@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { LoggerService } from '../../core/services/logger.service';
 import { Observable, of } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import {
@@ -15,6 +16,7 @@ import { AppEnvironment } from '../../core/config/app-environment';
   providedIn: 'root'
 })
 export class ReliabilityAlertHttpRepository implements IReliabilityAlertRepository {
+  private readonly logger = inject(LoggerService);
   private readonly apiUrl = `${AppEnvironment.apiUrl}/frontend/reliability/alerts`;
 
   constructor(private http: HttpClient) {}
@@ -45,7 +47,7 @@ export class ReliabilityAlertHttpRepository implements IReliabilityAlertReposito
         return items.map(ReliabilityAlertMapper.toDomain);
       }),
       catchError(err => {
-        console.error('Error in ReliabilityAlertHttpRepository.getAlerts:', err);
+        this.logger.error('Error in ReliabilityAlertHttpRepository.getAlerts:', err);
         return of([]);
       })
     );

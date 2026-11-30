@@ -1,4 +1,23 @@
-import { Component, Input, Output, EventEmitter, signal, HostListener, OnChanges, SimpleChanges, inject, computed, ElementRef, ViewChildren, QueryList, AfterViewInit, OnDestroy } from '@angular/core';
+import {
+  Component,
+  Input,
+  Output,
+  EventEmitter,
+  signal,
+  HostListener,
+  OnChanges,
+  SimpleChanges,
+  inject,
+  computed,
+  ElementRef,
+  ViewChildren,
+  QueryList,
+  AfterViewInit,
+  OnDestroy,
+  Injector,
+  afterNextRender
+} from '@angular/core';
+import { LoggerService } from '../../../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CameraService } from '../../../../../core/services/camera.service';
@@ -8,10 +27,12 @@ import { Camera, PtzPreset, DigitalOutput } from '../../../../../core/domain/ent
 import { Host } from '../../../../../core/domain/entities/host.models';
 import { Analytic } from '../../../../../core/domain/entities/analytic.models';
 import { getCameraEffectiveStatus, getCameraStatusCssClass } from '../../../../../core/utils/camera-status.utils';
-import { Observable, forkJoin, of } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { Observable, asyncScheduler, forkJoin, of } from 'rxjs';
+import { map, observeOn } from 'rxjs/operators';
 import { SendToApiStatus } from '../../../../../core/utils/scheduled-actions-validation.util';
 import { SendToApiActionComponent, SendToApiActionValue } from '../send-to-api-action/send-to-api-action.component';
+import { MetricInputComponent } from '../../../metric-input/metric-input.component';
+import { CustomSelectComponent, SelectOption } from '../../../custom-select/custom-select.component';
 
 export interface ActionItem {
   idIndex: string; // "0", "1", "2"...
@@ -28,14 +49,17 @@ export interface ActiveFieldDropdown {
 @Component({
   selector: 'app-analytic-actions-builder',
   standalone: true,
-  imports: [CommonModule, FormsModule, SendToApiActionComponent],
+  imports: [MetricInputComponent, CommonModule, FormsModule, SendToApiActionComponent, CustomSelectComponent],
   templateUrl: './analytic-actions-builder.component.html',
-  styleUrls: ['./analytic-actions-builder.component.css']
+  styleUrl: './analytic-actions-builder.component.css'
 })
 export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit, OnDestroy {
+  private readonly injector = inject(Injector);
+  private readonly logger = inject(LoggerService);
   @Input() cameraId: string = '';
   @Input() initialActions: any = null;
   @Input() highlightErrors: boolean = false;
+  /** Sin número: lo asigna `.numbered-sections` (styles.css) según la posición de la tarjeta. */
 
   @Output() actionsChanged = new EventEmitter<any>();
 
@@ -163,7 +187,7 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
     if (this.actionsList().length <= 1) return;
 
     const target = event.target as HTMLElement;
-    if (target && target.closest('.remove-action-btn, .btn-media-toggle, .btn-target-selector-trigger, .modal-backdrop-blur, .premium-detail-modal, app-report-type-select-modal, .custom-action-dropdown-menu, .custom-action-dropdown-trigger, .dropdown-option-item, button, input, select, textarea')) {
+    if (target && target.closest('.remove-action-btn, .btn-media-toggle, .btn-target-selector-trigger, .modal-backdrop-blur, .premium-detail-modal, app-report-type-select-modal, app-custom-select, .custom-select-menu, .custom-select-trigger, button, input, select, textarea')) {
       return;
     }
 
@@ -377,7 +401,7 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
         this.isLoadingPresets.set(false);
       },
       error: (err) => {
-        console.warn('Error loading PTZ presets:', err);
+        this.logger.warn('Error loading PTZ presets:', err);
         this.loadedPresetsCameraId = this.cameraId;
         this.ptzPresets.set([]);
         this.isLoadingPresets.set(false);
@@ -398,7 +422,7 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
         this.isLoadingOutputs.set(false);
       },
       error: (err) => {
-        console.warn('Error loading digital outputs:', err);
+        this.logger.warn('Error loading digital outputs:', err);
         this.loadedOutputsCameraId = this.cameraId;
         this.digitalOutputs.set([]);
         this.isLoadingOutputs.set(false);
@@ -516,6 +540,72 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
     this.closeFieldDropdown();
   }
 
+  readonly estadoSelectOptions: SelectOption[] = [
+    { value: 'activar', label: 'Activar' },
+    { value: 'desactivar', label: 'Desactivar' }
+  ];
+
+  readonly retornoSelectOptions: SelectOption[] = [
+    { value: true, label: 'Activo' },
+    { value: false, label: 'Inactivo' }
+  ];
+
+  readonly presetSelectOptions = computed<SelectOption[]>(() =>
+    this.ptzPresets().map(preset => ({
+      value: preset.name,
+      label: preset.name,
+      badge: `Token ${preset.token}`,
+      badgeTone: 'neutral'
+    }))
+  );
+
+  readonly digitalOutputSelectOptions = computed<SelectOption[]>(() =>
+    this.digitalOutputs().map(output => ({
+      value: output.token,
+      label: output.modo || output.token,
+      badge: output.token,
+      badgeTone: 'neutral'
+    }))
+  );
+
+  onCustomFieldOpenChange(actionIndex: number, field: string, isOpen: boolean): void {
+    if (isOpen) {
+      this.activeOpenDropdown.set({ actionIndex, field, placement: 'down' });
+      if (field === 'preset') {
+        this.loadPresetsIfNeeded();
+      } else if (field === 'salida_token') {
+        this.loadDigitalOutputsIfNeeded();
+      }
+    } else {
+      const cur = this.activeOpenDropdown();
+      if (cur && cur.actionIndex === actionIndex && cur.field === field) {
+        this.activeOpenDropdown.set(null);
+      }
+    }
+  }
+
+  onPresetSelected(actionItem: ActionItem, presetName: string): void {
+    const preset = this.ptzPresets().find(p => p.name === presetName);
+    if (preset) {
+      this.selectPreset(actionItem, preset);
+    } else {
+      actionItem.accion.preset = presetName;
+      this.actionsList.update(list => [...list]);
+      this.emitActions();
+    }
+  }
+
+  onDigitalOutputSelected(actionItem: ActionItem, token: string): void {
+    const output = this.digitalOutputs().find(o => o.token === token);
+    if (output) {
+      this.selectDigitalOutput(actionItem, output);
+    } else {
+      actionItem.accion.salida_token = token;
+      this.actionsList.update(list => [...list]);
+      this.emitActions();
+    }
+  }
+
   selectRetornoAutotracking(actionItem: ActionItem, retorno: boolean, event?: Event): void {
     if (event) event.stopPropagation();
     actionItem.accion.retorno = retorno;
@@ -586,19 +676,25 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
     });
   }
 
+  /** Tipos de acción del menú «Añadir», con el icono (clase `icon-*`) que los identifica también en su tarjeta. */
   readonly actionTypes = [
-    { type: 'Activar analisis', label: 'Activar análisis' },
-    { type: 'Desactivar analisis', label: 'Desactivar análisis' },
-    { type: 'Voz de sistema', label: 'Voz de sistema (TTS)' },
-    { type: 'Ventana emergente', label: 'Ventana emergente en vivo' },
-    { type: 'Tiempo de espera', label: 'Tiempo de espera (Delay)' },
-    { type: 'Enviar a API', label: 'Enviar a API (Webhook POST)' },
-    { type: 'Evento a VMS NX', label: 'Evento a VMS NX Witness' },
-    { type: 'Grabar video', label: 'Grabar video (Clip Evidencia)' },
-    { type: 'Ir a Preset', label: 'Ir a Preset' },
-    { type: 'Activar salida digital', label: 'Activar salida digital' },
-    { type: 'Autotracking PTZ', label: 'Autotracking PTZ' }
+    { type: 'Activar analisis', label: 'Activar análisis', icon: 'icon-play-simple' },
+    { type: 'Desactivar analisis', label: 'Desactivar análisis', icon: 'icon-pause-simple' },
+    { type: 'Voz de sistema', label: 'Voz de sistema (TTS)', icon: 'icon-message-square' },
+    { type: 'Ventana emergente', label: 'Ventana emergente en vivo', icon: 'icon-eye' },
+    { type: 'Tiempo de espera', label: 'Tiempo de espera (Delay)', icon: 'icon-clock' },
+    { type: 'Enviar a API', label: 'Enviar a API (Webhook POST)', icon: 'icon-external-link' },
+    { type: 'Evento a VMS NX', label: 'Evento a VMS NX Witness', icon: 'icon-nx-witness' },
+    { type: 'Grabar video', label: 'Grabar video (Clip Evidencia)', icon: 'icon-camera-video' },
+    { type: 'Ir a Preset', label: 'Ir a Preset', icon: 'icon-location-pin' },
+    { type: 'Activar salida digital', label: 'Activar salida digital', icon: 'icon-cpu' },
+    { type: 'Autotracking PTZ', label: 'Autotracking PTZ', icon: 'icon-target' }
   ];
+
+  /** Icono de una acción configurada (su `tipo` lleva sufijo, p. ej. «Activar analisis-01»). */
+  actionIcon(tipo: string): string {
+    return this.actionTypes.find(action => tipo.startsWith(action.type))?.icon ?? 'icon-activity';
+  }
 
   addAction(actionType: string): void {
     const base = this.getBaseType(actionType);
@@ -707,12 +803,12 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
       };
     });
 
-    console.groupCollapsed(
+    this.logger.debug(
       '%c⚡ [DEBUG ACTIONS BUILDER] Mapeo Frontend ➔ Backend',
       'background: #6366f1; color: white; font-weight: bold; font-size: 11px; padding: 2px 6px; border-radius: 3px;'
     );
     if (this.actionsList().length > 0) {
-      console.table(
+      this.logger.debug(
         this.actionsList().map(item => ({
           'Frontend (Visual)': item.tipo,
           'Backend (Tipo)': resultObj[item.idIndex]?.tipo,
@@ -722,8 +818,7 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
         }))
       );
     }
-    console.log('📤 Objeto payload.acciones generado:', resultObj);
-    console.groupEnd();
+    this.logger.debug('📤 Objeto payload.acciones generado:', resultObj);
 
     this.actionsChanged.emit(resultObj);
   }
@@ -742,6 +837,34 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
     this.emitActions();
   }
 
+  /**
+   * Lleva a la vista el selector de analítica objetivo de la acción indicada (o el primero con advertencia); con
+   * `focusDomain`, enfoca el dominio de su «Enviar a API». Se hace tras pintarse el error.
+   */
+  focusAction(actionKey?: string, focusDomain = false): void {
+    afterNextRender(
+      () => {
+        const host = this.elementRef.nativeElement as HTMLElement;
+        const card = actionKey !== undefined ? host.querySelector(`[data-action-index="${actionKey}"]`) : null;
+        const domainInput = focusDomain ? card?.querySelector<HTMLInputElement>('app-send-to-api-action input') : null;
+        if (domainInput) {
+          domainInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          domainInput.focus({ preventScroll: true });
+          return;
+        }
+        const target =
+          card?.querySelector<HTMLElement>('.btn-target-selector-trigger') ??
+          host.querySelector<HTMLElement>('.btn-target-selector-trigger.is-warning');
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+          host.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        }
+      },
+      { injector: this.injector }
+    );
+  }
+
   /** Estado de cada acción "Enviar a API" para validar al guardar, por clave de acción. */
   getSendToApiStatuses(): Record<string, SendToApiStatus> {
     const statuses: Record<string, SendToApiStatus> = {};
@@ -751,10 +874,18 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
     return statuses;
   }
 
-  /** Espera a que terminen de escribirse y verificarse los dominios de las acciones "Enviar a API". */
-  waitForSendToApiChecks(): Observable<void> {
+  /**
+   * Emite cuando terminan de escribirse y verificarse los dominios de las acciones "Enviar a API" y cada acción ya
+   * emitió su endpoint (siguiente macrotarea): entonces se puede volver a validar y guardar.
+   */
+  whenSendToApiSettled(): Observable<void> {
     const pending = this.sendToApiActions?.map(action => action.whenSettled()) ?? [];
-    return pending.length > 0 ? forkJoin(pending).pipe(map(() => undefined)) : of(undefined);
+    const settled$: Observable<unknown> = pending.length > 0 ? forkJoin(pending) : of(null);
+    return settled$.pipe(
+      this.logger.recover('AnalyticActionsBuilderComponent.whenSendToApiSettled', of(null)),
+      observeOn(asyncScheduler),
+      map(() => undefined)
+    );
   }
 
   // =========================================================================
@@ -1029,34 +1160,6 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
     }
   }
 
-  shouldShowContextualHeader(): boolean {
-    if (this.activeModalTab() === 'nodos') {
-      return !!(this.selectedNode() || this.selectedCamera());
-    } else {
-      return !!this.selectedCamera();
-    }
-  }
-
-  getContextualHeaderTitle(): string {
-    if (this.selectedCamera()) {
-      return `Cámara: ${this.selectedCamera()!.name}`;
-    }
-    if (this.selectedNode()) {
-      return `Nodo: ${this.selectedNode()!.hostname || this.selectedNode()!.fingerprint.slice(0, 12)}`;
-    }
-    return '';
-  }
-
-  getContextualHeaderCount(): string {
-    if (this.selectedCamera()) {
-      return `${this.cameraAnalytics().length} analíticas`;
-    }
-    if (this.selectedNode()) {
-      return `${this.nodeCameras().length} cámaras`;
-    }
-    return '';
-  }
-
   toggleAnalyticSelection(analyticId: string): void {
     this.tempSelectedAnalyticId.update(curr => curr === analyticId ? null : analyticId);
   }
@@ -1208,16 +1311,6 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
     };
   }
 
-  getCameraAnalyticsCount(cam: Camera): number {
-    const typeFilter = this.modalTypeFilter();
-    const statusFilter = this.modalStatusFilter();
-    return this.analyticService.analytics().filter(a =>
-      this.analyticMatchesCamera(a, cam) &&
-      (typeFilter === 'all' || a.type === typeFilter) &&
-      (statusFilter === 'all' || a.status === statusFilter)
-    ).length;
-  }
-
   isLinuxHost(host: Host): boolean {
     const sys = host.hwInfo?.system?.toLowerCase() || '';
     return sys.includes('linux') || sys.includes('ubuntu') || sys.includes('debian');
@@ -1236,10 +1329,6 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
       return 'icon-windows';
     }
     return 'icon-nodos';
-  }
-
-  getNodeSystemLabel(host: Host): string {
-    return host.hwInfo?.system || (this.isLinuxHost(host) ? 'Linux' : this.isWindowsHost(host) ? 'Windows' : 'Servidor');
   }
 
   onModalBackdropMouseDown(event: MouseEvent): void {

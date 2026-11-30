@@ -114,7 +114,13 @@ describe('ReportTypeSelectModalComponent', () => {
 
     expect(el().querySelectorAll('.report-type-card').length).toBe(3);
     expect(component.refreshError()).toContain('No se pudo conectar');
-    expect(el().querySelector('.report-type-alert.is-danger')?.textContent).toContain('No se pudo actualizar la lista');
+    const alert = el().querySelector('.app-alert.is-danger') as HTMLElement;
+    expect(alert.textContent).toContain('No se pudo actualizar la lista');
+    // Mensaje normalizado: icono, texto recortable con tooltip y acción en columna fija a la derecha
+    expect(alert.querySelector('.app-alert-icon')).not.toBeNull();
+    expect(alert.querySelector('.app-alert-text')?.getAttribute('title')).toContain('No se pudo conectar');
+    expect(alert.lastElementChild?.classList.contains('app-alert-actions')).toBe(true);
+    expect(alert.querySelector('.app-alert-actions .app-alert-action')?.textContent?.trim()).toBe('Reintentar');
   });
 
   it('should list report types sorted A→Z with no sort or reload controls', () => {

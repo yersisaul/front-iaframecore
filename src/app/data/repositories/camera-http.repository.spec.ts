@@ -164,4 +164,102 @@ describe('CameraHttpRepository', () => {
     expect(errorReceived).not.toBeNull();
     expect(errorReceived.status).toBe(500);
   });
+
+  it('should map scene_zones in getById() when provided by backend', () => {
+    const zoneMap = {
+      version: 1 as const,
+      catalogo: 1 as const,
+      zonas: [
+        {
+          nombre: 'Acera norte',
+          tipo: 'acera',
+          puntos: [
+            { x: 0, y: 0.5 },
+            { x: 1, y: 0.5 },
+            { x: 1, y: 0.8 }
+          ]
+        }
+      ],
+      calibracion: null
+    };
+
+    const dummyDto: CameraDTO = {
+      camera_id: 'cam-sz',
+      camera_name: 'Cámara Zonas',
+      fingerprint_host: 'HOST-001',
+      stream_type: 'rtsp',
+      status: 'online',
+      decoder: 'opencv',
+      location: { lat: '0', lon: '0' },
+      scene_zones: zoneMap
+    };
+
+    repository.getById('cam-sz').subscribe(cam => {
+      expect(cam.sceneZones).toEqual(zoneMap);
+    });
+
+    const req = httpMock.expectOne(`${baseUrl}/cam-sz/detail`);
+    expect(req.request.method).toBe('GET');
+    req.flush(dummyDto);
+  });
+
+  it('should call PATCH /frontend/cameras/{id}/scene_zones in updateSceneZones() and propagate 422', () => {
+    const zoneMap = {
+      version: 1 as const,
+      catalogo: 1 as const,
+      zonas: [
+        {
+          nombre: 'Acera',
+          tipo: 'acera',
+          puntos: [
+            { x: 0.1, y: 0.2 },
+            { x: 0.9, y: 0.2 },
+            { x: 0.9, y: 0.7 }
+          ]
+        }
+      ]
+    };
+
+    repository.updateSceneZones('cam-1', zoneMap).subscribe(cam => {
+      expect(cam.id).toBe('cam-1');
+      expect(cam.sceneZones).toEqual(zoneMap);
+    });
+
+    const saveReq = httpMock.expectOne(`${baseUrl}/cam-1/scene_zones`);
+    expect(saveReq.request.method).toBe('PATCH');
+    expect(saveReq.request.body).toEqual({ scene_zones: zoneMap });
+    saveReq.flush({
+      camera_id: 'cam-1',
+      camera_name: 'Cam 1',
+      fingerprint_host: 'HOST-1',
+      stream_type: 'rtsp',
+      status: 'online',
+      decoder: 'opencv',
+      location: { lat: '0', lon: '0' },
+      scene_zones: zoneMap
+    });
+
+    repository.updateSceneZones('cam-1', null).subscribe(cam => {
+      expect(cam.sceneZones).toBeNull();
+    });
+    const clearReq = httpMock.expectOne(`${baseUrl}/cam-1/scene_zones`);
+    expect(clearReq.request.body).toEqual({ scene_zones: null });
+    clearReq.flush({
+      camera_id: 'cam-1',
+      camera_name: 'Cam 1',
+      fingerprint_host: 'HOST-1',
+      stream_type: 'rtsp',
+      status: 'online',
+      decoder: 'opencv',
+      location: { lat: '0', lon: '0' },
+      scene_zones: null
+    });
+
+    let errRes: any = null;
+    repository.updateSceneZones('cam-1', zoneMap).subscribe({ error: err => (errRes = err) });
+    const errReq = httpMock.expectOne(`${baseUrl}/cam-1/scene_zones`);
+    errReq.flush({ detail: ["zona 1: tipo desconocido: 'nave'"] }, { status: 422, statusText: 'Unprocessable Entity' });
+    expect(errRes?.status).toBe(422);
+    expect(errRes?.error?.detail).toEqual(["zona 1: tipo desconocido: 'nave'"]);
+  });
 });

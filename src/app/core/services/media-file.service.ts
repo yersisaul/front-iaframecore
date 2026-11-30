@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
+import { LoggerService } from '../../core/services/logger.service';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of, timer } from 'rxjs';
+import { Observable, of, timer, EMPTY } from 'rxjs';
 import { map, shareReplay, catchError, retry } from 'rxjs/operators';
 import { AppEnvironment } from '../config/app-environment';
 
@@ -11,10 +12,14 @@ export interface ExtraFileResponse {
   [key: string]: any;
 }
 
+/** Límite de entradas en la caché en memoria de URLs firmadas (evita crecimiento sin tope). */
+const MAX_MEDIA_CACHE_ENTRIES = 500;
+
 @Injectable({
   providedIn: 'root'
 })
 export class MediaFileService {
+  private readonly logger = inject(LoggerService);
   private http = inject(HttpClient);
   private cache = new Map<string, Observable<string>>();
 
@@ -59,13 +64,19 @@ export class MediaFileService {
         }
       }),
       catchError(err => {
-        console.warn(`[MediaFileService] Error persistente al resolver URL para objeto "${cleanName}":`, err);
+        this.logger.warn(`[MediaFileService] Error persistente al resolver URL para objeto "${cleanName}":`, err);
         this.cache.delete(cleanName);
         return of('');
       }),
       shareReplay({ bufferSize: 1, refCount: false })
     );
 
+    if (this.cache.size >= MAX_MEDIA_CACHE_ENTRIES) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.cache.delete(oldestKey);
+      }
+    }
     this.cache.set(cleanName, request$);
     return request$;
   }
@@ -77,9 +88,8 @@ export class MediaFileService {
    */
   prefetchFileUrl(objectName: string | null | undefined): void {
     if (!objectName || !objectName.trim()) return;
-    this.getFileUrl(objectName).subscribe({
-      error: () => {}
-    });
+    // Precarga opcional: si falla, la imagen se vuelve a pedir al mostrarse
+    this.getFileUrl(objectName).pipe(this.logger.recover('MediaFileService.prefetchFileUrl', EMPTY)).subscribe();
   }
 
   /**

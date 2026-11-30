@@ -1,23 +1,28 @@
 import { Component, OnInit, input, signal, computed, effect, inject } from '@angular/core';
+import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { ReliabilityCommandService } from '../../../core/services/reliability-command.service';
 import { ReliabilityCommand } from '../../../core/domain/entities/reliability-command.models';
 import { copyToClipboard } from '../../../core/utils/clipboard.util';
+import { JsonCodeComponent, formatJson } from '../json-code/json-code.component';
+
+let nextTerminalId = 0;
 
 @Component({
   selector: 'app-analytic-command-terminal',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, JsonCodeComponent],
   templateUrl: './analytic-command-terminal.component.html',
   styleUrl: './analytic-command-terminal.component.css'
 })
 export class AnalyticCommandTerminalComponent implements OnInit {
+  private readonly logger = inject(LoggerService);
   private commandService = inject(ReliabilityCommandService);
+  readonly panelId = `analytic-command-terminal-${nextTerminalId++}`;
 
   readonly analyticId = input<string | null>(null);
   readonly hostFingerprint = input<string | null>(null);
   readonly autoLoad = input<boolean>(true);
-  readonly compact = input<boolean>(true);
   readonly refreshTrigger = input<number>(0);
 
   constructor() {
@@ -114,7 +119,7 @@ export class AnalyticCommandTerminalComponent implements OnInit {
         this.isLoading.set(false);
       },
       error: (err) => {
-        console.error('Error fetching reliability commands:', err);
+        this.logger.error('Error fetching reliability commands:', err);
         this.error.set('No se pudieron cargar los registros de comandos.');
         this.isLoading.set(false);
       }
@@ -136,16 +141,10 @@ export class AnalyticCommandTerminalComponent implements OnInit {
           this.copiedId.set(null);
         }
       }, 2000);
-    }).catch(err => console.error('Error copying to clipboard:', err));
+    }).catch(err => this.logger.error('Error copying to clipboard:', err));
   }
 
-  formatJson(obj: any): string {
-    try {
-      return JSON.stringify(obj, null, 2);
-    } catch {
-      return String(obj);
-    }
-  }
+  readonly formatJson = formatJson;
 
   getStatusClass(status: string): string {
     return this.commandService.getStatusBadgeClass(status);

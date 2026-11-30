@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { LoggerService } from '../../core/services/logger.service';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
@@ -10,6 +11,7 @@ import { AppEnvironment } from '../../core/config/app-environment';
   providedIn: 'root'
 })
 export class ScheduleHttpRepository implements IScheduleRepository {
+  private readonly logger = inject(LoggerService);
   private readonly apiUrl = `${AppEnvironment.apiUrl}/frontend/schedules`;
 
   constructor(private http: HttpClient) {}
@@ -18,7 +20,7 @@ export class ScheduleHttpRepository implements IScheduleRepository {
     return this.http.get<ScheduleDTO[]>(`${this.apiUrl}/`).pipe(
       map(dtos => (dtos || []).map(ScheduleMapper.toDomain)),
       catchError(err => {
-        console.error('Error in ScheduleHttpRepository.getAll:', err);
+        this.logger.error('Error in ScheduleHttpRepository.getAll:', err);
         return of([]);
       })
     );
@@ -28,7 +30,7 @@ export class ScheduleHttpRepository implements IScheduleRepository {
     return this.http.get<ScheduleDTO>(`${this.apiUrl}/${scheduleId}`).pipe(
       map(ScheduleMapper.toDomain),
       catchError(err => {
-        console.error('Error in ScheduleHttpRepository.getById:', err);
+        this.logger.error('Error in ScheduleHttpRepository.getById:', err);
         throw err;
       })
     );
@@ -38,10 +40,10 @@ export class ScheduleHttpRepository implements IScheduleRepository {
     // POST /frontend/schedules/
     const mappedDto = this.mapDtoForBackend(dto);
     const url = this.apiUrl.endsWith('/') ? this.apiUrl : `${this.apiUrl}/`;
-    console.log('[ScheduleHttpRepository] POST Create Schedule Payload:', mappedDto);
+    this.logger.debug('[ScheduleHttpRepository] POST Create Schedule Payload:', mappedDto);
     return this.http.post(url, mappedDto).pipe(
       catchError(err => {
-        console.error('[ScheduleHttpRepository] POST Create Schedule failed:', err?.error || err);
+        this.logger.error('[ScheduleHttpRepository] POST Create Schedule failed:', err?.error || err);
         throw err;
       })
     );
@@ -50,10 +52,10 @@ export class ScheduleHttpRepository implements IScheduleRepository {
   update(scheduleId: string, dto: any): Observable<any> {
     // PUT /frontend/schedules/{schedule_id}
     const mappedDto = this.mapDtoForBackend(dto);
-    console.log(`[ScheduleHttpRepository] PUT Update Schedule (${scheduleId}) Payload:`, mappedDto);
+    this.logger.debug(`[ScheduleHttpRepository] PUT Update Schedule (${scheduleId}) Payload:`, mappedDto);
     return this.http.put(`${this.apiUrl}/${scheduleId}`, mappedDto).pipe(
       catchError(err => {
-        console.error(`[ScheduleHttpRepository] PUT Update Schedule (${scheduleId}) failed:`, err?.error || err);
+        this.logger.error(`[ScheduleHttpRepository] PUT Update Schedule (${scheduleId}) failed:`, err?.error || err);
         throw err;
       })
     );

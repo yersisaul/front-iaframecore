@@ -1,4 +1,6 @@
 import { Component, OnInit, OnDestroy, inject, signal, computed, HostListener } from '@angular/core';
+import { getAnalyticTypeLabel } from '../../../core/utils/analytic-display.util';
+import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -40,6 +42,9 @@ function getTimeString(d: Date): string {
   styleUrl: './horarios.css',
 })
 export class Horarios implements OnInit, OnDestroy {
+  readonly getAnalyticLabel = getAnalyticTypeLabel;
+  private readonly logger = inject(LoggerService);
+  readonly actionError = signal<string | null>(null);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private hostService = inject(HostService);
@@ -252,54 +257,6 @@ export class Horarios implements OnInit, OnDestroy {
     return eh * 60 + em <= sh * 60 + sm;
   }
 
-  normalizeAnalyticType(type: string): string {
-    if (!type) return '';
-    const clean = type.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const norm = clean.toLowerCase().replace(/[- ]/g, '_').trim();
-    const variations: Record<string, string> = {
-      objectdetection: 'object_detection',
-      facerecognition: 'face_recognition',
-      platerecognition: 'plate_recognition',
-      peoplecounting: 'people_counting',
-      intrusiondetection: 'intrusion_detection',
-      comportamientohumano: 'comportamiento_humano',
-      crucedelinea: 'cruce_de_linea',
-      objetoenarea: 'objeto_en_area',
-      deteccion_de_objetos: 'object_detection',
-      deteccion_objetos: 'object_detection',
-      reconocimiento_facial: 'face_recognition',
-      lectura_de_placas: 'plate_recognition',
-      lectura_placas: 'plate_recognition',
-      conteo_de_personas: 'people_counting',
-      conteo_personas: 'people_counting',
-      deteccion_de_intrusion: 'intrusion_detection',
-      deteccion_intrusion: 'intrusion_detection',
-      cruce_de_linea: 'cruce_de_linea',
-      objeto_en_area: 'objeto_en_area',
-      comportamiento_humano: 'comportamiento_humano'
-    };
-    return variations[norm] ?? variations[norm.replace(/_/g, '')] ?? norm;
-  }
-
-  getAnalyticLabel(type: string): string {
-    const norm = this.normalizeAnalyticType(type);
-    const labels: Record<string, string> = {
-      object_detection: 'Detección de Objetos',
-      face_recognition: 'Reconocimiento Facial',
-      plate_recognition: 'Reconocimiento de Placas',
-      people_counting: 'Conteo de Personas',
-      intrusion_detection: 'Detección de Intrusión',
-      cruce_de_linea: 'Cruce de Línea',
-      objeto_en_area: 'Objeto en Área',
-      comportamiento_humano: 'Comportamiento Humano'
-    };
-    return labels[norm] ?? type;
-  }
-
-
-
-
-
   // Reloj interno para el estado dinámico "Ejecutando"
   readonly currentTime = signal<Date>(new Date());
   private timerId: any;
@@ -418,7 +375,7 @@ export class Horarios implements OnInit, OnDestroy {
   loadAllSchedules(): void {
     this.isLoading.set(true);
     this.scheduleService.getAllSchedules().pipe(
-      catchError(() => of([]))
+      this.logger.recover('Horarios.loadAllSchedules', of([]))
     ).subscribe(() => {
       this.isLoading.set(false);
       this.loadAllAssociationDetails();
@@ -436,7 +393,7 @@ export class Horarios implements OnInit, OnDestroy {
             this.allCamerasList.set(cams || []);
           },
           error: (err) => {
-            console.error('[HorariosComponent] Error fetching all cameras:', err);
+            this.logger.error('[HorariosComponent] Error fetching all cameras:', err);
             this.allCamerasList.set([]);
           }
         });
@@ -447,7 +404,7 @@ export class Horarios implements OnInit, OnDestroy {
             this.allAnalyticsList.set(analytics || []);
           },
           error: (err) => {
-            console.error('[HorariosComponent] Error fetching all analytics:', err);
+            this.logger.error('[HorariosComponent] Error fetching all analytics:', err);
             this.allAnalyticsList.set([]);
           }
         });
@@ -464,14 +421,15 @@ export class Horarios implements OnInit, OnDestroy {
 
   toggleScheduleStatus(sched: Schedule, event: Event): void {
     event.stopPropagation();
+    this.actionError.set(null);
     const nextStatus = sched.status === 'activo' ? 'inactivo' : 'activo';
     this.scheduleService.updateScheduleState(sched.id, nextStatus).subscribe({
       next: () => {
         this.scheduleService.updateScheduleStatusLocal(sched.id, nextStatus);
       },
       error: (err) => {
-        console.error('[HorariosComponent] Failed to toggle schedule state:', err);
-        alert('Ocurrió un error al cambiar el estado del horario.');
+        this.logger.error('[HorariosComponent] Failed to toggle schedule state:', err);
+        this.actionError.set('Ocurrió un error al cambiar el estado del horario.');
         // Forzar actualización del switch en la UI para revertir la posición visual
         this.scheduleService.schedules.update(all => [...all]);
       }
@@ -1106,7 +1064,7 @@ export class Horarios implements OnInit, OnDestroy {
         this.showCreateScheduleModal.set(false);
       },
       error: (err) => {
-        console.error('[HorariosComponent] createSchedule failed:', err);
+        this.logger.error('[HorariosComponent] createSchedule failed:', err);
       }
     });
   }
@@ -1218,7 +1176,7 @@ export class Horarios implements OnInit, OnDestroy {
         this.showEditScheduleModal.set(false);
       },
       error: (err) => {
-        console.error('[HorariosComponent] saveScheduleEdit failed:', err);
+        this.logger.error('[HorariosComponent] saveScheduleEdit failed:', err);
       }
     });
   }
@@ -1252,9 +1210,10 @@ export class Horarios implements OnInit, OnDestroy {
           this.loadAllAssociationDetails();
         },
         error: (err) => {
-          console.error('[HorariosComponent] confirmDeleteSchedule failed:', err);
+          this.logger.error('[HorariosComponent] confirmDeleteSchedule failed:', err);
           this.isDeletingSchedule.set(false);
-          alert('Error al eliminar el horario. Por favor, intente de nuevo.');
+          this.closeDeleteScheduleModal();
+          this.actionError.set('Error al eliminar el horario. Por favor, intente de nuevo.');
         }
       });
     };
@@ -1272,7 +1231,7 @@ export class Horarios implements OnInit, OnDestroy {
 
       this.scheduleService.updateSchedule(sched.id, payload).pipe(
         catchError((err) => {
-          console.warn('[HorariosComponent] Error desvinculando analíticas antes de eliminar:', err);
+          this.logger.warn('[HorariosComponent] Error desvinculando analíticas antes de eliminar:', err);
           return of(null);
         })
       ).subscribe(() => {

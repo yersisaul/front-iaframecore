@@ -1,11 +1,14 @@
-import { Injectable, inject, signal, computed } from '@angular/core';
+import { Injectable, inject, signal, computed, Injector, afterNextRender } from '@angular/core';
+import { Subject, Subscription, timer } from 'rxjs';
+import { findAllSlotVideoElements } from '../utils/browser-media.util';
+import { LoggerService } from '../../core/services/logger.service';
 import { Router } from '@angular/router';
 import { Camera } from '../domain/entities/camera.models';
 import { WebRtcService, WebRtcDebugInfo } from './webrtc.service';
 import { WebsocketService } from './websocket.service';
 import { WebsocketConnectionService } from './websocket-connection.service';
 import { IEventRepository } from '../domain/repositories/event.repository';
-import { EventRecord } from '../domain/entities/event.models';
+import { EventRecord, isExcludedEventAnalytic } from '../domain/entities/event.models';
 
 export interface GridSlot {
   id: string;
@@ -24,10 +27,15 @@ export interface CanvasStateSnapshot {
   rows: number;
 }
 
+/** Duración del pulso de evento del PiP: 2 latidos de 0.8 s (ms). */
+const HEARTBEAT_PULSE_MS = 1600;
+
 @Injectable({
   providedIn: 'root'
 })
 export class MonitoringStateService {
+  private readonly injector = inject(Injector);
+  private readonly logger = inject(LoggerService);
   private webRtcService = inject(WebRtcService);
   private websocketService = inject(WebsocketService);
   private wsConnectionService = inject(WebsocketConnectionService);
@@ -71,7 +79,11 @@ export class MonitoringStateService {
   // --- Alertas y Notificaciones de Eventos para Cámaras del Lienzo ---
   readonly isEventPulsing = signal<boolean>(false);
   readonly unseenEventsCount = signal<number>(0);
-  private pulseTimeoutId: any = null;
+  readonly isLogsFeedPaused = signal<boolean>(false);
+  private readonly _incomingCameraEvent = new Subject<EventRecord>();
+  readonly incomingCameraEvent$ = this._incomingCameraEvent.asObservable();
+  private pulseTimer: Subscription | null = null;
+  private pulseRestartPending = false;
 
   constructor() {
     // Escuchar eventos en tiempo real recibidos por WebSocket
@@ -85,7 +97,7 @@ export class MonitoringStateService {
             this.handleIncomingCameraEvent(event);
           },
           error: (err) => {
-            console.error('[MonitoringStateService] Error al obtener detalle del evento:', err);
+            this.logger.error('[MonitoringStateService] Error al obtener detalle del evento:', err);
           }
         });
       }
@@ -93,7 +105,7 @@ export class MonitoringStateService {
   }
 
   private handleIncomingCameraEvent(event: EventRecord): void {
-    if (!event) return;
+    if (!event || isExcludedEventAnalytic(event.analitica)) return;
 
     // Verificar si el evento pertenece a alguna cámara presente en la cuadrícula
     const activeSlots = this.gridSlots().filter(s => s.camera !== null);
@@ -111,20 +123,27 @@ export class MonitoringStateService {
       return;
     }
 
-    console.log(`[MonitoringStateService] Evento relevante recibido para ${event.nombreCamara}`);
+    event.timestampMs = event.timestampMs || new Date(event.timestamp).getTime();
+    this.logger.debug(`[MonitoringStateService] Evento relevante recibido para ${event.nombreCamara}`);
 
     const nameLower = (event.nombreCamara || '').trim().toLowerCase();
     const idLower = (event.idCamara || '').trim().toLowerCase();
 
-    // Actualizar mapa de últimos eventos y lista para instantáneas
-    this.latestEventsMap.update(map => ({
-      ...map,
-      ...(event.nombreCamara ? { [event.nombreCamara]: event } : {}),
-      ...(event.idCamara ? { [event.idCamara]: event } : {}),
-      ...(nameLower ? { [nameLower]: event } : {}),
-      ...(idLower ? { [idLower]: event } : {})
-    }));
-    this.eventsList.update(list => [event, ...list]);
+    if (!this.isMonitoringViewOpen() || !this.isLogsFeedPaused()) {
+      // Actualizar mapa de últimos eventos y lista para instantáneas (sin duplicados por ID)
+      this.latestEventsMap.update(map => ({
+        ...map,
+        ...(event.nombreCamara ? { [event.nombreCamara]: event } : {}),
+        ...(event.idCamara ? { [event.idCamara]: event } : {}),
+        ...(nameLower ? { [nameLower]: event } : {}),
+        ...(idLower ? { [idLower]: event } : {})
+      }));
+      this.eventsList.update(list =>
+        event.id && list.some(e => e.id === event.id) ? list : [event, ...list]
+      );
+    }
+
+    this._incomingCameraEvent.next(event);
 
     // 1. Activar pulso de 2 latidos en el PiP (ventana o isla flotante)
     this.triggerHeartbeatPulse();
@@ -135,24 +154,33 @@ export class MonitoringStateService {
     }
   }
 
+  /**
+   * Pulso de 2 latidos en el PiP. Se quita la clase y se vuelve a poner tras pintar, para que la animación se reinicie
+   * aunque ya estuviera latiendo; varios eventos antes del siguiente render comparten un solo reinicio.
+   */
   private triggerHeartbeatPulse(): void {
-    if (this.pulseTimeoutId) {
-      clearTimeout(this.pulseTimeoutId);
-      this.isEventPulsing.set(false);
+    this.pulseTimer?.unsubscribe();
+    this.pulseTimer = null;
+    this.isEventPulsing.set(false);
+    if (this.pulseRestartPending) {
+      return;
     }
-
-    setTimeout(() => {
-      this.isEventPulsing.set(true);
-      this.pulseTimeoutId = setTimeout(() => {
-        this.isEventPulsing.set(false);
-        this.pulseTimeoutId = null;
-      }, 1600); // 2 ciclos de 0.8s = 1.6s
-    }, 10);
+    this.pulseRestartPending = true;
+    afterNextRender(
+      () => {
+        this.pulseRestartPending = false;
+        this.isEventPulsing.set(true);
+        this.pulseTimer = timer(HEARTBEAT_PULSE_MS).subscribe(() => this.isEventPulsing.set(false));
+      },
+      { injector: this.injector }
+    );
   }
 
   // Dimensiones y posición de la ventana flotante PiP
   readonly pipPosition = signal<{ x: number; y: number } | null>(null);
   readonly pipSize = signal<{ width: number; height: number }>({ width: 460, height: 320 });
+  /** El usuario arrastró o redimensionó el PiP: se respeta su posición y deja de acomodarse al dock. */
+  readonly isPipPositionUserSet = signal<boolean>(false);
 
   // WebRTC Connections, MediaStreams y Estados
   readonly activeWebRtcConnections = new Map<string, RTCPeerConnection>();
@@ -262,7 +290,7 @@ export class MonitoringStateService {
    * Llamado cuando el usuario ingresa a la vista /dashboard/monitoreo
    */
   onEnterMonitoreo(): void {
-    console.log('[MonitoringStateService] Ingresando a la vista de Monitoreo');
+    this.logger.debug('[MonitoringStateService] Ingresando a la vista de Monitoreo');
     this.isMonitoringViewOpen.set(true);
     this.isPipActive.set(false);
     this.isPipMinimized.set(false);
@@ -273,7 +301,7 @@ export class MonitoringStateService {
 
     // Si estaba pausado por el PiP o por inactividad, reanudar automáticamente todo
     if (this.isMonitoringPaused() || this.isPipInactivityPaused()) {
-      console.log('[MonitoringStateService] Reanudando transmisiones WebRTC al ingresar a Monitoreo');
+      this.logger.debug('[MonitoringStateService] Reanudando transmisiones WebRTC al ingresar a Monitoreo');
       this.resumeAllStreams();
     }
   }
@@ -282,13 +310,14 @@ export class MonitoringStateService {
    * Llamado cuando el usuario sale de la vista /dashboard/monitoreo a cualquier otra
    */
   onLeaveMonitoreo(): void {
-    console.log('[MonitoringStateService] Saliendo de la vista de Monitoreo');
+    this.logger.debug('[MonitoringStateService] Saliendo de la vista de Monitoreo');
     this.isMonitoringViewOpen.set(false);
+    this.isLogsFeedPaused.set(false);
     this.unseenEventsCount.set(0); // Comienza a contar desde cero a partir de este momento
 
     if (this.hasActiveCameras()) {
       // Activar la ventana flotante Picture-in-Picture adaptando la vista proporcional
-      console.log('[MonitoringStateService] Hay cámaras activas en el lienzo. Activando ventana flotante PiP');
+      this.logger.debug('[MonitoringStateService] Hay cámaras activas en el lienzo. Activando ventana flotante PiP');
       this.syncMonitoreoToPip();
       this.isPipActive.set(true);
     } else {
@@ -309,7 +338,7 @@ export class MonitoringStateService {
         const stream = this.mediaStreamsMap.get(slot.id);
         if (stream && videoEl.srcObject !== stream) {
           videoEl.srcObject = stream;
-          videoEl.play().catch(err => console.warn('[MonitoringStateService] Autoplay attach warning:', err));
+          videoEl.play().catch(err => this.logger.warn('[MonitoringStateService] Autoplay attach warning:', err));
         }
       }
       return;
@@ -355,7 +384,7 @@ export class MonitoringStateService {
         }
       };
     } catch (error) {
-      console.error(`[MonitoringStateService] Error al iniciar stream WebRTC para cámara ${slot.camera.id}:`, error);
+      this.logger.error(`[MonitoringStateService] Error al iniciar stream WebRTC para cámara ${slot.camera.id}:`, error);
       this.setSlotVideoPlaying(slot.id, false);
       this.webRtcStates.update(prev => ({ ...prev, [slot.id]: 'failed' }));
     }
@@ -368,7 +397,7 @@ export class MonitoringStateService {
     if (!slotId) return;
     this.livePlayingSlots.update(prev => {
       if (prev[slotId] === isPlaying) return prev;
-      console.log(`%c[WebRTC Slot ${slotId}] Transición de video en vivo -> ${isPlaying ? '🟢 ACTIVO (Frames decodificados)' : '⏸️ INACTIVO / BUFFERING'}`, isPlaying ? 'color: #2ed573; font-weight: bold;' : 'color: #ffa502;');
+      this.logger.debug(`%c[WebRTC Slot ${slotId}] Transición de video en vivo -> ${isPlaying ? '🟢 ACTIVO (Frames decodificados)' : '⏸️ INACTIVO / BUFFERING'}`, isPlaying ? 'color: #2ed573; font-weight: bold;' : 'color: #ffa502;');
       return { ...prev, [slotId]: isPlaying };
     });
   }
@@ -411,16 +440,8 @@ export class MonitoringStateService {
     this.mediaStreamsMap.delete(slotId);
     this.setSlotVideoPlaying(slotId, false);
 
-    const videoCandidates = [
-      document.getElementById(`video-feed-${slotId}`),
-      document.getElementById(`pip-video-feed-${slotId}`),
-      document.getElementById(`video-feed-fullscreen-${slotId}`)
-    ];
-    videoCandidates.forEach(el => {
-      const v = el as HTMLVideoElement;
-      if (v) {
-        v.srcObject = null;
-      }
+    findAllSlotVideoElements(slotId).forEach(video => {
+      video.srcObject = null;
     });
 
     this.webRtcStates.update(prev => {
@@ -443,29 +464,11 @@ export class MonitoringStateService {
     const s = stream || this.mediaStreamsMap.get(slotId);
     if (!s) return;
 
-    const videoCandidates = [
-      document.getElementById(`video-feed-${slotId}`),
-      document.getElementById(`pip-video-feed-${slotId}`),
-      document.getElementById(`video-feed-fullscreen-${slotId}`)
-    ];
-
-    if (typeof document !== 'undefined') {
-      const byQuery = document.querySelectorAll(`video[data-slot-id="${slotId}"]`);
-      byQuery.forEach(el => {
-        if (!videoCandidates.includes(el as HTMLElement)) {
-          videoCandidates.push(el as HTMLElement);
-        }
-      });
-    }
-
-    videoCandidates.forEach(el => {
-      const video = el as HTMLVideoElement;
-      if (video) {
-        if (video.srcObject !== s) {
-          video.srcObject = s;
-        }
-        video.play().catch(err => console.warn('[MonitoringStateService] Autoplay attach warning:', err));
+    findAllSlotVideoElements(slotId).forEach(video => {
+      if (video.srcObject !== s) {
+        video.srcObject = s;
       }
+      video.play().catch(err => this.logger.warn('[MonitoringStateService] Autoplay attach warning:', err));
     });
   }
 
@@ -479,7 +482,7 @@ export class MonitoringStateService {
       if (videoEl.srcObject !== stream) {
         videoEl.srcObject = stream;
       }
-      videoEl.play().catch(err => console.warn('[MonitoringStateService] Autoplay play warning:', err));
+      videoEl.play().catch(err => this.logger.warn('[MonitoringStateService] Autoplay play warning:', err));
     }
   }
 
@@ -489,7 +492,7 @@ export class MonitoringStateService {
    * Conserva intactos los slots, orden, columnas, filas y pan/zoom.
    */
   pauseAllStreams(inactivity: boolean = false): void {
-    console.log(`[MonitoringStateService] Pausando todas las transmisiones WebRTC (Inactividad: ${inactivity}) y minimizando PiP`);
+    this.logger.debug(`[MonitoringStateService] Pausando todas las transmisiones WebRTC (Inactividad: ${inactivity}) y minimizando PiP`);
     this.isMonitoringPaused.set(true);
     if (inactivity) {
       this.isPipInactivityPaused.set(true);
@@ -514,7 +517,7 @@ export class MonitoringStateService {
    * y expande la ventana flotante PiP saliendo de la Isla Dinámica.
    */
   resumeAllStreams(): void {
-    console.log('[MonitoringStateService] Reanudando transmisiones WebRTC y expandiendo PiP...');
+    this.logger.debug('[MonitoringStateService] Reanudando transmisiones WebRTC y expandiendo PiP...');
     this.isMonitoringPaused.set(false);
     this.isPipInactivityPaused.set(false);
     this.isPipMinimized.set(false);
@@ -544,12 +547,14 @@ export class MonitoringStateService {
    * y restablece la configuración de cámaras y lienzo a su estado inicial.
    */
   closePip(): void {
-    console.log('[MonitoringStateService] Cerrando ventana PiP / Isla Dinámica, finalizando streaming y reseteando configuración');
+    this.logger.debug('[MonitoringStateService] Cerrando ventana PiP / Isla Dinámica, finalizando streaming y reseteando configuración');
     this.isPipActive.set(false);
     this.isPipMinimized.set(false);
     this.isPipInactivityPaused.set(false);
     this.isMonitoringPaused.set(false);
     this.unseenEventsCount.set(0);
+    // Al reabrirlo vuelve a ubicarse junto a la columna flotante
+    this.isPipPositionUserSet.set(false);
 
     // 1. Emitir webrtc_stop por WebSocket para todas las cámaras activas
     for (const [camId, info] of this.activeGridCamerasMap.entries()) {

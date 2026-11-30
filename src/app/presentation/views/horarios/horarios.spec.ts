@@ -14,6 +14,8 @@ import { IScheduleRepository } from '../../../core/domain/repositories/schedule.
 import { ScheduleHttpRepository } from '../../../data/repositories/schedule-http.repository';
 
 import { ICameraRepository } from '../../../core/domain/repositories/camera.repository';
+import { ISceneRuleRepository } from '../../../core/domain/repositories/scene-rule.repository';
+import { SceneRuleHttpRepository } from '../../../data/repositories/scene-rule-http.repository';
 import { CameraHttpRepository } from '../../../data/repositories/camera-http.repository';
 import { IAnalyticRepository } from '../../../core/domain/repositories/analytic.repository';
 import { AnalyticHttpRepository } from '../../../data/repositories/analytic-http.repository';
@@ -55,6 +57,7 @@ describe('Horarios', () => {
         provideRouter([]),
         { provide: IHostRepository, useClass: MockHostRepository },
         { provide: ICameraRepository, useClass: MockCameraRepository },
+        { provide: ISceneRuleRepository, useClass: SceneRuleHttpRepository },
         { provide: IAnalyticRepository, useClass: MockAnalyticRepository },
         { provide: IScheduleRepository, useClass: ScheduleHttpRepository },
         { provide: PermissionsService, useValue: mockPermissionsService }

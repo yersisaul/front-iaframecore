@@ -1,30 +1,30 @@
-import { Component, OnInit, OnDestroy, AfterViewInit, inject, signal, computed, effect, HostListener, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, AfterViewInit, inject, signal, computed, effect, HostListener, ChangeDetectorRef, afterRenderEffect, untracked } from '@angular/core';
+import { getAnalyticEventColor, getAnalyticEventLabel } from '../../../core/utils/analytic-display.util';
+import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 
 import { CameraService } from '../../../core/services/camera.service';
+import { CameraDetailDrawerService } from '../../../core/services/camera-detail-drawer.service';
 import { HostService } from '../../../core/services/host.service';
 import { AnalyticService } from '../../../core/services/analytic.service';
 import { EventService } from '../../../core/services/event.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
-import { WebsocketConnectionService } from '../../../core/services/websocket-connection.service';
 import { WebsocketService } from '../../../core/services/websocket.service';
 import { IEventRepository } from '../../../core/domain/repositories/event.repository';
 
 import { Camera } from '../../../core/domain/entities/camera.models';
 import { Host } from '../../../core/domain/entities/host.models';
-import { Analytic } from '../../../core/domain/entities/analytic.models';
-import { EventRecord, isExcludedEventAnalytic } from '../../../core/domain/entities/event.models';
+import { EventRecord } from '../../../core/domain/entities/event.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
 import { copyToClipboard } from '../../../core/utils/clipboard.util';
 import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilterLabel } from '../../../core/utils/camera-status.utils';
 import { EventDetailModalComponent } from '../../shared/event-detail-modal/event-detail-modal.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { SearchInputComponent } from '../../shared/search-input/search-input.component';
-import { CameraDetailDrawerComponent } from '../../shared/camera-detail-drawer/camera-detail-drawer.component';
 import { CameraGridCanvasComponent } from '../../shared/camera-grid-canvas/camera-grid-canvas.component';
 import { CameraSelectionModalComponent } from '../../shared/camera-selection-modal/camera-selection-modal.component';
 import { MonitoringTimelineComponent } from '../../shared/monitoring-timeline/monitoring-timeline.component';
@@ -33,41 +33,58 @@ import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 import { MonitoringStateService, GridSlot, CanvasStateSnapshot } from '../../../core/services/monitoring-state.service';
 import { MonitoringStreamService } from '../../../core/services/monitoring-stream.service';
+import {
+  computeBadgeCompensatedScale,
+  computeCanvasLodMode,
+  computeDockCompensatedScale,
+  computeEmptySlotCompensatedScale,
+  computeFitCanvasTransform,
+  computeMinimapSlotRect,
+  computeMinimapViewportRect,
+  computeMinimapWorldBounds,
+  computeTimeCompensatedScale,
+  computeUiCompensatedScale,
+  constrainCanvasPan
+} from './helpers/monitoreo-canvas.util';
+import {
+  buildSimulatedAiBoundingBoxes,
+  computeTimelineDayBounds,
+  computeTimelineRange,
+  filterMonitoringEvents,
+  findPlaybackSnapshotForCamera
+} from './helpers/monitoreo-timeline.util';
 export type { GridSlot, CanvasStateSnapshot };
 
 @Component({
   selector: 'app-monitoreo',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, EventDetailModalComponent, PageHeaderComponent, SearchInputComponent, CameraDetailDrawerComponent, CameraGridCanvasComponent, CameraSelectionModalComponent, MonitoringTimelineComponent, MonitoringEventsSidebarComponent, MediaUrlPipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, EventDetailModalComponent, PageHeaderComponent, SearchInputComponent, CameraGridCanvasComponent, CameraSelectionModalComponent, MonitoringTimelineComponent, MonitoringEventsSidebarComponent, MediaUrlPipe],
   templateUrl: './monitoreo.html',
   styleUrl: './monitoreo.css'
 })
 export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
+  readonly getAnalyticColor = getAnalyticEventColor;
+  readonly getAnalyticLabel = getAnalyticEventLabel;
+  private readonly logger = inject(LoggerService);
   public monitoringStateService = inject(MonitoringStateService);
   public streamService = inject(MonitoringStreamService);
   private cameraService = inject(CameraService);
+  private cameraDrawer = inject(CameraDetailDrawerService);
   private hostService = inject(HostService);
   public analyticService = inject(AnalyticService);
   private eventService = inject(EventService);
   private sidebarService = inject(SidebarService);
-  private wsConnectionService = inject(WebsocketConnectionService);
   private websocketService = inject(WebsocketService);
   private eventRepository = inject(IEventRepository);
   public permissionsService = inject(PermissionsService);
   private cdr = inject(ChangeDetectorRef);
 
-  // Camera Detail Drawer State (Shared Component)
-  readonly showCameraConfigDrawer = signal<boolean>(false);
-  readonly selectedConfigCamera = signal<Camera | null>(null);
+  // Panel de detalle de cámara: es el panel global del layout (CameraDetailDrawerService)
+  readonly showCameraConfigDrawer = this.cameraDrawer.isOpen;
 
   openCameraConfig(camera: Camera, event?: MouseEvent): void {
     if (event) event.stopPropagation();
-    this.selectedConfigCamera.set(camera);
-    this.showCameraConfigDrawer.set(true);
-  }
-
-  onDrawerCameraUpdated(updatedCamera: Camera): void {
-    this.cameraService.cameras.update(cams => cams.map(c => c.id === updatedCamera.id ? updatedCamera : c));
+    this.cameraDrawer.open(camera, camera.hostFingerprint || null);
   }
 
   // WebRTC Live Video Connections & States vinculados al servicio singleton
@@ -105,89 +122,29 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   private marqueeZoomRaf: number | null = null;
   readonly isCanvasMode = computed(() => this.gridSlots().some(s => s.camera !== null));
 
-  /**
-   * Factor de escala compensado (Semantic Zoom HUD) para evitar que los controles,
-   * textos, iconos SVG y botones crezcan desmedidamente con zoom in o se vuelvan
-   * ilegibles/inoperables con zoom out.
-   */
-  readonly uiCompensatedScale = computed<number>(() => {
-    if (!this.isCanvasMode()) return 1.0;
-    const z = this.canvasZoom();
-    if (!z || z <= 0.01) return 1.0;
+  readonly uiCompensatedScale = computed<number>(() =>
+    computeUiCompensatedScale(this.isCanvasMode(), this.canvasZoom())
+  );
 
-    if (z >= 1.0) {
-      // Zoom In: atenuación fuerte para mantener el HUD casi constante en pantalla (~1.1x máx a 5x zoom)
-      const scale = 1 / Math.pow(z, 0.82);
-      return Math.max(0.24, Math.min(1.0, scale));
-    } else {
-      // Zoom Out: atenuación moderada con tope ergonómico para cuadrículas amplias
-      const scale = 1 / Math.pow(z, 0.45);
-      return Math.max(1.0, Math.min(1.85, scale));
-    }
-  });
+  readonly dockCompensatedScale = computed<number>(() =>
+    computeDockCompensatedScale(this.isCanvasMode(), this.uiCompensatedScale())
+  );
 
-  /**
-   * Factor de escala compensado específico para el dock vertical de acciones (.feed-actions-vertical-dock):
-   * - En Zoom In (z >= 1.0): Aplica atenuación para mantener tamaño ergonómico constante en pantalla.
-   * - En Zoom Out (z < 1.0): Se tope en 1.85 (86% de la altura de la celda) para no desbordar ni cortarse jamás.
-   */
-  readonly dockCompensatedScale = computed<number>(() => {
-    if (!this.isCanvasMode()) return 1.85;
-    const uiScale = this.uiCompensatedScale();
-    return Math.min(uiScale, 1.0) * 1.85;
-  });
+  readonly badgeCompensatedScale = computed<number>(() =>
+    computeBadgeCompensatedScale(this.isCanvasMode(), this.uiCompensatedScale())
+  );
 
-  /**
-   * Factor de escala compensado específico para el badge de analítica (.canvas-slot-badge-bottom-left):
-   * - En Zoom In (z >= 1.5): Mantiene tamaño constante y legible en pantalla.
-   * - Por debajo de 150% (z < 1.5): Se congela la escala relativa a la celda (~1.18x) para no crecer
-   *   dentro de la tarjeta y encogerse armónicamente con ella.
-   */
-  readonly badgeCompensatedScale = computed<number>(() => {
-    if (!this.isCanvasMode()) return 1.18;
-    const uiScale = this.uiCompensatedScale();
-    const uiScaleAt150 = 1 / Math.pow(1.5, 0.82); // ~0.7175
-    return Math.min(uiScale, uiScaleAt150) * 1.65;
-  });
+  readonly timeCompensatedScale = computed<number>(() =>
+    computeTimeCompensatedScale(this.isCanvasMode(), this.uiCompensatedScale())
+  );
 
-  /**
-   * Factor de escala compensado específico para la fecha y hora (.canvas-slot-time-bottom-right):
-   * - En Zoom >= 75% (z >= 0.75): Mantiene tamaño constante y legible en pantalla.
-   * - Por debajo de 75% (z < 0.75): Se congela la escala relativa a la celda (~1.14x) para no seguir
-   *   creciendo dentro de la tarjeta y encogerse armónicamente con ella.
-   */
-  readonly timeCompensatedScale = computed<number>(() => {
-    if (!this.isCanvasMode()) return 1.0;
-    const uiScale = this.uiCompensatedScale();
-    const uiScaleAt75 = 1 / Math.pow(0.75, 0.45); // ~1.1383
-    return Math.min(uiScale, uiScaleAt75);
-  });
+  readonly emptySlotCompensatedScale = computed<number>(() =>
+    computeEmptySlotCompensatedScale(this.isCanvasMode(), this.uiCompensatedScale())
+  );
 
-  /**
-   * Factor de escala compensado específico para celdas vacías (.empty-slot-content):
-   * - En Zoom In (z >= 1.0): Atenuación para mantener el botón '+' y texto 'Agregar' ergonómicos.
-   * - En Zoom Out (z < 1.0): Se congela en 1.0 para que no crezca relativo a la celda y se encoja
-   *   armónicamente sin tocar los bordes.
-   */
-  readonly emptySlotCompensatedScale = computed<number>(() => {
-    if (!this.isCanvasMode()) return 1.0;
-    const uiScale = this.uiCompensatedScale();
-    return Math.min(uiScale, 1.0);
-  });
-
-  /**
-   * Nivel de detalle semántico (LOD) del lienzo:
-   * - 'compact': Zoom out extremo (< 45%), simplifica controles para vista panorámica
-   * - 'normal': Vista estándar interactiva (45% a 170%)
-   * - 'detailed': Inspección de alta magnificación (> 170%)
-   */
-  readonly canvasLodMode = computed<'compact' | 'normal' | 'detailed'>(() => {
-    if (!this.isCanvasMode()) return 'normal';
-    const z = this.canvasZoom();
-    if (z < 0.45) return 'compact';
-    if (z > 1.35) return 'detailed';
-    return 'normal';
-  });
+  readonly canvasLodMode = computed<'compact' | 'normal' | 'detailed'>(() =>
+    computeCanvasLodMode(this.isCanvasMode(), this.canvasZoom())
+  );
 
   readonly isRightPanelCollapsed = signal<boolean>(false);
   private canvasActivityTimer: any = null;
@@ -222,7 +179,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   readonly isFeedPausedBound = (cameraName: string) => this.isFeedPaused(cameraName);
   readonly isSlotDimmedBound = (slot: GridSlot) => this.isSlotDimmed(slot);
   // --- Bridge Methods para MonitoringTimelineComponent ---
-  readonly getAnalyticColorBound = (type: string): string => this.getAnalyticColor(type);
+  readonly getAnalyticColorBound = getAnalyticEventColor;
 
   onTimelineTimeChange(date: Date): void {
     this.currentTimePointer.set(date);
@@ -504,7 +461,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   readonly highlightedCellCameraName = signal<string | null>(null);
 
   // Logs Feed Control
-  readonly isLogsFeedPaused = signal<boolean>(false);
+  readonly isLogsFeedPaused = this.monitoringStateService.isLogsFeedPaused;
 
   // UI Tabs & Toggles
   readonly showModal = signal<boolean>(false);
@@ -740,19 +697,20 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
           this.latestEventsMap.set(latestMap);
         },
         error: (err) => {
-          console.error('[Monitoreo] Error al cargar histórico de eventos:', err);
+          this.logger.error('[Monitoreo] Error al cargar histórico de eventos:', err);
           this.isLoadingEvents.set(false);
         }
       });
     }, { allowSignalWrites: true });
 
-    // Sincronizar conexiones de WebRTC activas basadas en las celdas ocupadas
-    effect(() => {
-      this.streamService.syncWebRtcConnections(
-        this.gridSlots(),
-        this.draggingSlotId() !== null,
-        this.resizingSlotId() !== null
-      );
+    // Sincronizar conexiones de WebRTC con las celdas ocupadas, tras pintar la vista (los <video> ya existen). Solo
+    // reacciona a los slots, al arrastre / redimensión y a la pausa; no a los cambios de estado de cada conexión.
+    afterRenderEffect(() => {
+      const slots = this.gridSlots();
+      const isDragging = this.draggingSlotId() !== null;
+      const isResizing = this.resizingSlotId() !== null;
+      this.monitoringStateService.isMonitoringPaused();
+      untracked(() => this.streamService.syncWebRtcConnections(slots, isDragging, isResizing));
     });
 
     // Sincronizar eventos WebSocket (webrtc_start y webrtc_stop) cuando cambian las cámaras del lienzo
@@ -791,42 +749,15 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     }, 150);
   }
 
-  // WebSocket en tiempo real
+  // WebSocket en tiempo real (consumido una sola vez desde MonitoringStateService)
   private setupWebSocketSubscription(): void {
-    this.wsSubscription = this.wsConnectionService.messages$.subscribe(msg => {
-      if (msg && msg.action === 'nuevo_evento') {
-        const docId = msg.body?.doc_id || msg.doc_id;
-        if (!docId) return;
-
-        this.eventRepository.getById(docId).subscribe({
-          next: (event) => {
-            if (!event || isExcludedEventAnalytic(event.analitica)) {
-              return;
-            }
-
-            const activeCams = this.gridSlots()
-              .map(s => s.camera)
-              .filter((c): c is Camera => c !== null);
-            const activeNames = activeCams.map(c => c.name);
-
-            if (activeNames.includes(event.nombreCamara)) {
-              if (this.isLogsFeedPaused()) {
-                this.bufferedEvents.update(prev => [event, ...prev]);
-              } else {
-                this.eventsList.update(list => [event, ...list]);
-                this.latestEventsMap.update(map => ({
-                  ...map,
-                  [event.nombreCamara]: event
-                }));
-                if (this.playbackMode() === 'live') {
-                  this.currentTimePointer.set(new Date());
-                }
-              }
-              this.pruneEventsOlderThan24h();
-            }
-          }
-        });
+    this.wsSubscription = this.monitoringStateService.incomingCameraEvent$.subscribe(event => {
+      if (this.isLogsFeedPaused()) {
+        this.bufferedEvents.update(prev => [event, ...prev]);
+      } else if (this.playbackMode() === 'live') {
+        this.currentTimePointer.set(new Date());
       }
+      this.pruneEventsOlderThan24h();
     });
 
     // Reloj digital y pulso reactivo en tiempo real
@@ -937,7 +868,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
             currentOffscreen.delete(slotId);
             changed = true;
             if (videoEl && videoEl.paused) {
-              videoEl.play().catch(() => {});
+              videoEl.play().catch(() => { });
             }
           }
         }
@@ -1121,66 +1052,15 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     if (!gridContainer) return { x: panX, y: panY };
 
     const { width: totalW, height: totalH } = this.getCanvasDimensions();
-    const viewportW = gridContainer.clientWidth;
-    const viewportH = gridContainer.clientHeight;
-
-    // Límites de desplazamiento compactos y acotados (margen buffer del 12% del viewport)
-    const marginX = Math.max(40, viewportW * 0.12);
-    const marginY = Math.max(30, viewportH * 0.12);
-
-    const minX = viewportW - (totalW * zoom) - marginX;
-    const maxX = marginX;
-
-    const minY = viewportH - (totalH * zoom) - marginY;
-    const maxY = marginY;
-
-    const clampRange = (val: number, bound1: number, bound2: number): number => {
-      const min = Math.min(bound1, bound2);
-      const max = Math.max(bound1, bound2);
-      return Math.max(min, Math.min(max, val));
-    };
-
-    const x = clampRange(panX, minX, maxX);
-    const y = clampRange(panY, minY, maxY);
-
-    return { x, y };
+    return constrainCanvasPan(panX, panY, zoom, totalW, totalH, gridContainer.clientWidth, gridContainer.clientHeight);
   }
 
   getMinimapWorldBounds(): { minX: number; maxX: number; minY: number; maxY: number; width: number; height: number } {
     const gridContainer = document.querySelector('.monitoring-grid-container');
     const viewportW = gridContainer ? gridContainer.clientWidth : 1200;
     const viewportH = gridContainer ? gridContainer.clientHeight : 700;
-
     const { width: layoutW, height: layoutH } = this.getCanvasDimensions();
-    const zoom = this.canvasZoom();
-    const panX = this.canvasPanX();
-    const panY = this.canvasPanY();
-
-    // Coordenadas del Viewport visible en el espacio del Lienzo (Canvas)
-    const vpMinX = -panX / zoom;
-    const vpMaxX = (viewportW - panX) / zoom;
-    const vpMinY = -panY / zoom;
-    const vpMaxY = (viewportH - panY) / zoom;
-
-    // Unión de los límites del Layout completo y el Viewport visible
-    const minXUnpadded = Math.min(0, vpMinX);
-    const maxXUnpadded = Math.max(layoutW, vpMaxX);
-    const minYUnpadded = Math.min(0, vpMinY);
-    const maxYUnpadded = Math.max(layoutH, vpMaxY);
-
-    // Margen buffer del 6% alrededor del canvas
-    const padX = Math.max(40, (maxXUnpadded - minXUnpadded) * 0.06);
-    const padY = Math.max(40, (maxYUnpadded - minYUnpadded) * 0.06);
-
-    const minX = minXUnpadded - padX;
-    const maxX = maxXUnpadded + padX;
-    const minY = minYUnpadded - padY;
-    const maxY = maxYUnpadded + padY;
-
-    const width = Math.max(1, maxX - minX);
-    const height = Math.max(1, maxY - minY);
-
-    return { minX, maxX, minY, maxY, width, height };
+    return computeMinimapWorldBounds(layoutW, layoutH, viewportW, viewportH, this.canvasZoom(), this.canvasPanX(), this.canvasPanY());
   }
 
   getMinimapAspectRatio(): string {
@@ -1206,46 +1086,21 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   getMinimapSlotRect(slot: GridSlot): { left: number; top: number; width: number; height: number } {
     const world = this.getMinimapWorldBounds();
     const { cellW, cellH } = this.getCellDimensions();
-
-    const slotX = 10 + (slot.col - 1) * (cellW + 12);
-    const slotY = 10 + (slot.row - 1) * (cellH + 12);
-    const slotW = slot.spanX * cellW + (slot.spanX - 1) * 12;
-    const slotH = slot.spanY * cellH + (slot.spanY - 1) * 12;
-
-    return {
-      left: ((slotX - world.minX) / world.width) * 100,
-      top: ((slotY - world.minY) / world.height) * 100,
-      width: (slotW / world.width) * 100,
-      height: (slotH / world.height) * 100
-    };
+    return computeMinimapSlotRect(slot, world, cellW, cellH);
   }
 
   getMinimapViewportRect(): { left: number; top: number; width: number; height: number } {
     const gridContainer = document.querySelector('.monitoring-grid-container');
     if (!gridContainer) return { left: 0, top: 0, width: 100, height: 100 };
 
-    const world = this.getMinimapWorldBounds();
-    const zoom = this.canvasZoom();
-    const panX = this.canvasPanX();
-    const panY = this.canvasPanY();
-
-    const viewportW = gridContainer.clientWidth;
-    const viewportH = gridContainer.clientHeight;
-
-    const vpMinX = -panX / zoom;
-    const vpMaxX = (viewportW - panX) / zoom;
-    const vpMinY = -panY / zoom;
-    const vpMaxY = (viewportH - panY) / zoom;
-
-    const vpW = vpMaxX - vpMinX;
-    const vpH = vpMaxY - vpMinY;
-
-    return {
-      left: Math.max(0, Math.min(100, ((vpMinX - world.minX) / world.width) * 100)),
-      top: Math.max(0, Math.min(100, ((vpMinY - world.minY) / world.height) * 100)),
-      width: Math.max(2, Math.min(100, (vpW / world.width) * 100)),
-      height: Math.max(2, Math.min(100, (vpH / world.height) * 100))
-    };
+    return computeMinimapViewportRect(
+      this.getMinimapWorldBounds(),
+      gridContainer.clientWidth,
+      gridContainer.clientHeight,
+      this.canvasZoom(),
+      this.canvasPanX(),
+      this.canvasPanY()
+    );
   }
 
   adjustZoom(amount: number): void {
@@ -1288,22 +1143,12 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     if (!gridContainer) return;
 
     const { width: totalW, height: totalH } = this.getCanvasDimensions();
-    const viewportW = gridContainer.clientWidth;
-    const viewportH = gridContainer.clientHeight;
+    const fit = computeFitCanvasTransform(totalW, totalH, gridContainer.clientWidth, gridContainer.clientHeight, 0.95, 0.02, 3.0);
+    if (!fit) return;
 
-    if (totalW === 0 || totalH === 0) return;
-
-    const padding = 0.95; // 5% de margen
-    const zoomToFitX = (viewportW * padding) / totalW;
-    const zoomToFitY = (viewportH * padding) / totalH;
-    const fitZoom = Math.max(0.02, Math.min(3.0, zoomToFitX, zoomToFitY));
-
-    const panX = (viewportW - totalW * fitZoom) / 2;
-    const panY = (viewportH - totalH * fitZoom) / 2;
-
-    this.canvasZoom.set(fitZoom);
-    this.canvasPanX.set(panX);
-    this.canvasPanY.set(panY);
+    this.canvasZoom.set(fit.zoom);
+    this.canvasPanX.set(fit.panX);
+    this.canvasPanY.set(fit.panY);
   }
 
   animateFitCanvas(durationMs: number = 480): void {
@@ -1316,18 +1161,8 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
 
     const totalW = colsVal * cellW + (colsVal - 1) * 12 + 20;
     const totalH = rowsVal * cellH + (rowsVal - 1) * 12 + 20;
-    const viewportW = gridContainer.clientWidth;
-    const viewportH = gridContainer.clientHeight;
-
-    if (totalW === 0 || totalH === 0 || viewportW === 0 || viewportH === 0) return;
-
-    const padding = 0.94; // 6% margen de seguridad
-    const zoomToFitX = (viewportW * padding) / totalW;
-    const zoomToFitY = (viewportH * padding) / totalH;
-    const targetZoom = Math.max(0.05, Math.min(3.0, zoomToFitX, zoomToFitY));
-
-    const targetPanX = (viewportW - totalW * targetZoom) / 2;
-    const targetPanY = (viewportH - totalH * targetZoom) / 2;
+    const fit = computeFitCanvasTransform(totalW, totalH, gridContainer.clientWidth, gridContainer.clientHeight, 0.94, 0.05, 3.0);
+    if (!fit) return;
 
     if (this.canvasAnimationTimeout) {
       clearTimeout(this.canvasAnimationTimeout);
@@ -1336,9 +1171,9 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     this.isCanvasAnimating.set(true);
 
     requestAnimationFrame(() => {
-      this.canvasZoom.set(targetZoom);
-      this.canvasPanX.set(targetPanX);
-      this.canvasPanY.set(targetPanY);
+      this.canvasZoom.set(fit.zoom);
+      this.canvasPanX.set(fit.panX);
+      this.canvasPanY.set(fit.panY);
     });
 
     this.canvasAnimationTimeout = setTimeout(() => {
@@ -2532,7 +2367,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
                 const c = anchorCol + d.dCol;
                 const r = anchorRow + d.dRow;
                 return c < s.col + s.spanX && c + d.spanX > s.col &&
-                       r < s.row + s.spanY && r + d.spanY > s.row;
+                  r < s.row + s.spanY && r + d.spanY > s.row;
               })
             );
 
@@ -2793,93 +2628,34 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     return true;
   }
 
-  // --- Bounding Boxes IA Simuladas reactivas ---
+  // --- Bounding Boxes IA Simuladas reactivas (solo se calculan si algún overlay IA está activo) ---
   readonly aiBoundingBoxes = computed(() => {
-    this.currentTimePointer();
-    const slots = this.gridSlots();
-    const timeMs = new Date().getTime();
-    const step = Math.floor(timeMs / 3000);
-
-    const boxes: Record<string, { top: number; left: number; width: number; height: number; label: string; color: string }> = {};
-
-    slots.forEach((s, idx) => {
-      if (s.camera) {
-        const name = s.camera.name;
-
-        // No mostrar bounding boxes si el feed está pausado
-        if (this.isFeedPaused(name)) return;
-
-        const isVeh = name.toLowerCase().includes('vehiculo') || name.toLowerCase().includes('porton') || idx % 2 === 0;
-        const offset = (step + idx) % 3;
-
-        let top = 25;
-        let left = 20;
-        let width = 30;
-        let height = 45;
-        let label = 'Persona 92%';
-        let color = 'var(--color-personas)';
-
-        if (isVeh) {
-          label = 'Vehículo 96%';
-          color = 'var(--color-vehiculos)';
-          if (offset === 0) { left = 15; top = 40; width = 45; height = 35; }
-          else if (offset === 1) { left = 40; top = 30; width = 40; height = 38; }
-          else { left = 30; top = 45; width = 42; height = 32; }
-        } else {
-          label = 'Rostro 91%';
-          color = 'var(--color-rostros)';
-          if (offset === 0) { left = 35; top = 20; width = 20; height = 25; }
-          else if (offset === 1) { left = 55; top = 25; width = 22; height = 26; }
-          else { left = 45; top = 15; width = 18; height = 24; }
-        }
-
-        boxes[name] = { top, left, width, height, label, color };
-      }
-    });
-
-    return boxes;
+    const overlays = this.streamService.activeAiOverlays();
+    if (!Object.values(overlays).some(Boolean)) {
+      return {};
+    }
+    return buildSimulatedAiBoundingBoxes(
+      this.gridSlots(),
+      overlays,
+      name => this.isFeedPaused(name),
+      this.currentTimePointer().getTime()
+    );
   });
 
   readonly selectedManualDate = signal<Date | null>(null);
 
-  readonly activeDayBounds = computed(() => {
-    const manualDate = this.selectedManualDate();
-    const now = this.liveTickerClock();
-
-    if (!manualDate) {
-      // Modo por defecto / Navegación libre / En Vivo: ÚLTIMAS 24 HORAS desde "ahora" (now - 24h a ahora)
-      const end = now;
-      const start = new Date(end.getTime() - 24 * 3600 * 1000);
-      return { start, end, isManual: false };
-    } else {
-      // Fecha pasada ingresada manualmente en el apartado inferior: De 00:00:00 a 23:59:59 de esa fecha
-      const start = new Date(manualDate.getFullYear(), manualDate.getMonth(), manualDate.getDate(), 0, 0, 0, 0);
-      const end = new Date(manualDate.getFullYear(), manualDate.getMonth(), manualDate.getDate(), 23, 59, 59, 999);
-      return { start, end, isManual: true };
-    }
-  });
+  readonly activeDayBounds = computed(() =>
+    computeTimelineDayBounds(this.selectedManualDate(), this.liveTickerClock())
+  );
 
   readonly maxTimelineEnd = computed(() => {
     return this.activeDayBounds().end;
   });
 
   // --- Línea de Tiempo y ventana estática en Playback ---
-  readonly timelineRange = computed(() => {
-    const bounds = this.activeDayBounds();
-    const zoom = Math.min(86400 * 1000, this.zoomRangeSeconds() * 1000);
-
-    const rawEndMs = this.playbackWindowEnd() !== null
-      ? this.playbackWindowEnd()!.getTime()
-      : bounds.end.getTime();
-
-    const minEndMs = bounds.start.getTime() + zoom;
-    const maxEndMs = bounds.end.getTime();
-    const endMs = Math.max(minEndMs, Math.min(maxEndMs, rawEndMs));
-    const start = new Date(endMs - zoom);
-
-    return { start, end: new Date(endMs) };
-  });
-
+  readonly timelineRange = computed(() =>
+    computeTimelineRange(this.activeDayBounds(), this.zoomRangeSeconds(), this.playbackWindowEnd())
+  );
 
   getSnapshotForCameraAt(cameraName: string): EventRecord | null {
     if (this.playbackMode() === 'live') {
@@ -2893,29 +2669,12 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
       }
     }
 
-    const pointerMs = this.currentTimePointer().getTime();
-    const events = this.eventsList();
-    let bestMatch: EventRecord | null = null;
-    let maxMs = -1;
-
-    for (let i = 0; i < events.length; i++) {
-      const e = events[i];
-      const matchesName = e.nombreCamara && e.nombreCamara.toLowerCase() === cameraName.toLowerCase();
-      const matchesId = e.idCamara && e.idCamara === cameraName;
-      if (matchesName || matchesId) {
-        const t = e.timestampMs || (e.timestampMs = new Date(e.timestamp).getTime());
-        if (t <= pointerMs + 1000 && t > maxMs) {
-          maxMs = t;
-          bestMatch = e;
-        }
-      }
-    }
-
-    if (!bestMatch) {
-      bestMatch = this.getLatestEventForCamera(cameraName) || null;
-    }
-
-    return bestMatch;
+    return findPlaybackSnapshotForCamera(
+      this.eventsList(),
+      cameraName,
+      this.currentTimePointer().getTime(),
+      this.getLatestEventForCamera(cameraName) || null
+    );
   }
 
   getLatestEventForCamera(cameraName: string, cameraId?: string): EventRecord | null {
@@ -2972,12 +2731,12 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     if (!slot || !slot.camera) return false;
     if (this.isSlotInPlaybackMode(slot)) return false;
     return this.monitoringStateService.isSlotVideoPlaying(slot.id) ||
-           this.monitoringStateService.isSlotWebRtcActive(slot.id);
+      this.monitoringStateService.isSlotWebRtcActive(slot.id);
   }
 
   onVideoPlaying(slotId: string, event: Event): void {
     const video = event.target as HTMLVideoElement;
-    console.log(`%c[Monitoreo Fullscreen Slot ${slotId}] Evento 'playing' disparado -> Dimensiones: ${video?.videoWidth}x${video?.videoHeight}, currentTime: ${video?.currentTime}`, 'color: #2ed573; font-weight: bold;');
+    this.logger.debug(`%c[Monitoreo Fullscreen Slot ${slotId}] Evento 'playing' disparado -> Dimensiones: ${video?.videoWidth}x${video?.videoHeight}, currentTime: ${video?.currentTime}`, 'color: #2ed573; font-weight: bold;');
     if (video && (!video.paused || video.videoWidth > 0 || video.currentTime > 0 || video.readyState >= 2 || !!video.srcObject)) {
       this.monitoringStateService.setSlotVideoPlaying(slotId, true);
     }
@@ -2985,19 +2744,19 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
 
   onVideoLoadedData(slotId: string, event: Event): void {
     const video = event.target as HTMLVideoElement;
-    console.log(`[Monitoreo Fullscreen Slot ${slotId}] Evento 'loadeddata' / frame recibido -> Dimensiones: ${video?.videoWidth}x${video?.videoHeight}`);
+    this.logger.debug(`[Monitoreo Fullscreen Slot ${slotId}] Evento 'loadeddata' / frame recibido -> Dimensiones: ${video?.videoWidth}x${video?.videoHeight}`);
     if (video && (!video.paused || video.videoWidth > 0 || video.readyState >= 2 || !!video.srcObject)) {
       this.monitoringStateService.setSlotVideoPlaying(slotId, true);
     }
   }
 
   onVideoPaused(slotId: string): void {
-    console.log(`[Monitoreo Fullscreen Slot ${slotId}] Evento 'pause' o 'waiting' disparado`);
+    this.logger.debug(`[Monitoreo Fullscreen Slot ${slotId}] Evento 'pause' o 'waiting' disparado`);
     this.monitoringStateService.setSlotVideoPlaying(slotId, false);
   }
 
   onVideoError(slotId: string, event: Event): void {
-    console.error(`[Monitoreo Fullscreen Slot ${slotId}] Error en elemento <video>:`, event);
+    this.logger.error(`[Monitoreo Fullscreen Slot ${slotId}] Error en elemento <video>:`, event);
     this.monitoringStateService.setSlotVideoPlaying(slotId, false);
   }
 
@@ -3140,58 +2899,19 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   });
 
   // --- Filtros e Info Sidebar ---
-  readonly filteredEvents = computed(() => {
-    let list = this.eventsList();
-
-    // Filtrar eventos por cámaras seleccionadas en ambos modos (SYNC y ASYNC)
-    // Sin selección → muestra todos. Con selección → solo las seleccionadas
-    if (this.selectedCameraNames().size > 0) {
-      const selectedNames = this.selectedCameraNames();
-      list = list.filter(e => selectedNames.has(e.nombreCamara));
-    }
-
-    const search = this.eventSearchQuery().trim().toLowerCase();
-    const analytic = this.eventAnalyticFilter();
-    const desde = this.eventDesdeFilter();
-    const hasta = this.eventHastaFilter();
-
-    // En modo PLAYBACK al buscar en la línea de tiempo, sincronizar los eventos hasta la posición de la aguja
-    if (this.playbackMode() === 'playback') {
-      const pointerMs = this.currentTimePointer().getTime();
-      list = list.filter(e => (e.timestampMs || (e.timestampMs = new Date(e.timestamp).getTime())) <= pointerMs);
-    }
-
-    // Filtrar por búsqueda de texto de cámara en la barra superior
-    if (search) {
-      const matchingCanvasCameraNames = new Set<string>();
-      for (const slot of this.gridSlots()) {
-        if (slot.camera && slot.camera.name.toLowerCase().includes(search)) {
-          matchingCanvasCameraNames.add(slot.camera.name);
-        }
-      }
-      list = list.filter(e =>
-        matchingCanvasCameraNames.has(e.nombreCamara) ||
-        e.nombreCamara.toLowerCase().includes(search)
-      );
-    }
-
-    if (analytic && analytic !== 'all') {
-      list = list.filter(e => e.analitica.toLowerCase() === analytic.toLowerCase());
-    }
-
-    if (desde) {
-      const desdeMs = desde.getTime();
-      list = list.filter(e => (e.timestampMs || (e.timestampMs = new Date(e.timestamp).getTime())) >= desdeMs);
-    }
-
-    if (hasta) {
-      const hastaMs = hasta.getTime();
-      list = list.filter(e => (e.timestampMs || (e.timestampMs = new Date(e.timestamp).getTime())) <= hastaMs);
-    }
-
-    // Retorna la totalidad de eventos coincidentes en el rango de 24h (sin recortes fijos)
-    return list;
-  });
+  readonly filteredEvents = computed(() =>
+    filterMonitoringEvents({
+      events: this.eventsList(),
+      selectedCameraNames: this.selectedCameraNames(),
+      search: this.eventSearchQuery(),
+      analytic: this.eventAnalyticFilter(),
+      desde: this.eventDesdeFilter(),
+      hasta: this.eventHastaFilter(),
+      playbackMode: this.playbackMode(),
+      pointerMs: this.currentTimePointer().getTime(),
+      gridSlots: this.gridSlots()
+    })
+  );
 
 
   readonly activeAnalyticOptions = computed(() => {
@@ -3696,24 +3416,6 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   }
 
 
-  getAnalyticColor(analitica: string): string {
-    if (!analitica) return 'var(--primary)';
-    const lower = analitica.toLowerCase();
-    if (lower.includes('trafico') || lower.includes('tráfico')) return '#6366f1';
-    if (lower.includes('aforo')) return '#f59e0b';
-    if (lower.includes('cruce') || lower.includes('linea') || lower.includes('línea')) return '#10b981';
-    if (lower.includes('facial') || lower.includes('rostro') || lower.includes('face')) return '#a855f7';
-    if (lower.includes('permanencia') || lower.includes('estacionamiento')) return '#0891b2';
-    if (lower.includes('objeto') || lower.includes('area') || lower.includes('área')) return '#3b82f6';
-    if (lower.includes('intrusion') || lower.includes('intrusión')) return '#ef4444';
-    if (lower.includes('placa') || lower.includes('plate')) return '#00bba7';
-    return '#2b7fff';
-  }
-
-  getAnalyticLabel(type: string): string {
-    return type ? type.replace(/_/g, ' ') : 'Desconocido';
-  }
-
   // --- Zoom Lens ---
   toggleZoom(event: MouseEvent): void {
     this.isZoomed.update(z => !z);
@@ -3747,7 +3449,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     copyToClipboard(text).then(() => {
       this.copiedField.set(field);
       setTimeout(() => this.copiedField.set(null), 2000);
-    }).catch(err => console.error('Error al copiar:', err));
+    }).catch(err => this.logger.error('Error al copiar:', err));
   }
 
   hasMetrics(record: EventRecord): boolean {

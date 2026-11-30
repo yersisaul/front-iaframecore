@@ -28,7 +28,9 @@
         <span class="delete-modal-spinner"></span>
         Eliminando...
         } @else {
+        @if (showConfirmIcon) {
         <span class="icon-svg icon-trash" style="width: 14px; height: 14px;"></span>
+        }
         {{ confirmText }}
         }
       </button>

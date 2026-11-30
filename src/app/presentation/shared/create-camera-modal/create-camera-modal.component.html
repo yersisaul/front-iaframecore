@@ -49,10 +49,9 @@
 
       <!-- Banner de Error si ocurre -->
       @if (errorMessage()) {
-      <div class="alert alert-danger-custom d-flex align-items-center gap-2 mb-3 p-2 rounded-3 animate-fade-in"
-        role="alert">
-        <span class="icon-svg icon-info-circle flex-shrink-0 icon-alert-msg"></span>
-        <span class="small flex-grow-1">{{ errorMessage() }}</span>
+      <div class="app-alert is-danger mb-3 animate-fade-in" role="alert">
+        <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text" [title]="errorMessage()">{{ errorMessage() }}</span>
       </div>
       }
 
@@ -104,106 +103,26 @@
                     <label class="premium-input-label">
                       Nodo Asignado (Host) <span class="text-danger">*</span>
                     </label>
-                    <!-- Trigger del Dropdown de Nodo con diseño idéntico a filtros -->
-                    <div class="filter-dropdown-wrapper w-100 position-relative"
-                      [class.is-dropdown-open]="activeDropdown() === 'host'">
-                      <button type="button"
-                        class="btn btn-filter-dropdown dropdown-field-trigger w-100 d-flex align-items-center justify-content-between gap-2"
-                        [class.active]="!!selectedHost" [class.is-invalid-warning]="isFieldInvalid('fingerprint_host')"
-                        (click)="toggleDropdown('host', $event); clearFieldAlert('fingerprint_host')">
-                        <div class="d-flex align-items-center gap-2 text-truncate min-w-0">
-                          <span class="icon-svg filter-icon icon-input-prefix flex-shrink-0"
-                            [class.icon-nodos]="!isFieldInvalid('fingerprint_host')"
-                            [class.icon-warning]="isFieldInvalid('fingerprint_host')"></span>
-                          <span class="text-truncate" [class.text-muted]="!selectedHost">{{ selectedHostLabel }}</span>
-                        </div>
-                        <div class="d-flex align-items-center gap-1.5 flex-shrink-0">
-                          @if (selectedHost) {
-                          <span class="camera-count-badge"
-                            [class.has-cameras]="getHostCameraCount(selectedHost.fingerprint) > 0"
-                            [title]="getHostCameraCount(selectedHost.fingerprint) + (getHostCameraCount(selectedHost.fingerprint) === 1 ? ' cámara asignada' : ' cámaras asignadas')">
-                            <span class="icon-svg icon-camara camera-badge-icon"></span>
-                            <span class="camera-count-num">{{ getHostCameraCount(selectedHost.fingerprint) }}</span>
-                          </span>
-                          }
-                          <span
-                            class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 icon-dropdown-chevron"
-                            [class.rotated]="activeDropdown() === 'host'"></span>
-                        </div>
-                      </button>
-
-                      <!-- Menú Desplegable con Barra de Búsqueda Integrada -->
-                      @if (activeDropdown() === 'host') {
-                      <div class="filter-dropdown-menu modal-dropdown-menu dropdown-host w-100 shadow-lg"
-                        (click)="$event.stopPropagation()">
-                        <!-- Barra de Búsqueda de Nodos fija arriba -->
-                        <div class="dropdown-search-header">
-                          <div class="camera-search-input-row w-100 d-flex align-items-center gap-1 rounded px-2 py-1">
-                            <span class="icon-svg icon-search opacity-50 icon-search-prefix"></span>
-                            <input #nodeSearchInput type="text"
-                              class="camera-search-input border-0 bg-transparent w-100"
-                              placeholder="Buscar por nombre o IP..." [value]="hostSearch()"
-                              (input)="hostSearch.set(nodeSearchInput.value)" (click)="$event.stopPropagation()"
-                              autocomplete="off" />
-                            @if (hostSearch()) {
-                            <button type="button" class="btn-ghost p-0 d-flex" style="opacity: 0.5; line-height: 1;"
-                              (click)="nodeSearchInput.value = ''; hostSearch.set(''); $event.stopPropagation()"
-                              title="Limpiar búsqueda">
-                              <span style="font-size: 0.75rem;">✕</span>
-                            </button>
-                            }
-                          </div>
-                        </div>
-
-                        <!-- Lista de Nodos Filtrados con scroll dedicado -->
-                        <div class="dropdown-items-scroll scrollable-menu p-1">
-                          @if (filteredHostOptions().length === 0) {
-                          <div class="text-muted small text-center py-2 opacity-60">No se encontraron nodos</div>
-                          }
-                          @for (h of filteredHostOptions(); track h.fingerprint) {
-                          @let isSelected = cameraForm.get('fingerprint_host')?.value === h.fingerprint;
-                          <button type="button"
-                            class="dropdown-item host-dropdown-item d-flex align-items-center justify-content-between p-2 rounded w-100"
-                            [class.active]="isSelected" (click)="selectHost(h.fingerprint, $event)">
-                            <div class="d-flex align-items-center gap-2 min-w-0 pe-2 flex-grow-1">
-                              <span class="host-status-dot flex-shrink-0"
-                                [class.online]="h.status === 'online' || h.status === 'active'"
-                                [title]="(h.status === 'online' || h.status === 'active') ? 'Nodo Online' : 'Nodo Offline'"></span>
-                              <div class="d-flex flex-column text-start min-w-0 flex-grow-1">
-                                <span class="text-truncate fw-semibold host-item-name" style="font-size: 0.8rem;">
-                                  {{ h.hostname || 'Nodo ' + h.ipAddress }}
-                                </span>
-                                <span class="text-muted text-truncate font-monospace opacity-75 small"
-                                  style="font-size: 0.7rem;">
-                                  {{ h.ipAddress }}
-                                </span>
-                              </div>
-                            </div>
-                            <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-2">
-                              <!-- Tag de conteo de cámaras -->
-                              <span class="camera-count-badge"
-                                [class.has-cameras]="getHostCameraCount(h.fingerprint) > 0"
-                                [title]="getHostCameraCount(h.fingerprint) + (getHostCameraCount(h.fingerprint) === 1 ? ' cámara asignada' : ' cámaras asignadas')">
-                                <span class="icon-svg icon-camara camera-badge-icon"></span>
-                                <span class="camera-count-num">{{ getHostCameraCount(h.fingerprint) }}</span>
-                              </span>
-                              @if (isSelected) {
-                              <span class="icon-svg icon-check text-primary flex-shrink-0 icon-badge-check"></span>
-                              }
-                            </div>
-                          </button>
-                          }
-                        </div>
-                      </div>
-                      }
-                    </div>
+                    <app-custom-select
+                      variant="field"
+                      [options]="hostSelectOptions()"
+                      [value]="cameraForm.get('fingerprint_host')?.value || null"
+                      [searchable]="true"
+                      searchPlaceholder="Buscar por nombre o IP..."
+                      emptyText="No se encontraron nodos"
+                      triggerIcon="icon-nodos"
+                      placeholder="Seleccionar nodo..."
+                      ariaLabel="Nodo asignado"
+                      [class.is-invalid-warning]="isFieldInvalid('fingerprint_host')"
+                      (openChange)="onDropdownOpenChange('host', $event); $event && clearFieldAlert('fingerprint_host')"
+                      (valueChange)="selectHost($event)" />
                   </div>
                 </div>
                 }
               </div>
             </div>
 
-            <!-- BLOQUE 2: PROTOCOLO Y STREAMING (SELECTOR EN DROPDOWN ESTILIZADO) -->
+            <!-- BLOQUE 2: PROTOCOLO Y STREAMING -->
             <div class="form-section-card p-3 rounded-3"
               [class.has-open-dropdown]="activeDropdown() === 'streamType' || activeDropdown() === 'nxCamera' || activeDropdown() === 'onvifProfile'">
               <h6 class="section-title d-flex align-items-center gap-2 mb-3">
@@ -220,46 +139,16 @@
                   <div class="premium-input-group position-relative"
                     [class.has-open-dropdown]="activeDropdown() === 'streamType'">
                     <label class="premium-input-label">Tipo de Flujo de Video <span class="text-danger">*</span></label>
-                    <div class="filter-dropdown-wrapper w-100 position-relative"
-                      [class.is-dropdown-open]="activeDropdown() === 'streamType'">
-                      <button type="button"
-                        class="btn btn-filter-dropdown dropdown-field-trigger w-100 d-flex align-items-center justify-content-between gap-2"
-                        [class.is-invalid-warning]="isFieldInvalid('stream_type')"
-                        (click)="toggleDropdown('streamType', $event); clearFieldAlert('stream_type')">
-                        <div class="d-flex align-items-center gap-2 text-truncate">
-                          <span class="icon-svg filter-icon icon-input-prefix"
-                            [class.icon-camara]="!isFieldInvalid('stream_type')"
-                            [class.icon-warning]="isFieldInvalid('stream_type')"></span>
-                          <span class="text-truncate" [class.fw-semibold]="!!currentStreamType"
-                            [class.text-muted]="!currentStreamType">{{ currentStreamTypeLabel }}</span>
-                        </div>
-                        <span
-                          class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 icon-dropdown-chevron"
-                          [class.rotated]="activeDropdown() === 'streamType'"></span>
-                      </button>
-
-                      <!-- Menú Desplegable con opciones de Stream Type -->
-                      @if (activeDropdown() === 'streamType') {
-                      <div class="filter-dropdown-menu modal-dropdown-menu w-100 p-2 shadow-lg"
-                        (click)="$event.stopPropagation()">
-                        @for (type of streamTypeOptions; track type.value) {
-                        @let isSelected = currentStreamType === type.value;
-                        <button type="button"
-                          class="dropdown-item d-flex align-items-center justify-content-between py-2 px-2 rounded w-100 mb-1"
-                          [class.active]="isSelected" (click)="selectStreamType(type.value, $event)">
-                          <div class="d-flex align-items-center gap-2 text-truncate pe-2 min-w-0">
-                            <span class="fw-semibold flex-shrink-0" style="font-size: 0.82rem;">{{ type.label }}</span>
-                            <span class="text-muted text-truncate opacity-75 small" style="font-size: 0.72rem;">{{
-                              type.description }}</span>
-                          </div>
-                          @if (isSelected) {
-                          <span class="icon-svg icon-check text-primary flex-shrink-0 icon-badge-check"></span>
-                          }
-                        </button>
-                        }
-                      </div>
-                      }
-                    </div>
+                    <app-custom-select
+                      variant="field"
+                      [options]="streamTypeSelectOptions"
+                      [value]="currentStreamType || null"
+                      triggerIcon="icon-camara"
+                      placeholder="Seleccionar tipo de flujo..."
+                      ariaLabel="Tipo de flujo de video"
+                      [class.is-invalid-warning]="isFieldInvalid('stream_type')"
+                      (openChange)="onDropdownOpenChange('streamType', $event); $event && clearFieldAlert('stream_type')"
+                      (valueChange)="selectStreamType($event)" />
                   </div>
                 </div>
 
@@ -269,92 +158,20 @@
                   <div class="premium-input-group position-relative"
                     [class.has-open-dropdown]="activeDropdown() === 'nxCamera'">
                     <label class="premium-input-label">Cámara en Nx Witness <span class="text-danger">*</span></label>
-                    <div class="filter-dropdown-wrapper w-100 position-relative"
-                      [class.is-dropdown-open]="activeDropdown() === 'nxCamera'">
-                      <button type="button"
-                        class="btn btn-filter-dropdown dropdown-field-trigger w-100 d-flex align-items-center justify-content-between gap-2"
-                        [class.is-invalid-warning]="isFieldInvalid('nx_id')"
-                        [disabled]="nxCamerasList().length === 0 && !cameraForm.get('nx_id')?.value"
-                        (click)="toggleDropdown('nxCamera', $event); clearFieldAlert('nx_id')">
-                        <div class="d-flex align-items-center gap-2 text-truncate pe-1 min-w-0">
-                          @if (isProbing()) {
-                          <span class="spinner-border spinner-border-sm text-primary flex-shrink-0"
-                            role="status"></span>
-                          } @else {
-                          <span class="icon-svg filter-icon icon-input-prefix"
-                            [class.icon-camara]="!isFieldInvalid('nx_id')"
-                            [class.icon-warning]="isFieldInvalid('nx_id')"></span>
-                          }
-                          <span class="text-truncate" [class.font-monospace]="!!cameraForm.get('nx_id')?.value"
-                            [class.fw-semibold]="!!cameraForm.get('nx_id')?.value"
-                            [class.text-muted]="!cameraForm.get('nx_id')?.value"
-                            [title]="cameraForm.get('nx_id')?.value ? cleanNxId(cameraForm.get('nx_id')?.value) : ''"
-                            style="font-size: 0.8rem;">
-                            {{ currentNxCameraLabel }}
-                          </span>
-                        </div>
-                        <span
-                          class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 icon-dropdown-chevron"
-                          [class.rotated]="activeDropdown() === 'nxCamera'"></span>
-                      </button>
-
-                      <!-- Menú Desplegable con opciones de Cámaras NX Detectadas -->
-                      @if (activeDropdown() === 'nxCamera' && nxCamerasList().length > 0) {
-                      <div class="filter-dropdown-menu modal-dropdown-menu w-100 p-2 shadow-lg"
-                        (click)="$event.stopPropagation()">
-                        <!-- Barra de Búsqueda rápida si hay más de 3 cámaras -->
-                        @if (nxCamerasList().length > 3) {
-                        <div class="p-1 pb-2 border-bottom mb-1">
-                          <div class="nx-dropdown-search-wrapper position-relative">
-                            <span class="icon-svg icon-search nx-dropdown-search-icon"></span>
-                            <input #nxSearchInput type="text" class="nx-dropdown-search-input"
-                              [value]="nxCameraSearch()" (input)="nxCameraSearch.set(nxSearchInput.value)"
-                              placeholder="Filtrar por nombre o ID..." />
-                            @if (nxCameraSearch()) {
-                            <button type="button" class="btn-clear-search"
-                              (click)="nxSearchInput.value = ''; nxCameraSearch.set('')"
-                              title="Limpiar filtro">✕</button>
-                            }
-                          </div>
-                        </div>
-                        }
-
-                        <!-- Lista Scrollable de Cámaras -->
-                        <div class="dropdown-items-scroll scrollable-menu p-1" style="max-height: 14rem;">
-                          @if (filteredNxCameras().length === 0) {
-                          <div class="text-muted small text-center py-2 opacity-60">No se encontraron cámaras</div>
-                          }
-                          @for (nxCam of filteredNxCameras(); track nxCam.id) {
-                          @let isSelected = cameraForm.get('nx_id')?.value === cleanNxId(nxCam.id);
-                          <button type="button"
-                            class="dropdown-item nx-dropdown-cam-item d-flex align-items-center justify-content-between py-2 px-2 rounded w-100 mb-1"
-                            [class.active]="isSelected" (click)="selectNxCamera(nxCam, $event)"
-                            (mouseenter)="checkNxMarquee($event)" (mouseleave)="resetNxMarquee($event)"
-                            [title]="nxCam.name + ' (' + cleanNxId(nxCam.id) + ')'">
-                            <div class="d-flex align-items-center gap-2 min-w-0 pe-2 flex-grow-1">
-                              <div class="nx-dropdown-icon-box flex-shrink-0" [class.active]="isSelected">
-                                <span class="icon-svg icon-camara"></span>
-                              </div>
-                              <div class="d-flex flex-column text-start min-w-0 flex-grow-1" style="overflow: hidden;">
-                                <div class="nx-cam-name-container">
-                                  <span class="fw-semibold nx-cam-name-marquee">
-                                    {{ nxCam.name }}
-                                  </span>
-                                </div>
-                                <span class="text-muted text-truncate font-monospace" style="font-size: 0.68rem;">
-                                  {{ cleanNxId(nxCam.id) }}
-                                </span>
-                              </div>
-                            </div>
-                            @if (isSelected) {
-                            <span class="icon-svg icon-check text-primary flex-shrink-0 icon-badge-check"></span>
-                            }
-                          </button>
-                          }
-                        </div>
-                      </div>
-                      }
-                    </div>
+                    <app-custom-select
+                      variant="field"
+                      [options]="nxCameraSelectOptions()"
+                      [value]="cleanNxId(cameraForm.get('nx_id')?.value) || null"
+                      [disabled]="nxCamerasList().length === 0 && !cameraForm.get('nx_id')?.value"
+                      [searchable]="nxCamerasList().length > 3"
+                      searchPlaceholder="Filtrar por nombre o ID..."
+                      emptyText="No se encontraron cámaras"
+                      triggerIcon="icon-camara"
+                      [placeholder]="currentNxCameraLabel"
+                      ariaLabel="Cámara en Nx Witness"
+                      [class.is-invalid-warning]="isFieldInvalid('nx_id')"
+                      (openChange)="onDropdownOpenChange('nxCamera', $event); $event && clearFieldAlert('nx_id')"
+                      (valueChange)="onNxCameraSelected($event)" />
                     @if (isFieldInvalid('nx_id')) {
                     <span class="premium-error-msg">Selecciona una cámara detectada del servidor Nx Witness.</span>
                     }
@@ -593,69 +410,16 @@
                       [class.has-open-dropdown]="activeDropdown() === 'onvifProfile'">
                       <label class="premium-input-label">Perfil ONVIF (Stream) <span
                           class="text-danger">*</span></label>
-                      <div class="filter-dropdown-wrapper w-100 position-relative"
-                        [class.is-dropdown-open]="activeDropdown() === 'onvifProfile'">
-                        <button type="button"
-                          class="btn btn-filter-dropdown dropdown-field-trigger w-100 d-flex align-items-center justify-content-between gap-2"
-                          [disabled]="onvifTokens().length === 0 && !cameraForm.get('selected_profile_token')?.value"
-                          (click)="toggleDropdown('onvifProfile', $event)">
-                          <div class="d-flex align-items-center gap-2 text-truncate pe-1 min-w-0">
-                            @if (isProbing()) {
-                            <span class="spinner-border spinner-border-sm text-primary flex-shrink-0"
-                              role="status"></span>
-                            } @else {
-                            <span class="icon-svg filter-icon icon-input-prefix icon-camara"></span>
-                            }
-                            <span class="text-truncate"
-                              [class.fw-semibold]="!!cameraForm.get('selected_profile_token')?.value || onvifTokens().length > 0"
-                              [class.text-muted]="!cameraForm.get('selected_profile_token')?.value && onvifTokens().length === 0"
-                              [title]="currentOnvifProfileLabel" style="font-size: 0.8rem;">
-                              {{ currentOnvifProfileLabel }}
-                            </span>
-                          </div>
-                          <span
-                            class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 icon-dropdown-chevron"
-                            [class.rotated]="activeDropdown() === 'onvifProfile'"></span>
-                        </button>
-
-                        <!-- Menú Desplegable con opciones de Perfiles ONVIF -->
-                        @if (activeDropdown() === 'onvifProfile' && onvifTokens().length > 0) {
-                        <div class="filter-dropdown-menu modal-dropdown-menu w-100 p-2 shadow-lg"
-                          (click)="$event.stopPropagation()">
-                          <div class="dropdown-items-scroll scrollable-menu p-1" style="max-height: 14rem;">
-                            @for (token of onvifTokens(); track token; let idx = $index) {
-                            @let prof = onvifProfiles()[idx];
-                            @let isSelected = cameraForm.get('selected_stream')?.value === idx ||
-                            cameraForm.get('selected_profile_token')?.value === token;
-                            <button type="button"
-                              class="dropdown-item d-flex align-items-center justify-content-between py-2 px-2 rounded w-100 mb-1"
-                              [class.active]="isSelected" (click)="selectOnvifProfile(idx, token, $event)">
-                              <div class="d-flex align-items-center gap-2 min-w-0 pe-2 flex-grow-1">
-                                <span class="badge flex-shrink-0" [class.bg-primary]="isSelected"
-                                  [class.bg-secondary]="!isSelected" style="font-size: 0.7rem;">
-                                  #{{ idx }}
-                                </span>
-                                <div class="d-flex flex-column text-start min-w-0 flex-grow-1">
-                                  <span class="fw-semibold text-truncate" style="font-size: 0.8rem;">
-                                    {{ token }}
-                                  </span>
-                                  @if (prof) {
-                                  <span class="text-muted text-truncate" style="font-size: 0.68rem;">
-                                    {{ prof.codec || 'H264' }} • {{ prof.resolucion || 'HD' }} • {{ prof.fps || 25 }}
-                                    FPS
-                                  </span>
-                                  }
-                                </div>
-                              </div>
-                              @if (isSelected) {
-                              <span class="icon-svg icon-check text-primary flex-shrink-0 icon-badge-check"></span>
-                              }
-                            </button>
-                            }
-                          </div>
-                        </div>
-                        }
-                      </div>
+                      <app-custom-select
+                        variant="field"
+                        [options]="onvifProfileSelectOptions()"
+                        [value]="(onvifTokens().length > 0 || cameraForm.get('selected_profile_token')?.value) ? (selectedOnvifIndex() ?? cameraForm.get('selected_stream')?.value ?? 0) : null"
+                        [disabled]="onvifTokens().length === 0 && !cameraForm.get('selected_profile_token')?.value"
+                        triggerIcon="icon-camara"
+                        [placeholder]="currentOnvifProfileLabel"
+                        ariaLabel="Perfil ONVIF"
+                        (openChange)="onDropdownOpenChange('onvifProfile', $event)"
+                        (valueChange)="onOnvifProfileIndexSelected($event)" />
                     </div>
                   </div>
                 </div>
@@ -801,7 +565,7 @@
               </h6>
 
               <!-- Fila 1: Selector Pill: Decodificador (OpenCV / FFmpeg) -->
-              <div class="row g-3 mb-3">
+              <div class="row g-3">
                 <div class="col-12">
                   <div class="premium-input-group">
                     <div class="d-flex justify-content-between align-items-center mb-1">
@@ -834,7 +598,7 @@
 
               <!-- Fila 2: Trío FFmpeg (Resolución Forzada, FPS Forzado, Modo Compatibilidad) -->
               @if (isFfmpegDecoder) {
-              <div class="row g-2 ffmpeg-controls-row mb-3"
+              <div class="row g-2 ffmpeg-controls-row mt-3"
                 [class.has-open-dropdown]="activeDropdown() === 'resolution'">
                 <!-- 1. Dropdown Resolución Forzada (col-12 col-md-4) -->
                 <div class="col-12 col-md-4 ffmpeg-field-col ffmpeg-col-resolution animate-fade-in"
@@ -842,45 +606,15 @@
                   <div class="premium-input-group position-relative"
                     [class.has-open-dropdown]="activeDropdown() === 'resolution'">
                     <label class="premium-input-label">Resolución Forzada</label>
-                    <div class="filter-dropdown-wrapper w-100 position-relative"
-                      [class.is-dropdown-open]="activeDropdown() === 'resolution'">
-                      <button type="button"
-                        class="btn btn-filter-dropdown dropdown-field-trigger w-100 d-flex align-items-center justify-content-between gap-2"
-                        (click)="toggleDropdown('resolution', $event)">
-                        <div class="d-flex align-items-center gap-2 text-truncate pe-1">
-                          <span class="icon-svg icon-compact filter-icon flex-shrink-0 icon-input-prefix"></span>
-                          <span class="text-truncate"
-                            [class.text-muted]="!cameraForm.get('forced_resolution')?.value">{{
-                            currentResolutionLabel }}</span>
-                        </div>
-                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                          @if (cameraForm.get('forced_resolution')?.value) {
-                          <span role="button" class="clear-badge-btn" (click)="selectResolution('', $event)"
-                            title="Limpiar resolución">✕</span>
-                          }
-                          <span
-                            class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 icon-dropdown-chevron"
-                            [class.rotated]="activeDropdown() === 'resolution'"></span>
-                        </div>
-                      </button>
-
-                      @if (activeDropdown() === 'resolution') {
-                      <div class="filter-dropdown-menu modal-dropdown-menu dropup-menu w-100 p-2 shadow-lg"
-                        (click)="$event.stopPropagation()">
-                        @for (opt of filteredResolutionOptions(); track opt.value) {
-                        @let isSelected = cameraForm.get('forced_resolution')?.value === opt.value;
-                        <button type="button"
-                          class="dropdown-item d-flex align-items-center justify-content-between py-2 px-2 rounded w-100 mb-1"
-                          [class.active]="isSelected" (click)="selectResolution(opt.value, $event)">
-                          <span class="text-truncate fw-semibold" style="font-size: 0.8rem;">{{ opt.label }}</span>
-                          @if (isSelected) {
-                          <span class="icon-svg icon-check text-primary flex-shrink-0 icon-badge-check"></span>
-                          }
-                        </button>
-                        }
-                      </div>
-                      }
-                    </div>
+                    <app-custom-select
+                      variant="field"
+                      [options]="resolutionSelectOptions()"
+                      [value]="cameraForm.get('forced_resolution')?.value || null"
+                      triggerIcon="icon-compact"
+                      placeholder="Seleccionar resolución..."
+                      ariaLabel="Resolución forzada"
+                      (openChange)="onDropdownOpenChange('resolution', $event)"
+                      (valueChange)="selectResolution($event)" />
                     <span class="form-hint-text">Reescalado fijo del stream</span>
                   </div>
                 </div>
@@ -889,16 +623,11 @@
                 <div class="col-12 col-md-4 ffmpeg-field-col ffmpeg-col-fps animate-fade-in">
                   <div class="premium-input-group">
                     <label class="premium-input-label">FPS Forzado (1 - {{ maxAllowedFps() }})</label>
-                    <div class="input-icon-wrapper">
-                      <span class="icon-svg input-icon icon-input-prefix"
-                        [class.icon-activity]="!isFieldInvalid('forced_fps')"
-                        [class.icon-warning]="isFieldInvalid('forced_fps')"></span>
-                      <input type="number" step="1" class="premium-input-control"
-                        [class.is-invalid-warning]="isFieldInvalid('forced_fps')" formControlName="forced_fps"
-                        (focus)="clearFieldAlert('forced_fps')" (click)="clearFieldAlert('forced_fps')"
-                        (keydown)="onFpsKeydown($event)" (paste)="onFpsPaste($event)" placeholder="Ej. 15, 25 o 30"
-                        min="1" [max]="maxAllowedFps()" />
-                    </div>
+                    <app-metric-input unit="FPS" formControlName="forced_fps" placeholder="Ej. 15, 25 o 30" [min]="1"
+                      [max]="maxAllowedFps()" [step]="1" [invalid]="isFieldInvalid('forced_fps')"
+                      (focusin)="clearFieldAlert('forced_fps')" (click)="clearFieldAlert('forced_fps')"
+                      (keydown)="onFpsKeydown($event)" (paste)="onFpsPaste($event)">
+                    </app-metric-input>
                     @if (isFieldInvalid('forced_fps')) {
                     <span class="premium-error-msg">Debe ser un valor entre 1 y {{ maxAllowedFps() }} FPS.</span>
                     } @else if (activeOnvifProfile()) {
@@ -951,41 +680,15 @@
                   <div class="premium-input-group position-relative"
                     [class.has-open-dropdown]="activeDropdown() === 'ptzMode'">
                     <label class="premium-input-label">Modo PTZ</label>
-                    <div class="filter-dropdown-wrapper w-100 position-relative"
-                      [class.is-dropdown-open]="activeDropdown() === 'ptzMode'">
-                      <button type="button"
-                        class="btn btn-filter-dropdown dropdown-field-trigger w-100 d-flex align-items-center justify-content-between gap-2"
-                        (click)="toggleDropdown('ptzMode', $event)">
-                        <div class="d-flex align-items-center gap-2 text-truncate pe-1">
-                          <span class="icon-svg icon-activity filter-icon flex-shrink-0 icon-input-prefix"></span>
-                          <span class="text-truncate">{{ currentPtzModeLabel }}</span>
-                        </div>
-                        <span
-                          class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 icon-dropdown-chevron"
-                          [class.rotated]="activeDropdown() === 'ptzMode'"></span>
-                      </button>
-
-                      @if (activeDropdown() === 'ptzMode') {
-                      <div class="filter-dropdown-menu modal-dropdown-menu dropup-menu w-100 p-2 shadow-lg"
-                        (click)="$event.stopPropagation()">
-                        @for (ptz of ptzModeOptions; track ptz.value) {
-                        @let isSelected = cameraForm.get('ptz_mode')?.value === ptz.value;
-                        <button type="button"
-                          class="dropdown-item d-flex align-items-center justify-content-between py-2 px-2 rounded w-100 mb-1"
-                          [class.active]="isSelected" (click)="selectPtzMode(ptz.value, $event)">
-                          <div class="d-flex flex-column text-truncate pe-2">
-                            <span class="fw-semibold text-truncate" style="font-size: 0.8rem;">{{ ptz.label }}</span>
-                            <span class="text-muted small text-truncate" style="font-size: 0.7rem;">{{ ptz.description
-                              }}</span>
-                          </div>
-                          @if (isSelected) {
-                          <span class="icon-svg icon-check text-primary flex-shrink-0 icon-badge-check"></span>
-                          }
-                        </button>
-                        }
-                      </div>
-                      }
-                    </div>
+                    <app-custom-select
+                      variant="field"
+                      [options]="ptzModeSelectOptions"
+                      [value]="cameraForm.get('ptz_mode')?.value"
+                      triggerIcon="icon-activity"
+                      placeholder="Automático"
+                      ariaLabel="Modo PTZ"
+                      (openChange)="onDropdownOpenChange('ptzMode', $event)"
+                      (valueChange)="selectPtzMode($event)" />
                     <span class="form-hint-text">Control de paneo, inclinación y zoom</span>
                   </div>
                 </div>

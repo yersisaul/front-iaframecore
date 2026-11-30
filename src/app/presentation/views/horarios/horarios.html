@@ -13,6 +13,16 @@
     </ng-container>
   </app-page-header>
 
+  @if (actionError(); as errMsg) {
+  <div class="app-alert is-danger mb-3" role="alert">
+    <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+    <span class="app-alert-text" [title]="errMsg">{{ errMsg }}</span>
+    <button type="button" class="app-alert-close" (click)="actionError.set(null)" aria-label="Cerrar aviso">
+      <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+    </button>
+  </div>
+  }
+
   <!-- Estado de carga -->
   @if (isLoading() && allSchedules().length === 0) {
   <div class="text-center py-5">
@@ -49,16 +59,15 @@
             @for (sched of filteredSchedules(); track sched.id) {
             <div
               class="schedule-modal-item rounded-3 border transition-all d-flex align-items-center justify-content-between"
-              [class.is-hovered]="hoveredScheduleId() === sched.id"
-              [class.schedule-active]="isScheduleActive(sched)" [class.schedule-inactive]="!isScheduleActive(sched)"
+              [class.is-hovered]="hoveredScheduleId() === sched.id" [class.schedule-active]="isScheduleActive(sched)"
+              [class.schedule-inactive]="!isScheduleActive(sched)"
               [class.selected-for-details]="selectedScheduleId() === sched.id"
               [class.card-crud-new]="scheduleNewIds().has(sched.id)"
               [class.card-crud-updated]="scheduleUpdatedIds().has(sched.id)"
               [class.card-crud-deleting]="scheduleDeletingIds().has(sched.id)"
               [class.card-crud-status-active]="scheduleActiveStatusIds().has(sched.id)"
               [class.card-crud-status-inactive]="scheduleInactiveStatusIds().has(sched.id)"
-              (mouseenter)="hoveredScheduleId.set(sched.id)"
-              (mouseleave)="hoveredScheduleId.set(null)"
+              (mouseenter)="hoveredScheduleId.set(sched.id)" (mouseleave)="hoveredScheduleId.set(null)"
               (click)="selectScheduleForDetails(sched)" style="cursor: pointer;">
 
               <!-- Columna Izquierda: Información Textual (Título, Frecuencia y Rango) -->
@@ -589,9 +598,9 @@
 
     <!-- Validaciones -->
     @if (getCalendarValidationWarning()) {
-    <div class="alert alert-warning py-2 px-3 small border-0 text-warning bg-warning-subtle mb-3 text-start"
-      style="font-size: 0.76rem;">
-      ⚠️ {{ getCalendarValidationWarning() }}
+    <div class="app-alert is-warning mb-3" role="alert">
+      <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+      <span class="app-alert-text" [title]="getCalendarValidationWarning()">{{ getCalendarValidationWarning() }}</span>
     </div>
     }
 
@@ -783,9 +792,9 @@
 
     <!-- Validaciones -->
     @if (getCalendarValidationWarning()) {
-    <div class="alert alert-warning py-2 px-3 small border-0 text-warning bg-warning-subtle mb-3 text-start"
-      style="font-size: 0.76rem;">
-      ⚠️ {{ getCalendarValidationWarning() }}
+    <div class="app-alert is-warning mb-3" role="alert">
+      <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+      <span class="app-alert-text" [title]="getCalendarValidationWarning()">{{ getCalendarValidationWarning() }}</span>
     </div>
     }
 

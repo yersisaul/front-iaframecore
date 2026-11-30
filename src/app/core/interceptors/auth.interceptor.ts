@@ -1,5 +1,7 @@
+import { inject } from '@angular/core';
 import { HttpInterceptorFn } from '@angular/common/http';
 import { AppEnvironment } from '../config/app-environment';
+import { SessionStore } from '../services/session-store.service';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const isRelative = !/^https?:\/\//i.test(req.url);
@@ -25,7 +27,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   // Proxy de Azor Panel: solo el Bearer, para que el proxy valide la sesión del panel.
   // Nunca la x-api-key del backend core; la X-API-Key de integración la inyecta el proxy.
   if (isAzorProxyRequest) {
-    const sessionToken = sessionStorage.getItem('auth_token');
+    const sessionToken = inject(SessionStore).token();
     return next(sessionToken ? req.clone({ setHeaders: { Authorization: `Bearer ${sessionToken}` } }) : req);
   }
 
@@ -40,8 +42,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
                          configKey !== 'INSERTAR_AQUI_TU_JWT_API_KEY' &&
                          configKey.trim() !== '';
 
-    // Obtener el token dinámico de sessionStorage (sesión activa)
-    const localToken = sessionStorage.getItem('auth_token');
+    // Obtener el token dinámico de la sesión activa
+    const localToken = inject(SessionStore).token();
 
     const headers: Record<string, string> = {};
 

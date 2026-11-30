@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { createEntityStore } from '../utils/entity-store.util';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { User } from '../domain/entities/user.entity';
@@ -9,34 +10,30 @@ import { GetUsersUseCase } from '../domain/use-cases/get-users.use-case';
 })
 export class UserService {
   private getUsersUseCase = inject(GetUsersUseCase);
+  private readonly store = createEntityStore<User>({
+    getId: u => u.id,
+    newHighlightMs: 2000,
+    updatedHighlightMs: 2000
+  });
 
-  readonly users = signal<User[]>([]);
+  readonly users = this.store.items;
   readonly isLoading = signal(false);
   readonly isViewActive = signal<boolean>(false);
 
-  readonly newRecordIds = signal<Set<string>>(new Set());
-  readonly updatedRecordIds = signal<Set<string>>(new Set());
-  readonly deletingRecordIds = signal<Set<string>>(new Set());
+  readonly newRecordIds = this.store.newIds;
+  readonly updatedRecordIds = this.store.updatedIds;
+  readonly deletingRecordIds = this.store.deletingIds;
 
   markAsNew(id: string): void {
-    this.newRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.newRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 2000);
+    this.store.markNew(id);
   }
 
   markAsUpdated(id: string): void {
-    this.updatedRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.updatedRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 2000);
+    this.store.markUpdated(id);
   }
 
   markAsDeleting(id: string): void {
-    this.deletingRecordIds.update(s => new Set([...s, id]));
-    setTimeout(() => {
-      this.deletingRecordIds.update(s => { const next = new Set(s); next.delete(id); return next; });
-    }, 1000);
+    this.store.markDeleting(id);
   }
 
   loadUsers(): Observable<User[]> {
@@ -50,19 +47,14 @@ export class UserService {
   }
 
   addUserLocal(user: User): void {
-    this.users.update(list => {
-      if (list.some(u => u.id === user.id)) return list;
-      return [user, ...list];
-    });
+    this.store.insertIfAbsent(user, 'start');
   }
 
   updateUserLocal(id: string, updatedFields: Partial<User>): void {
-    this.users.update(list =>
-      list.map(u => u.id === id ? { ...u, ...updatedFields } : u)
-    );
+    this.store.patch(id, updatedFields);
   }
 
   deleteUserLocal(id: string): void {
-    this.users.update(list => list.filter(u => u.id !== id));
+    this.store.remove(id);
   }
 }

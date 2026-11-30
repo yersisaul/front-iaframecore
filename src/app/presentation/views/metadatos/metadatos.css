@@ -379,7 +379,6 @@
   background-color: var(--text-on-primary-btn) !important;
 }
 
-
 /* Event Card Meta Badges - Elegant, high-contrast, harmonious in light & dark */
 .event-meta-badge {
   font-size: 0.6875rem;
@@ -668,10 +667,6 @@
 }
 
 /* Empty State & Loader */
-.empty-state-view {
-  border: 1px dashed var(--border-color);
-}
-
 .empty-icon-wrapper svg {
   stroke-dasharray: 4;
   animation: strokeRotate 4s linear infinite;
@@ -684,27 +679,9 @@
 }
 
 /* Dark mode overrides (Angular app target) */
-::ng-deep .dark .metadata-card,
-::ng-deep [data-bs-theme="dark"] .metadata-card {
+:host-context([data-bs-theme="dark"]) .metadata-card {
   background-color: var(--bg-surface);
 }
-
-::ng-deep .dark .badge-filter-btn,
-::ng-deep [data-bs-theme="dark"] .badge-filter-btn {
-  background-color: var(--bg-filter-dropdown-btn);
-}
-
-::ng-deep .dark .badge-filter-btn:hover,
-::ng-deep [data-bs-theme="dark"] .badge-filter-btn:hover {
-  background-color: var(--bg-filter-dropdown-btn-hover);
-}
-
-::ng-deep .dark .bg-light,
-::ng-deep [data-bs-theme="dark"] .bg-light {
-  background-color: var(--bg-filter-dropdown-btn-hover) !important;
-  color: var(--text-filter-dropdown-btn-hover) !important;
-}
-
 /* Sidebar toggle button (Ghost Style matches Nodos view) */
 .btn-ghost {
   background: transparent;
@@ -747,65 +724,6 @@
   box-shadow: none !important;
 }
 
-.filter-dropdown-wrapper {
-  display: inline-block;
-}
-
-.btn-filter-dropdown {
-  background-color: var(--bg-filter-dropdown-btn);
-  border: 1.5px solid var(--border-filter-dropdown-btn);
-  color: var(--text-filter-dropdown-btn);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  padding: 0.5rem 1.1rem;
-  border-radius: 30px;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-}
-
-.btn-filter-dropdown:hover {
-  background-color: var(--bg-filter-dropdown-btn-hover);
-  color: var(--text-filter-dropdown-btn-hover);
-  border-color: var(--border-filter-dropdown-btn-hover);
-  transform: translateY(-1px);
-}
-
-.btn-filter-dropdown:active {
-  transform: translateY(0);
-}
-
-.btn-filter-dropdown.active {
-  background-color: var(--primary-light) !important;
-  color: var(--primary) !important;
-  border-color: var(--primary) !important;
-  font-weight: 600;
-}
-
-.btn-filter-dropdown .filter-icon {
-  opacity: 0.85;
-}
-
-.btn-filter-dropdown .dropdown-chevron {
-  opacity: 0.7;
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.btn-filter-dropdown .dropdown-chevron.rotated {
-  transform: rotate(180deg);
-}
-
-.filter-dropdown-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 1000;
-  background-color: var(--bg-filter-dropdown-menu) !important;
-  border: 1px solid var(--border-filter-dropdown-menu) !important;
-  border-radius: 12px;
-  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.03);
-  animation: dropdownFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
 /* Specific Dropdown Widths to avoid squished/narrow layouts */
 .filter-dropdown-menu.dropdown-camaras {
   min-width: 280px;
@@ -838,46 +756,13 @@
   left: auto !important;
 }
 
-@keyframes dropdownFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .scrollable-menu {
   max-height: 40vh;
   overflow-y: auto;
 }
 
 .filter-dropdown-menu .dropdown-item {
-  color: var(--text-secondary);
-  font-size: 0.85rem;
-  text-align: left;
-  border: none;
-  background: transparent;
-  width: 100%;
-  padding: 8px 14px;
   margin: 0.125rem 0;
-  border-radius: 8px;
-  font-weight: 500;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.filter-dropdown-menu .dropdown-item:hover {
-  background-color: var(--bg-filter-dropdown-item-hover);
-  color: var(--text-primary);
-}
-
-.filter-dropdown-menu .dropdown-item.active {
-  background-color: var(--primary-light) !important;
-  color: var(--primary) !important;
-  font-weight: 600;
 }
 
 /* --- Custom Checkbox Styling --- */
@@ -1048,79 +933,41 @@
 }
 
 /* --- Dark Mode Overrides --- */
-::ng-deep .dark .horizontal-filters-bar,
-::ng-deep [data-bs-theme="dark"] .horizontal-filters-bar {
+:host-context([data-bs-theme="dark"]) .horizontal-filters-bar {
   background-color: transparent !important;
   border: none !important;
   box-shadow: none !important;
 }
 
-
-::ng-deep .dark .filter-dropdown-menu,
-::ng-deep [data-bs-theme="dark"] .filter-dropdown-menu,
-::ng-deep [data-theme="dark"] .filter-dropdown-menu,
-[data-bs-theme="dark"] .filter-dropdown-menu,
-[data-theme="dark"] .filter-dropdown-menu,
-.dark .filter-dropdown-menu {
+:host-context([data-bs-theme="dark"]) .filter-dropdown-menu {
   background-color: var(--bg-filter-dropdown-menu) !important;
   border: 1px solid var(--border-filter-dropdown-menu) !important;
   box-shadow: 0 16px 40px rgba(0, 0, 0, .45), 0 4px 12px rgba(0, 0, 0, .2) !important;
 }
 
-::ng-deep .dark .filter-dropdown-menu .dropdown-item,
-::ng-deep [data-bs-theme="dark"] .filter-dropdown-menu .dropdown-item,
-::ng-deep [data-theme="dark"] .filter-dropdown-menu .dropdown-item,
-[data-bs-theme="dark"] .filter-dropdown-menu .dropdown-item,
-[data-theme="dark"] .filter-dropdown-menu .dropdown-item,
-.dark .filter-dropdown-menu .dropdown-item {
+:host-context([data-bs-theme="dark"]) .filter-dropdown-menu .dropdown-item {
   color: var(--text-filter-dropdown-item) !important;
 }
 
-::ng-deep .dark .filter-dropdown-menu .dropdown-item:hover,
-::ng-deep [data-bs-theme="dark"] .filter-dropdown-menu .dropdown-item:hover,
-::ng-deep [data-theme="dark"] .filter-dropdown-menu .dropdown-item:hover,
-[data-bs-theme="dark"] .filter-dropdown-menu .dropdown-item:hover,
-[data-theme="dark"] .filter-dropdown-menu .dropdown-item:hover,
-.dark .filter-dropdown-menu .dropdown-item:hover {
+:host-context([data-bs-theme="dark"]) .filter-dropdown-menu .dropdown-item:hover {
   background-color: var(--bg-filter-dropdown-item-hover) !important;
   color: var(--text-filter-dropdown-item-hover) !important;
 }
-
-::ng-deep .dark .custom-checkbox-wrapper:hover,
-::ng-deep [data-bs-theme="dark"] .custom-checkbox-wrapper:hover {
-  background-color: var(--bg-filter-dropdown-item-hover) !important;
-}
-
-::ng-deep .dark .custom-checkbox-box,
-::ng-deep [data-bs-theme="dark"] .custom-checkbox-box {
-  background-color: var(--bg-custom-checkbox);
-  border-color: var(--border-custom-checkbox);
-}
-
-::ng-deep .dark .custom-checkbox-wrapper:hover .custom-checkbox-box,
-::ng-deep [data-bs-theme="dark"] .custom-checkbox-wrapper:hover .custom-checkbox-box {
-  border-color: var(--border-custom-checkbox-hover);
-}
-
-::ng-deep .dark .form-range,
-::ng-deep [data-bs-theme="dark"] .form-range {
+:host-context([data-bs-theme="dark"]) .form-range {
   background: var(--bg-filter-dropdown-btn-hover);
 }
 
-::ng-deep .dark .filter-dropdown-menu .form-control-sm,
-::ng-deep [data-bs-theme="dark"] .filter-dropdown-menu .form-control-sm {
+:host-context([data-bs-theme="dark"]) .filter-dropdown-menu .form-control-sm {
   background-color: var(--bg-custom-checkbox) !important;
   border-color: var(--border-custom-checkbox) !important;
   color: var(--text-custom-checkbox-label-checked) !important;
 }
 
-::ng-deep .dark .filter-dropdown-menu .form-control-sm:hover,
-::ng-deep [data-bs-theme="dark"] .filter-dropdown-menu .form-control-sm:hover {
+:host-context([data-bs-theme="dark"]) .filter-dropdown-menu .form-control-sm:hover {
   border-color: var(--primary, #3b82f6) !important;
 }
 
-::ng-deep .dark .filter-dropdown-menu .form-control-sm:focus,
-::ng-deep [data-bs-theme="dark"] .filter-dropdown-menu .form-control-sm:focus {
+:host-context([data-bs-theme="dark"]) .filter-dropdown-menu .form-control-sm:focus {
   background-color: rgba(15, 23, 42, 0.45) !important;
   border-color: var(--primary, #3b82f6) !important;
   box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.25) !important;
@@ -1142,14 +989,7 @@
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
-:host-context([data-bs-theme="dark"]) .camera-search-input-row,
-:host-context([data-theme="dark"]) .camera-search-input-row,
-:host-context(.dark) .camera-search-input-row,
-::ng-deep [data-bs-theme="dark"] .camera-search-input-row,
-::ng-deep .dark .camera-search-input-row,
-[data-bs-theme="dark"] .camera-search-input-row,
-[data-theme="dark"] .camera-search-input-row,
-.dark .camera-search-input-row {
+:host-context([data-bs-theme="dark"]) .camera-search-input-row {
   background: #171717 !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
 }
@@ -1160,14 +1000,7 @@
   box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.12) !important;
 }
 
-:host-context([data-bs-theme="dark"]) .camera-search-input-row:focus-within,
-:host-context([data-theme="dark"]) .camera-search-input-row:focus-within,
-:host-context(.dark) .camera-search-input-row:focus-within,
-::ng-deep [data-bs-theme="dark"] .camera-search-input-row:focus-within,
-::ng-deep .dark .camera-search-input-row:focus-within,
-[data-bs-theme="dark"] .camera-search-input-row:focus-within,
-[data-theme="dark"] .camera-search-input-row:focus-within,
-.dark .camera-search-input-row:focus-within {
+:host-context([data-bs-theme="dark"]) .camera-search-input-row:focus-within {
   background: #171717 !important;
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.25) !important;
@@ -1241,32 +1074,6 @@
 }
 
 /* Dark Mode Overrides for Action Buttons */
-::ng-deep .dark .btn-premium-action.btn-outline-secondary,
-::ng-deep [data-bs-theme="dark"] .btn-premium-action.btn-outline-secondary {
-  border-color: var(--border-filter-dropdown-btn-hover) !important;
-  color: var(--text-filter-dropdown-btn) !important;
-}
-
-::ng-deep .dark .btn-premium-action.btn-outline-secondary:hover,
-::ng-deep [data-bs-theme="dark"] .btn-premium-action.btn-outline-secondary:hover {
-  background-color: var(--bg-filter-dropdown-btn) !important;
-  border-color: var(--border-filter-dropdown-btn-hover) !important;
-  color: var(--text-custom-checkbox-label-checked) !important;
-}
-
-::ng-deep .dark .btn-premium-action.btn-primary,
-::ng-deep [data-bs-theme="dark"] .btn-premium-action.btn-primary {
-  background-color: var(--primary) !important;
-  border-color: var(--primary) !important;
-}
-
-::ng-deep .dark .btn-premium-action.btn-primary:hover,
-::ng-deep [data-bs-theme="dark"] .btn-premium-action.btn-primary:hover {
-  background-color: var(--primary-hover) !important;
-  border-color: var(--primary-hover) !important;
-  box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.4);
-}
-
 /* --- Horizontal Filters Bar Fade/Collapse --- */
 .horizontal-filters-bar {
   position: relative;
@@ -1274,107 +1081,6 @@
   z-index: 100;
   margin-bottom: 1.5rem !important;
   animation: filterBarSlideDown 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* ── Search Bar Styling ── */
-.search-filter-group {
-  transition: all 0.2s ease-in-out;
-  border: 1.5px solid var(--border-color) !important;
-  background-color: var(--bg-search-group) !important;
-  color: var(--text-primary);
-}
-
-.search-filter-group:focus-within {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-light);
-}
-
-.search-input-control {
-  background: transparent !important;
-  color: var(--text-primary) !important;
-  border: none !important;
-  outline: none !important;
-}
-
-.search-input-control::placeholder {
-  color: var(--text-muted) !important;
-  opacity: 0.6;
-}
-
-.search-filter-group:focus-within .search-icon-prefix {
-  opacity: 0.8;
-}
-
-/* Header Filter Toggle Button */
-.filter-toggle-btn {
-  width: 38px;
-  height: 38px;
-  position: relative;
-  border-radius: 50%;
-  border: 1px solid transparent;
-  background-color: transparent;
-  color: var(--text-secondary);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
-}
-
-.filter-toggle-btn:hover {
-  background-color: var(--bg-filter-dropdown-item-hover);
-  color: var(--text-primary);
-}
-
-.filter-toggle-btn.open {
-  background-color: var(--primary) !important;
-  color: var(--text-on-primary-btn) !important;
-  box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.25);
-}
-
-.filter-toggle-btn.open:hover {
-  background-color: var(--primary-hover) !important;
-}
-
-.filter-toggle-btn.active:not(.open) {
-  background-color: var(--primary-light) !important;
-  color: var(--primary) !important;
-  border-color: var(--border-version-tag) !important;
-}
-
-.filter-toggle-btn.active:not(.open):hover {
-  background-color: var(--primary-light) !important;
-}
-
-.active-badge-dot {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 8px;
-  height: 8px;
-  background-color: var(--color-danger);
-  /* Bright red notification dot */
-  border: 1.5px solid var(--bg-primary);
-  border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-
-::ng-deep .dark .filter-toggle-btn:hover,
-::ng-deep [data-bs-theme="dark"] .filter-toggle-btn:hover {
-  background-color: var(--bg-filter-dropdown-item-hover);
-  color: var(--text-custom-checkbox-label-checked);
-}
-
-::ng-deep .dark .filter-toggle-btn.open,
-::ng-deep [data-bs-theme="dark"] .filter-toggle-btn.open {
-  background-color: var(--primary) !important;
-  color: var(--text-on-primary-btn) !important;
-  box-shadow: 0 4px 14px rgba(var(--primary-rgb), 0.45);
-}
-
-::ng-deep .dark .filter-toggle-btn.active:not(.open),
-::ng-deep [data-bs-theme="dark"] .filter-toggle-btn.active:not(.open) {
-  background-color: var(--primary-light) !important;
-  color: var(--text-preset-btn-hover) !important;
-  border-color: rgba(var(--primary-rgb), 0.3) !important;
 }
 
 /* --- Filter Dropdown Header & Presets --- */
@@ -1643,34 +1349,19 @@
 }
 
 /* --- Dark Mode Overrides for Metadatos View Components --- */
-::ng-deep .dark .loading-overlay,
-::ng-deep [data-bs-theme="dark"] .loading-overlay {
+:host-context([data-bs-theme="dark"]) .loading-overlay {
   background-color: var(--bg-backdrop) !important;
 }
 
-::ng-deep .dark .empty-state-view,
-::ng-deep [data-bs-theme="dark"] .empty-state-view {
-  background-color: var(--bg-info-card) !important;
-  border-color: var(--border-info-card) !important;
+/* El estado vacío lo pinta <app-empty-state>: el fondo oscuro va sobre su host, que ocupa el mismo área. */
+:host-context([data-bs-theme="dark"]) app-empty-state {
+  background-color: var(--bg-info-card);
 }
 
-::ng-deep .dark .filter-dropdown-menu .dropdown-item.active,
-::ng-deep [data-bs-theme="dark"] .filter-dropdown-menu .dropdown-item.active {
+:host-context([data-bs-theme="dark"]) .filter-dropdown-menu .dropdown-item.active {
   background-color: var(--primary-light) !important;
   color: var(--primary) !important;
 }
-
-::ng-deep .dark .page-item.active .page-link-ghost,
-::ng-deep [data-bs-theme="dark"] .page-item.active .page-link-ghost {
-  background-color: var(--primary-light) !important;
-  color: var(--primary) !important;
-}
-
-::ng-deep .dark .text-secondary,
-::ng-deep [data-bs-theme="dark"] .text-secondary {
-  color: var(--text-secondary) !important;
-}
-
 /* --- Image search button --- */
 .image-search-btn {
   width: 32px;
@@ -1706,8 +1397,7 @@
   height: auto;
 }
 
-::ng-deep .dark .btn-close-xs,
-::ng-deep [data-bs-theme="dark"] .btn-close-xs {
+:host-context([data-bs-theme="dark"]) .btn-close-xs {
   filter: invert(1) grayscale(1) brightness(2);
 }
 
@@ -1974,13 +1664,6 @@
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 10px 10px -5px rgba(0, 0, 0, 0.08);
   animation: scaleUpModal 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
-
-::ng-deep .dark .plate-modal-card,
-::ng-deep [data-bs-theme="dark"] .plate-modal-card {
-  background-color: var(--bg-modal, #1e293b);
-  border-color: var(--border-modal, #334155);
-}
-
 /* ── Modal Lightbox Pantalla Completa (Metadatos) ── */
 .meta-lightbox-backdrop {
   position: fixed;
@@ -2216,10 +1899,7 @@
 }
 
 /* Dark Mode */
-:host-context(.dark) .live-switch-control:not(.is-live) .live-switch-thumb,
-:host-context([data-bs-theme="dark"]) .live-switch-control:not(.is-live) .live-switch-thumb,
-::ng-deep .dark .live-switch-control:not(.is-live) .live-switch-thumb,
-::ng-deep [data-bs-theme="dark"] .live-switch-control:not(.is-live) .live-switch-thumb {
+:host-context([data-bs-theme="dark"]) .live-switch-control:not(.is-live) .live-switch-thumb {
   background-color: #334155;
   border-color: rgba(255, 255, 255, 0.08);
   color: #cbd5e1;

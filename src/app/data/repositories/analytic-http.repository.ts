@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { LoggerService } from '../../core/services/logger.service';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
@@ -10,6 +11,7 @@ import { AppEnvironment } from '../../core/config/app-environment';
   providedIn: 'root'
 })
 export class AnalyticHttpRepository implements IAnalyticRepository {
+  private readonly logger = inject(LoggerService);
   private readonly apiUrl = `${AppEnvironment.apiUrl}/frontend/analytics`;
 
   constructor(private http: HttpClient) {}
@@ -18,7 +20,7 @@ export class AnalyticHttpRepository implements IAnalyticRepository {
     return this.http.get<AnalyticDTO[]>(`${this.apiUrl}/`).pipe(
       map(dtos => (dtos || []).map(AnalyticMapper.toDomain)),
       catchError(err => {
-        console.error('Error in AnalyticHttpRepository.getAll:', err);
+        this.logger.error('Error in AnalyticHttpRepository.getAll:', err);
         return of([]);
       })
     );
@@ -28,17 +30,17 @@ export class AnalyticHttpRepository implements IAnalyticRepository {
     return this.http.get<AnalyticDTO[]>(`${this.apiUrl}/${hostFingerprint}`).pipe(
       map(dtos => (dtos || []).map(AnalyticMapper.toDomain)),
       catchError(err => {
-        console.error('Error in AnalyticHttpRepository.getByHost:', err);
+        this.logger.error('Error in AnalyticHttpRepository.getByHost:', err);
         return of([]);
       })
     );
   }
 
   register(payload: any): Observable<any> {
-    console.log('[AnalyticHttpRepository] POST /frontend/analytics/ payload:', payload);
+    this.logger.debug('[AnalyticHttpRepository] POST /frontend/analytics/ payload:', payload);
     return this.http.post<any>(`${this.apiUrl}/`, payload).pipe(
       catchError(err => {
-        console.error('[AnalyticHttpRepository] Error en register (POST):', err);
+        this.logger.error('[AnalyticHttpRepository] Error en register (POST):', err);
         throw err;
       })
     );
@@ -46,10 +48,10 @@ export class AnalyticHttpRepository implements IAnalyticRepository {
 
   update(analyticId: string, payload: any): Observable<any> {
     // PUT /frontend/analytics/{analytic_id}
-    console.log(`[AnalyticHttpRepository] PUT /frontend/analytics/${analyticId} payload:`, payload);
+    this.logger.debug(`[AnalyticHttpRepository] PUT /frontend/analytics/${analyticId} payload:`, payload);
     return this.http.put<any>(`${this.apiUrl}/${analyticId}`, payload).pipe(
       catchError(err => {
-        console.error(`[AnalyticHttpRepository] Error en update (PUT ${analyticId}):`, err);
+        this.logger.error(`[AnalyticHttpRepository] Error en update (PUT ${analyticId}):`, err);
         throw err;
       })
     );
@@ -63,7 +65,7 @@ export class AnalyticHttpRepository implements IAnalyticRepository {
       catchError(err => {
         if (AppEnvironment.enableBackendWorkarounds && 
             (err.status === 500 || (err.status !== 400 && err.status !== 401 && err.status !== 403 && err.status !== 404 && err.status !== 422))) {
-          console.warn('[BACKEND-WORKAROUND] updateStatus failed. Swallowing error as per workaround config.', err);
+          this.logger.warn('[BACKEND-WORKAROUND] updateStatus failed. Swallowing error as per workaround config.', err);
           return of(null);
         }
         throw err;
@@ -77,7 +79,7 @@ export class AnalyticHttpRepository implements IAnalyticRepository {
       catchError(err => {
         if (AppEnvironment.enableBackendWorkarounds && 
             (err.status === 500 || (err.status !== 400 && err.status !== 401 && err.status !== 403 && err.status !== 404 && err.status !== 422))) {
-          console.warn('[BACKEND-WORKAROUND] delete failed. Swallowing error as per workaround config.', err);
+          this.logger.warn('[BACKEND-WORKAROUND] delete failed. Swallowing error as per workaround config.', err);
           return of(null);
         }
         throw err;

@@ -1,12 +1,13 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { LoggerService } from '../../core/services/logger.service';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, forkJoin, EMPTY } from 'rxjs';
-import { map, catchError, switchMap, expand, reduce } from 'rxjs/operators';
+import { map, catchError, expand, reduce } from 'rxjs/operators';
 import { MetaFilterState, MetaFilterOptions, defaultFilterOptions } from '../../core/domain/entities/metadata.filters.models';
 import { MetaIndexName, MetaRecord, MetaIndexInfo, MetaRostro } from '../../core/domain/entities/metadata.models';
 import { IMetadataRepository, MetadataSearchOptions, MetadataSearchResult } from '../../core/domain/repositories/metadata.repository';
 import { MetadataMapper } from '../mappers/metadata.mapper';
-import { OsResponse, CatIndexResponse } from './dtos/opensearch-response.dto';
+import { OsResponse } from './dtos/opensearch-response.dto';
 import { AppEnvironment } from '../../core/config/app-environment';
 import { parseUtcDate } from '../../core/utils/date-utils';
 import { toEpochMs } from '../../core/utils/nx-timestamp.utils';
@@ -19,6 +20,7 @@ interface InternalMetadataSearchResult extends MetadataSearchResult {
   providedIn: 'root'
 })
 export class OpenSearchRepository implements IMetadataRepository {
+  private readonly logger = inject(LoggerService);
   constructor(private http: HttpClient) { }
 
   getAvailableIndices(): Observable<MetaIndexInfo[]> {
@@ -36,7 +38,7 @@ export class OpenSearchRepository implements IMetadataRepository {
           return { name, count };
         }),
         catchError(err => {
-          console.warn(`[OpenSearchRepository] No se pudo consultar _search para índice "${name}":`, err);
+          this.logger.warn(`[OpenSearchRepository] No se pudo consultar _search para índice "${name}":`, err);
           return of({ name, count: 0 });
         })
       )
@@ -127,7 +129,7 @@ export class OpenSearchRepository implements IMetadataRepository {
         };
       }),
       catchError(err => {
-        console.error(`Error fetching metadata chunk from index "${index}":`, err);
+        this.logger.error(`Error fetching metadata chunk from index "${index}":`, err);
         return of({
           records: [],
           total: 0,
@@ -200,11 +202,11 @@ export class OpenSearchRepository implements IMetadataRepository {
     return this.http.post<OsResponse<any>>(`${AppEnvironment.openSearchBaseUrl}/${index}/_search`, queryBody).pipe(
       map(res => parseResult(res)),
       catchError(err => {
-        console.warn(`[OpenSearch] Query falló en índice "${index}" (${err?.status || err?.message}). Intentando consulta simplificada sin agregaciones...`);
+        this.logger.warn(`[OpenSearch] Query falló en índice "${index}" (${err?.status || err?.message}). Intentando consulta simplificada sin agregaciones...`);
         return this.http.post<OsResponse<any>>(`${AppEnvironment.openSearchBaseUrl}/${index}/_search`, fallbackQuery).pipe(
           map(res => ({ ...parseResult(res), filterOptions: defaultFilterOptions() })),
           catchError(err2 => {
-            console.error(`[OpenSearch] Consulta en índice "${index}" falló:`, err2?.error || err2);
+            this.logger.error(`[OpenSearch] Consulta en índice "${index}" falló:`, err2?.error || err2);
             return of<MetadataSearchResult>({ records: [], total: 0, filterOptions: defaultFilterOptions() });
           })
         );

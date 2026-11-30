@@ -1,12 +1,13 @@
 <!-- Backdrop Overlay para el Drawer Lateral Derecho -->
-@if (show) {
+@if (show()) {
 <div class="drawer-backdrop" (mousedown)="onBackdropMouseDown($event)" (mouseup)="onBackdropMouseUp($event)"></div>
 }
 
 <!-- Drawer Lateral Derecho -->
-<div class="right-drawer" [class.open]="show && !showAnalyticConfigDrawer()">
+<div class="right-drawer"
+  [class.open]="show() && !showAnalyticConfigDrawer() && !showSceneZonesDrawer() && (!showSceneRuleDrawer() || sceneRuleMinimized())">
   <div class="drawer-content p-4 h-100 d-flex flex-column justify-content-between">
-    @if (camera; as cam) {
+    @if (camera(); as cam) {
     <div class="drawer-scroll-area">
       <!-- Cabecera del Drawer -->
       <div class="d-flex justify-content-between align-items-center mb-4">
@@ -212,32 +213,85 @@
             </span>
             }
           </div>
+
+          <!-- 6. Zonas de escena (PRD-SCN-01) -->
+          <div class="spec-row scene-zones-spec-row d-flex justify-content-between align-items-center"
+            [class.is-readonly]="!permissionsService.hasPermission('Cámaras', 'editar')"
+            [attr.role]="permissionsService.hasPermission('Cámaras', 'editar') ? 'button' : null"
+            [attr.tabindex]="permissionsService.hasPermission('Cámaras', 'editar') ? 0 : null"
+            [title]="permissionsService.hasPermission('Cámaras', 'editar') ? 'Abrir editor de zonas de escena' : 'Zonas de escena configuradas'"
+            (click)="onZonesSpecRowClick($event)" (keydown.enter)="onZonesSpecRowClick($event)"
+            (keydown.space)="onZonesSpecRowClick($event); $event.preventDefault()">
+            <span class="spec-lbl d-inline-flex align-items-center">
+              <span class="icon-svg icon-map me-2"
+                style="width: 1rem; height: 1rem; background-color: currentColor;"></span>
+              ZONAS
+            </span>
+            <span class="spec-val font-monospace text-truncate text-end ms-auto">
+              {{ getCameraZonesCount(cam) > 0 ? getCameraZonesCount(cam) + (getCameraZonesCount(cam) === 1 ? ' zona' : '
+              zonas') : 'Sin zonas' }}
+            </span>
+          </div>
         </div>
       </div>
 
       <!-- Analíticas de IA asignadas a esta cámara -->
       <div class="ai-control-panel-drawer mb-4">
-        <div class="d-flex align-items-center justify-content-between mb-3">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-3 flex-wrap">
           <h6 class="text-muted text-uppercase fw-bold mb-0" style="font-size: 0.7rem; letter-spacing: 0.05em;">
-            Sistemas de IA ({{ getAnalyticsForCamera(cam.id).length }})
+            Sistemas de IA ({{ cameraAnalytics().length }})
           </h6>
           @if (permissionsService.hasPermission('Analíticas', 'crear')) {
-          <button type="button" class="btn-header-primary btn-drawer-create-analytic" (click)="openCreateAnalytic()">
-            <span class="icon-svg icon-plus"
-              style="width: 0.875rem; height: 0.875rem; background-color: currentColor;"></span>
-            <span>Crear Analítica</span>
-          </button>
+          <div class="ai-header-actions d-flex align-items-center gap-2">
+            <!-- El wrapper lleva el title: los navegadores no muestran tooltips fiables sobre <button disabled> -->
+            <span class="create-rule-btn-wrapper d-inline-flex"
+              [title]="sceneRuleMinimized() ? sceneRuleBusyTitle : canCreateSceneRule(cam) ? 'Crear regla de escena por prompt o plantilla' : sceneRuleRequiresZoneMessage">
+              <button type="button" class="btn-drawer-create-rule"
+                [disabled]="!canCreateSceneRule(cam) || sceneRuleMinimized()" (click)="openCreateSceneRule()">
+                <span class="icon-svg icon-plus"
+                  style="width: 0.875rem; height: 0.875rem; background-color: currentColor;"></span>
+                <span>Crear Regla</span>
+              </button>
+            </span>
+            <button type="button" class="btn-header-primary btn-drawer-create-analytic" (click)="openCreateAnalytic()">
+              <span class="icon-svg icon-plus"
+                style="width: 0.875rem; height: 0.875rem; background-color: currentColor;"></span>
+              <span>Crear Analítica</span>
+            </button>
+          </div>
           }
         </div>
 
-        @if (getAnalyticsForCamera(cam.id).length === 0) {
+        @if (drawerError(); as errMsg) {
+        <div class="app-alert is-danger mb-3" role="alert">
+          <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+          <span class="app-alert-text" [title]="errMsg">{{ errMsg }}</span>
+          <button type="button" class="app-alert-close" (click)="drawerError.set(null)" aria-label="Cerrar aviso">
+            <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+          </button>
+        </div>
+        }
+
+        @if (sceneRulePhaseNotice(); as notice) {
+        <div class="scene-rule-phase-notice mb-3" role="status">
+          <span class="scene-rule-phase-notice-text">{{ notice }}</span>
+          <button type="button" class="btn-close-phase-notice" (click)="dismissSceneRulePhaseNotice()"
+            aria-label="Cerrar aviso">
+            <span class="icon-svg icon-close"
+              style="width: 0.75rem; height: 0.75rem; background-color: currentColor;"></span>
+          </button>
+        </div>
+        }
+
+        @if (cameraAnalytics().length === 0) {
         <div class="text-muted small text-center p-3 border rounded bg-light-translucent" style="font-style: italic;">
           No hay analíticas configuradas para esta cámara
         </div>
         }
 
         <div class="d-flex flex-column gap-2">
-          @for (analytic of getAnalyticsForCamera(cam.id); track analytic.id) {
+          @for (analytic of cameraAnalytics(); track analytic.id) {
+          @let rule = sceneRuleCards().get(analytic.id) ?? null;
           <div class="ai-control-card-wrapper mb-2" [class.ai-active]="analytic.status === 'active'"
             [class.is-hovered]="hoveredAnalyticId() === analytic.id"
             [class.expanded]="isAnalyticDetailsExpanded(analytic.id)"
@@ -247,31 +301,42 @@
             [class.card-crud-deleting]="analyticDeletingIds().has(analytic.id)"
             [class.card-crud-status-active]="analyticActiveStatusIds().has(analytic.id)"
             [class.card-crud-status-inactive]="analyticInactiveStatusIds().has(analytic.id)"
-            (mouseenter)="hoveredAnalyticId.set(analytic.id)"
-            (mouseleave)="hoveredAnalyticId.set(null)">
+            (mouseenter)="hoveredAnalyticId.set(analytic.id)" (mouseleave)="hoveredAnalyticId.set(null)">
             <div class="ai-control-header" (click)="toggleAnalyticDetails(analytic.id)">
-              <div class="d-flex align-items-center gap-3">
-                <span class="analytic-color-dot shadow-sm"
+              <div class="d-flex align-items-center gap-3 min-w-0">
+                <span class="analytic-color-dot shadow-sm flex-shrink-0"
                   [style.background-color]="getAnalyticColor(analytic.type)"></span>
-                <div>
-                  <span class="fw-bold d-block" style="font-size: 0.85rem;">{{ getAnalyticLabel(analytic.type)
-                    }}</span>
+                <div class="min-w-0">
+                  <span class="fw-bold d-block" style="font-size: 0.85rem;"
+                    [attr.title]="rule?.originTooltip ?? null">{{
+                    getAnalyticCardTitle(analytic) }}</span>
+                  @if (rule) {
+                  @if (rule.metaLine; as metaLine) {
+                  <span class="text-muted d-block text-truncate" style="font-size: 0.72rem;"
+                    [attr.title]="rule.originTooltip">
+                    {{ metaLine }}
+                  </span>
+                  }
+                  } @else {
                   @if (getAnalyticSubtitle(analytic); as subtitle) {
-                  <span class="text-muted" style="font-size: 0.72rem;">
+                  <span class="text-muted d-block text-truncate" style="font-size: 0.72rem;">
                     {{ subtitle }}
                   </span>
+                  }
                   }
                 </div>
               </div>
               <!-- Contenedor de acciones en cabecera: Acciones en Hover, Switch y Chevron Toggle -->
-              <div class="d-flex align-items-center gap-3">
+              <div class="d-flex align-items-center gap-3 flex-shrink-0">
                 <!-- Acciones en Hover (Editar / Eliminar) a la izquierda del switch -->
                 <div class="analytic-card-hover-actions d-flex align-items-center gap-3">
                   <!-- Botón Editar Analítica -->
                   @if (permissionsService.hasPermission('Analíticas', 'editar')) {
                   <button type="button" class="icon-svg icon-edit cam-direct-icon-btn cam-icon-btn-edit flex-shrink-0"
-                    (click)="openEditAnalytic(analytic); $event.stopPropagation()"
-                    title="Editar Configuración de Analítica" aria-label="Editar analítica">
+                    (click)="onEditAnalyticClick(analytic); $event.stopPropagation()"
+                    [disabled]="isSceneRule(analytic) && sceneRuleMinimized()"
+                    [title]="isSceneRule(analytic) ? (sceneRuleMinimized() ? sceneRuleBusyTitle : 'Editar Regla de Escena') : 'Editar Configuración de Analítica'"
+                    aria-label="Editar analítica">
                   </button>
                   }
                   <!-- Botón Eliminar Analítica -->
@@ -286,11 +351,10 @@
 
                 <!-- Control de estado por switch -->
                 <div class="form-check form-switch m-0 p-0 d-flex align-items-center"
-                  (click)="$event.stopPropagation()">
+                  [title]="getAnalyticSwitchTooltip(analytic)" (click)="$event.stopPropagation()">
                   <input class="form-check-input ms-0" type="checkbox" role="switch" [id]="'switch-' + analytic.id"
-                    [checked]="analytic.status === 'active'"
-                    [disabled]="!permissionsService.hasPermission('Analíticas', 'activar_desactivar')"
-                    (change)="toggleAnalyticStatus(analytic)">
+                    [checked]="analytic.status === 'active'" [disabled]="isAnalyticSwitchDisabled(analytic)"
+                    (click)="$event.preventDefault(); toggleAnalyticStatus(analytic)">
                 </div>
 
                 <!-- Chevron decorativo para indicar expansión -->
@@ -301,35 +365,84 @@
               </div>
             </div>
 
+            @if (rule) {
+            @if (rule.validation; as validation) {
+            @if (validation.state === 'failed') {
+            <div class="app-alert is-danger" role="alert" (click)="$event.stopPropagation()">
+              <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+              <span class="app-alert-text" [title]="validation.detail || 'Regla inválida en el host'">
+                <strong class="d-block">Rechazada por el host</strong>
+                {{ validation.detail || 'Regla inválida en el host' }}
+              </span>
+              <div class="app-alert-actions">
+                @if (permissionsService.hasPermission('Analíticas', 'editar')) {
+                <button type="button" class="app-alert-action" (click)="openEditSceneRule(analytic)"
+                  [disabled]="sceneRuleMinimized()"
+                  [title]="sceneRuleMinimized() ? sceneRuleBusyTitle : ''">Editar</button>
+                }
+                @if (permissionsService.hasPermission('Analíticas', 'eliminar')) {
+                <button type="button" class="app-alert-action"
+                  (click)="openDeleteAnalyticModal(analytic)">Eliminar</button>
+                }
+              </div>
+            </div>
+            }
+            }
+            @if (rule.missingZones.length > 0) {
+            @let missingText = 'Zonas faltantes en la cámara: ' + rule.missingZones.join(', ');
+            <div class="app-alert is-warning" role="alert" (click)="$event.stopPropagation()">
+              <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+              <span class="app-alert-text" [title]="missingText">{{ missingText }}</span>
+              @if (permissionsService.hasPermission('Cámaras', 'editar')) {
+              <div class="app-alert-actions">
+                <button type="button" class="app-alert-action" (click)="openCameraZonesEditor()">Editar zonas</button>
+              </div>
+              }
+            </div>
+            }
+            }
+
             @if (isAnalyticDetailsExpanded(analytic.id)) {
             <div class="analytic-details-expanded" style="animation: slideDown 0.2s ease-out;">
               <!-- Lista vertical de horarios asociados -->
               <div class="d-flex flex-column gap-2">
                 @for (sched of getSchedulesForAnalytic(analytic.id); track sched.id) {
-                <!-- Tarjeta de Horario estilo Bento -->
-                <div class="schedule-bento-card freq-{{ sched.frequency }}"
+                <!-- Tarjeta de horario asociado: misma anatomía que el selector de horarios (icono, nombre, horario y
+                     frecuencia). Con permiso de edición, tocarla quita el horario de la analítica; el hover lo anuncia -->
+                @let canEditSchedule = permissionsService.hasPermission('Analíticas', 'editar');
+                <div class="schedule-bento-card freq-{{ sched.frequency || 'none' }}"
                   [class.schedule-bento-card--desactivado]="sched.status !== 'activo'"
-                  [class.readonly-card]="!permissionsService.hasPermission('Analíticas', 'editar')"
-                  (click)="permissionsService.hasPermission('Analíticas', 'editar') ? toggleScheduleAssociation(sched, analytic.id, false) : null"
-                  [title]="permissionsService.hasPermission('Analíticas', 'editar') ? 'Click para remover este horario de la analítica' : ''">
-                  <div class="card-left-section">
-                    <span class="schedule-name">{{ sched.name }}</span>
-                    <span class="schedule-meta-frequency">{{ sched.frequency | titlecase }}</span>
+                  [class.readonly-card]="!canEditSchedule" [attr.role]="canEditSchedule ? 'button' : null"
+                  [attr.tabindex]="canEditSchedule ? 0 : null"
+                  (click)="canEditSchedule ? toggleScheduleAssociation(sched, analytic.id, false) : null"
+                  (keydown.enter)="canEditSchedule ? toggleScheduleAssociation(sched, analytic.id, false) : null"
+                  (keydown.space)="$event.preventDefault(); canEditSchedule ? toggleScheduleAssociation(sched, analytic.id, false) : null"
+                  [title]="canEditSchedule ? 'Quitar este horario de la analítica' : ''">
+                  <span class="schedule-bento-icon" aria-hidden="true">
+                    <span class="icon-svg icon-calendar"></span>
+                  </span>
+                  <div class="schedule-bento-info">
+                    <span class="schedule-bento-name">{{ sched.name }}</span>
+                    <span class="schedule-bento-meta">
+                      <span class="icon-svg icon-clock" aria-hidden="true"></span>
+                      <span>{{ formatScheduleTimeRange(sched) }}</span>
+                      <span class="schedule-bento-sep" aria-hidden="true">·</span>
+                      <span class="schedule-bento-date">{{ formatScheduleDateRange(sched) }}</span>
+                    </span>
                   </div>
-                  <div class="card-right-section">
-                    <span class="schedule-meta-date">{{ getScheduleDateLabelCompact(sched) }}</span>
-                    <span class="schedule-meta-time">{{ getScheduleTimeLabelCompact(sched) }}</span>
+                  <div class="schedule-bento-end">
+                    @if (sched.status !== 'activo') {
+                    <span class="schedule-bento-pill schedule-bento-status">Desactivado</span>
+                    } @else if (sched.frequency) {
+                    <span class="schedule-bento-pill schedule-bento-freq">{{ sched.frequency | titlecase }}</span>
+                    }
+                    @if (canEditSchedule) {
+                    <span class="schedule-bento-pill schedule-bento-remove" aria-hidden="true">
+                      <span class="icon-svg icon-trash"></span>
+                      Quitar
+                    </span>
+                    }
                   </div>
-                  @if (sched.status !== 'activo') {
-                  <div class="schedule-deactivated-overlay">
-                    <span class="schedule-deactivated-overlay-badge">Desactivado</span>
-                  </div>
-                  }
-                  @if (permissionsService.hasPermission('Analíticas', 'editar')) {
-                  <div class="card-delete-hover">
-                    <span class="icon-svg icon-trash text-danger" style="width: 1rem; height: 1rem;"></span>
-                  </div>
-                  }
                 </div>
                 } @empty {
                 <span class="text-muted small italic" style="font-size: 0.72rem; padding-left: 4px;">Sin horarios
@@ -337,41 +450,24 @@
                 }
               </div>
 
-              <!-- Botón/Dropdown para añadir horario (únicamente visible si no hay ningún horario asociado) -->
-              @if (getSchedulesForAnalytic(analytic.id).length === 0) {
-              <div class="position-relative w-100 d-block pt-2">
-                @if (permissionsService.hasPermission('Analíticas', 'editar')) {
-                <button class="btn-add-schedule-dashed" (click)="toggleAddScheduleDropdown(analytic.id, $event)">
-                  <span class="icon-svg icon-plus" style="width: 0.8125rem; height: 0.8125rem;"></span>
-                  <span>Añadir Horario</span>
-                </button>
-                }
-
-                @if (activeAddScheduleDropdown() === analytic.id) {
-                <div class="add-schedule-dropdown-menu shadow" (click)="$event.stopPropagation()">
-                  <div class="dropdown-header-title">Asociar Horario</div>
-                  @for (sched of getUnassociatedSchedules(analytic.id); track sched.id) {
-                  <div class="add-schedule-dropdown-item"
-                    (click)="toggleScheduleAssociation(sched, analytic.id, true); toggleAddScheduleDropdown(analytic.id, $event)">
-                    <span class="item-name">{{ sched.name }}</span>
-                    <span class="item-meta">{{ sched.frequency | titlecase }}</span>
-                  </div>
-                  } @empty {
-                  <div class="dropdown-empty-state">No hay más horarios disponibles</div>
-                  }
-                  <a [routerLink]="['/dashboard/horarios']" class="dropdown-manage-link"
-                    (click)="toggleAddScheduleDropdown(analytic.id, $event); closeDrawer()">
-                    <span class="icon-svg icon-settings" style="width: 0.875rem; height: 0.875rem;"></span>
-                    <span>Gestionar Horarios</span>
-                  </a>
-                </div>
-                }
+              <!-- Selector estandarizado para añadir horario (únicamente visible si no hay ningún horario asociado) -->
+              @if (getSchedulesForAnalytic(analytic.id).length === 0 && permissionsService.hasPermission('Analíticas', 'editar')) {
+              <div class="d-flex flex-column gap-2 pt-2" (click)="$event.stopPropagation()">
+                <app-custom-select variant="field" placeholder="Añadir horario..." emptyText="No hay más horarios disponibles"
+                  ariaLabel="Asociar horario" [options]="getUnassociatedScheduleOptions(analytic.id)" [value]="null"
+                  (openChange)="activeAddScheduleDropdown.set($event ? analytic.id : null)"
+                  (valueChange)="onAddScheduleSelected(analytic.id, $event)">
+                </app-custom-select>
+                <a [routerLink]="['/dashboard/horarios']" class="dropdown-manage-link" (click)="closeDrawer()">
+                  <span class="icon-svg icon-settings" style="width: 0.875rem; height: 0.875rem;"></span>
+                  <span>Gestionar Horarios</span>
+                </a>
               </div>
               }
 
               <!-- Terminal de Comandos y Logs de Reconciliación de la Analítica -->
               <div class="pt-3">
-                <app-analytic-command-terminal [analyticId]="analytic.id" [hostFingerprint]="resolvedHostFingerprint"
+                <app-analytic-command-terminal [analyticId]="analytic.id" [hostFingerprint]="hostFingerprint()"
                   [refreshTrigger]="getCommandRefreshTrigger(analytic.id)">
                 </app-analytic-command-terminal>
               </div>
@@ -394,7 +490,7 @@
 
 <!-- Modal de Confirmación: Eliminar Analítica -->
 <app-confirm-delete-modal [show]="showDeleteAnalyticModal()" title="Eliminar analítica"
-  [itemName]="getAnalyticLabel(analyticToDelete()?.type || '')"
+  [itemName]="getAnalyticCardTitle(analyticToDelete())"
   messagePrefix="¿Estás seguro de que deseas eliminar la analítica " messageSuffix="? Esta acción no se puede deshacer."
   [isDeleting]="isDeletingAnalytic()" (confirm)="confirmDeleteAnalytic()" (cancel)="closeDeleteAnalyticModal()">
 </app-confirm-delete-modal>
@@ -419,38 +515,24 @@
 
           <!-- CABECERA DE LA COLUMNA IZQUIERDA (MINIMALISTA ULTRA-CLEAN SIN BORDER-BOTTOM) -->
           <div class="analytic-column-header d-flex align-items-center justify-content-between mb-4 flex-shrink-0">
-            <!-- Izquierda: Ícono Dinámico de Cámara + Título Único + Badge Fingerprint -->
-            <div class="d-flex align-items-center gap-3 overflow-hidden me-3">
-              <span class="icon-svg icon-camara header-dynamic-camera-icon flex-shrink-0"
-                [style.color]="getCameraStatusColorStyle(camera)" [title]="getCameraStatusLabel(camera)"></span>
-
-              <div class="d-flex flex-column justify-content-center overflow-hidden">
-                <h5 class="analytic-header-title mb-0 text-truncate">
-                  {{ camera?.name || 'Cámara' }} - {{ selectedAnalyticForConfig() ? 'Editar Analítica' : 'Nueva
-                  Analítica'
-                  }}
-                </h5>
-                @if (selectedAnalyticForConfig()?.id) {
-                <div class="d-flex align-items-center mt-2">
-                  <button type="button" class="analytic-id-badge d-inline-flex align-items-center gap-1"
-                    [class.copied-active]="copiedRowId() === selectedAnalyticForConfig()!.id + '-analytic-id'"
-                    (click)="copyRowContent(selectedAnalyticForConfig()!.id, selectedAnalyticForConfig()!.id + '-analytic-id'); $event.stopPropagation()"
-                    title="Copiar ID de la analítica">
-                    <span class="icon-svg icon-fingerprint badge-icon"></span>
-                    @if (copiedRowId() === selectedAnalyticForConfig()!.id + '-analytic-id') {
-                    <span class="badge-feedback-text text-success fw-bold">¡Copiado!</span>
-                    } @else {
-                    <span class="badge-text font-monospace text-truncate">{{ selectedAnalyticForConfig()!.id }}</span>
-                    <span class="icon-svg icon-copy badge-copy-icon"></span>
-                    }
-                  </button>
-                </div>
-                }
-              </div>
-            </div>
+            <ng-container [ngTemplateOutlet]="subDrawerTitle" [ngTemplateOutletContext]="{
+              cam: camera(),
+              title: selectedAnalyticForConfig() ? 'Editar Analítica' : 'Nueva Analítica',
+              badgeId: selectedAnalyticForConfig()?.id,
+              badgeKey: selectedAnalyticForConfig()?.id + '-analytic-id',
+              badgeTitle: 'Copiar ID de la analítica'
+            }"></ng-container>
 
             <!-- Derecha de la Cabecera Izquierda: Barra de Herramientas del Lienzo -->
-            <div class="canvas-header-toolbar d-inline-flex align-items-center" (click)="$event.stopPropagation()">
+            <div class="canvas-header-toolbar zones-header-toolbar d-inline-flex align-items-center"
+              (click)="$event.stopPropagation()">
+              <div class="toolbar-group">
+                <button type="button" class="btn-canvas-tool" (click)="recaptureSnapshot()"
+                  title="Recapturar imagen de la cámara">
+                  <span class="icon-svg icon-refresh toolbar-icon"></span>
+                </button>
+              </div>
+
               <!-- Grupo: Preset Cuadrilátero A-B-C-D -->
               @if (canvasRef.isSpeedQuad()) {
               <div class="toolbar-group">
@@ -463,51 +545,32 @@
               </div>
               }
 
-              <!-- Grupo: Undo / Redo -->
-              <div class="toolbar-group">
-                <button class="btn-canvas-tool" [disabled]="!canvasRef.canUndo()" (click)="canvasRef.undo()"
-                  title="Deshacer (Ctrl+Z)">
-                  <span class="icon-svg icon-undo toolbar-icon"></span>
-                </button>
-                <button class="btn-canvas-tool" [disabled]="!canvasRef.canRedo()" (click)="canvasRef.redo()"
-                  title="Rehacer (Ctrl+Shift+Z)">
-                  <span class="icon-svg icon-redo toolbar-icon"></span>
-                </button>
-              </div>
-
-              <!-- Grupo: Limpiar Canvas -->
-              <div class="toolbar-group">
-                <button class="btn-canvas-tool btn-danger-tool"
-                  [disabled]="canvasRef.isCanvasLocked() || canvasRef.totalPointsCount() === 0"
-                  (click)="canvasRef.clearCanvas()" title="Limpiar todas las áreas trazadas">
-                  <span class="icon-svg icon-trash toolbar-icon"></span>
-                </button>
-              </div>
-
-              <!-- Indicador de Estado Geométrico -->
-              <div class="toolbar-status-badge">
-                <span class="status-dot" [class.locked]="canvasRef.isCanvasLocked()"
-                  [class.closed]="!canvasRef.isCanvasLocked() && canvasRef.totalShapesCount() > 0"
-                  [class.empty]="!canvasRef.isCanvasLocked() && canvasRef.totalShapesCount() === 0"></span>
-                <span class="status-text">{{ canvasRef.geometryStatusLabel() }}</span>
-              </div>
+              <ng-container [ngTemplateOutlet]="canvasTools" [ngTemplateOutletContext]="{ $implicit: canvasRef }"></ng-container>
             </div>
           </div>
 
           <!-- Lienzo Canvas Fijo en la Columna Izquierda -->
           <div class="canvas-col flex-fill d-flex align-items-center overflow-hidden">
             <app-analytic-canvas #canvasRef class="w-100 h-100 d-flex align-items-center overflow-hidden"
-              [cameraId]="camera?.id || ''" [highlightError]="activeErrorTarget() === 'canvas'"
+              [cameraId]="camera()?.id || ''" [highlightError]="activeErrorTarget() === 'canvas'"
               [strDirection]="analyticFormState()?.str_direction || 'Bidireccional'"
-              [scaleFactor]="analyticFormState()?.detection_params?.['Escala'] || analyticFormState()?.detection_params?.scale_area || 1.2"
-              [zoneWidth]="analyticFormState()?.detection_params?.zona_analisis || 40"
-              [speedDistAB]="analyticFormState()?.specific_params?.distancia_a_b || 14"
-              [speedDistBC]="analyticFormState()?.specific_params?.distancia_b_c || 60" [imageUrl]="cameraSnapshotUrl"
+              [scaleFactor]="analyticFormState()?.detection_params?.['Escala'] || analyticFormState()?.detection_params?.scale_area || geometryDefaults.scaleFactor"
+              [zoneWidth]="analyticFormState()?.detection_params?.zona_analisis || geometryDefaults.zoneWidthPx"
+              [speedDistAB]="analyticFormState()?.specific_params?.distancia_a_b || geometryDefaults.speedDistAbM"
+              [speedDistBC]="analyticFormState()?.specific_params?.distancia_b_c || geometryDefaults.speedDistBcM" [imageUrl]="snapshotUrl()"
               [geometryType]="canvasGeometryType()" [initialData]="selectedAnalyticForConfig()?.geometricObjects"
               [maxShapes]="maxAreas()" (geometryChanged)="onGeometryChanged($event)"
-              (strDirectionChanged)="onCanvasDirectionChanged($event)">
+              (strDirectionChange)="onCanvasDirectionChanged($event)">
             </app-analytic-canvas>
           </div>
+
+          <!-- Error de geometría: bajo el lienzo, no arriba del drawer -->
+          @if (canvasError(); as canvasErr) {
+          <div class="app-alert is-warning mt-2 flex-shrink-0" role="alert">
+            <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+            <span class="app-alert-text" [title]="canvasErr">{{ canvasErr }}</span>
+          </div>
+          }
         </div>
 
         <!-- COLUMNA DERECHA: BOTONES DE ACCIÓN + CONTROLES SCROLLABLE (25% DEL ANCHO) -->
@@ -516,55 +579,40 @@
 
           <!-- BOTONES DE ACCIÓN (CANELAR Y GUARDAR) EXCLUSIVOS DE LA COLUMNA DERECHA -->
           <div class="right-column-actions d-flex align-items-center gap-2 w-100 flex-shrink-0">
-            <button class="btn btn-header-cancel flex-fill d-inline-flex align-items-center justify-content-center"
-              (click)="closeAnalyticConfigDrawer()" title="Cancelar y cerrar (Esc)">
-              Cancelar
-            </button>
-            <button class="btn btn-header-save flex-fill d-inline-flex align-items-center justify-content-center gap-2"
-              [disabled]="isSubmittingAnalytic()" (click)="submitAnalyticForm()">
-              @if (isSubmittingAnalytic()) {
-              <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-              <span>Guardando...</span>
-              } @else {
-              <span>Guardar</span>
-              }
-            </button>
+            <ng-container [ngTemplateOutlet]="subDrawerActions" [ngTemplateOutletContext]="{
+              kind: 'analytic', saving: isSubmittingAnalytic(), disabled: isSubmittingAnalytic()
+            }"></ng-container>
           </div>
 
           <!-- ÁREA SCROLLABLE DE CONFIGURACIONES EN COLUMNA DERECHA -->
-          <div class="drawer-scroll-area flex-fill d-flex flex-column gap-3 overflow-y-auto pe-1 pb-2">
+          <div
+            class="drawer-scroll-area numbered-sections flex-fill d-flex flex-column gap-3 overflow-y-auto pe-1 pb-2">
 
             <!-- Alerta de Validación / Error del Servidor (Prominente en la parte superior) -->
             @if (validationMessage()) {
-            <div
-              class="alert fade show d-flex align-items-center gap-3 p-3 mb-1 rounded-3 border shadow-sm transition-all"
-              [class.alert-warning]="validationMessageType() === 'warning'"
-              [class.alert-danger]="validationMessageType() === 'danger'"
-              [class.alert-success]="validationMessageType() === 'success'" role="alert">
-              <span class="icon-svg flex-shrink-0 me-1"
-                [class.icon-warning]="validationMessageType() === 'warning' || validationMessageType() === 'danger'"
-                [class.icon-check]="validationMessageType() === 'success'"
-                style="width: 1.25rem; height: 1.25rem; background-color: currentColor;"></span>
-              <div class="small font-semibold flex-fill" style="line-height: 1.4; font-size: 0.8125rem;">
-                {{ validationMessage() }}
-              </div>
+            <div class="app-alert mb-1" role="alert" [class.is-warning]="validationMessageType() === 'warning'"
+              [class.is-success]="validationMessageType() === 'success'">
+              <span class="icon-svg app-alert-icon" aria-hidden="true"
+                [class.icon-warning]="validationMessageType() !== 'success'"
+                [class.icon-check]="validationMessageType() === 'success'"></span>
+              <span class="app-alert-text" [title]="validationMessage()">{{ validationMessage() }}</span>
             </div>
             }
 
             <!-- Formulario Dinámico de Parámetros de IA (Fase 3) -->
             <app-analytic-params-form [availableModels]="availableModels()"
               [initialValues]="selectedAnalyticForConfig()" [highlightError]="activeErrorTarget() === 'classes'"
-              [highlightErrorTarget]="activeErrorTarget()" (formChanged)="onAnalyticFormChanged($event)"
-              (geometryTypeChanged)="onGeometryTypeChanged($event)">
+              [highlightErrorTarget]="activeErrorTarget()" [serverFieldError]="serverFieldError()"
+              (formChanged)="onAnalyticFormChanged($event)" (geometryTypeChanged)="onGeometryTypeChanged($event)">
             </app-analytic-params-form>
 
-            <!-- Asignación de Horarios Programados (Sección 4 - Rediseño Total Ultra-Premium) -->
+            <!-- Asignación de Horarios Programados (Rediseño Total Ultra-Premium) -->
             <div class="form-section-card card p-3 border shadow-sm">
               <div class="d-flex align-items-center justify-content-between mb-3">
                 <div class="d-flex align-items-center gap-2">
                   <span class="section-badge-dot bg-warning"></span>
-                  <label class="form-section-title text-uppercase fw-bold text-muted small mb-0">
-                    4. Horarios Programados
+                  <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0">
+                    Horarios Programados
                   </label>
                 </div>
                 <span class="badge font-monospace text-micro px-2.5 py-1 rounded-pill"
@@ -573,64 +621,32 @@
                 </span>
               </div>
 
-              @if (schedules().length === 0) {
-              <!-- Banner Estado Vacío -->
-              <div class="schedule-empty-banner p-3 rounded-3 border border-dashed text-center">
-                <div class="schedule-empty-icon-bubble mx-auto mb-2 d-flex align-items-center justify-content-center">
-                  <span class="icon-svg icon-clock text-primary opacity-75"></span>
-                </div>
-                <p class="schedule-empty-title fw-bold text-body mb-1">Sin horarios registrados</p>
-                <p class="schedule-empty-subtitle text-muted mb-0">
-                  No hay restricciones horarias creadas en este nodo. La analítica ejecutará de forma continua.
-                </p>
-              </div>
-              } @else {
-              <div class="d-flex flex-column gap-2">
-                <!-- Lista de Horarios Creados en el Sistema -->
-                @for (sched of schedules(); track sched.id) {
-                <div
-                  class="schedule-chip-item cursor-pointer rounded-3 py-2 px-3 border transition-all d-flex align-items-center justify-content-between"
-                  [class.is-selected]="selectedScheduleId() === sched.id" (click)="toggleScheduleSelection(sched.id)">
-
-                  <div class="overflow-hidden me-2">
-                    <span class="option-name font-semibold text-paragraph-sm d-block text-body text-truncate"
-                      [title]="sched.name">
-                      {{ sched.name }}
-                    </span>
-                    <span class="text-muted schedule-time-label font-monospace d-block text-truncate">
-                      {{ getScheduleDateLabelCompact(sched) }} • {{ getScheduleTimeLabelCompact(sched) }}
-                    </span>
-                  </div>
-
-                  <span class="badge schedule-freq-pill font-monospace text-micro flex-shrink-0">
-                    {{ sched.frequency || 'Programado' }}
-                  </span>
-                </div>
-                }
-              </div>
-              }
+              <app-schedule-picker [schedules]="schedules()" [(selectedId)]="selectedScheduleId" />
             </div>
 
-            <!-- Constructor de Reglas de Acción & Triggers (Sección 5) -->
-            <app-analytic-actions-builder [cameraId]="camera?.id || ''"
+            <!-- Constructor de Reglas de Acción & Triggers -->
+            <app-analytic-actions-builder [cameraId]="camera()?.id || ''"
               [initialActions]="selectedAnalyticForConfig()?.acciones" [highlightErrors]="hasAttemptedSubmitAnalytic()"
               (actionsChanged)="onActionsChanged($event)">
             </app-analytic-actions-builder>
 
+            <!-- Error de acciones programadas: bajo su constructor, no arriba del drawer -->
+            @if (actionsError(); as actionsErr) {
+            <div class="app-alert is-warning flex-shrink-0" role="alert">
+              <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+              <span class="app-alert-text" [title]="actionsErr">{{ actionsErr }}</span>
+            </div>
+            }
+
             <!-- Alerta Informativa de Error en la Parte Inferior -->
             @if (validationMessage()) {
-            <div
-              class="alert fade show d-flex align-items-center gap-3 p-3 mt-2 mb-2 rounded-3 border shadow-sm transition-all flex-shrink-0"
-              [class.alert-warning]="validationMessageType() === 'warning'"
-              [class.alert-danger]="validationMessageType() === 'danger'"
-              [class.alert-success]="validationMessageType() === 'success'" role="alert">
-              <span class="icon-svg flex-shrink-0 me-1"
-                [class.icon-warning]="validationMessageType() === 'warning' || validationMessageType() === 'danger'"
-                [class.icon-check]="validationMessageType() === 'success'"
-                style="width: 1.25rem; height: 1.25rem; background-color: currentColor;"></span>
-              <div class="small font-semibold flex-fill" style="line-height: 1.4; font-size: 0.8125rem;">
-                {{ validationMessage() }}
-              </div>
+            <div class="app-alert mt-2 mb-2 flex-shrink-0" role="alert"
+              [class.is-warning]="validationMessageType() === 'warning'"
+              [class.is-success]="validationMessageType() === 'success'">
+              <span class="icon-svg app-alert-icon" aria-hidden="true"
+                [class.icon-warning]="validationMessageType() !== 'success'"
+                [class.icon-check]="validationMessageType() === 'success'"></span>
+              <span class="app-alert-text" [title]="validationMessage()">{{ validationMessage() }}</span>
             </div>
             }
           </div>
@@ -642,7 +658,267 @@
 </div>
 }
 
+<!-- Sub-Drawer Flotante a la Izquierda: Editor de Zonas de Escena (PRD-SCN-01 §4) -->
+@if (showSceneZonesDrawer()) {
+<div class="analytic-sub-drawer shadow-lg">
+  <div class="d-flex flex-column h-100 position-relative">
+    <div class="sub-drawer-body flex-fill overflow-hidden">
+      <div class="row g-0 h-100 align-items-stretch">
+        <!-- COLUMNA IZQUIERDA: HEADER + LIENZO DE ZONAS (75% DEL ANCHO) -->
+        <div class="col-drawer-75 col-12 left-column-container d-flex flex-column h-100 overflow-hidden">
+          <div class="analytic-column-header d-flex align-items-center justify-content-between mb-4 flex-shrink-0">
+            <ng-container [ngTemplateOutlet]="subDrawerTitle"
+              [ngTemplateOutletContext]="{ cam: camera(), title: 'Zonas de Escena' }"></ng-container>
+
+            <div class="canvas-header-toolbar zones-header-toolbar d-inline-flex align-items-center"
+              (click)="$event.stopPropagation()">
+              <div class="toolbar-group">
+                <button type="button" class="btn-canvas-tool" (click)="recaptureSnapshotForZones()"
+                  title="Recapturar imagen de la cámara">
+                  <span class="icon-svg icon-refresh toolbar-icon"></span>
+                </button>
+              </div>
+              <ng-container [ngTemplateOutlet]="canvasTools" [ngTemplateOutletContext]="{ $implicit: zonesCanvasRef }"></ng-container>
+            </div>
+          </div>
+
+          <div class="canvas-col flex-fill d-flex align-items-center overflow-hidden">
+            <app-analytic-canvas #zonesCanvasRef class="w-100 h-100 d-flex align-items-center overflow-hidden"
+              [mode]="'edit-zones'" [imageUrl]="snapshotUrl()" [sceneZones]="getCurrentCameraSceneZones()"
+              [zoneTypes]="sceneRuleService.catalog()?.catalogo?.tipos_zona || {}"
+              [limits]="sceneRuleService.catalog()?.catalogo?.limites || null"
+              [validationErrorsByZone]="sceneZonesErrorsByZone()" [generalErrors]="sceneZonesGeneralErrors()"
+              [isSaving]="isSavingSceneZones()" (saveRequested)="onSaveSceneZones($event)">
+            </app-analytic-canvas>
+          </div>
+        </div>
+
+        <!-- COLUMNA DERECHA: ACCIONES + PANEL DE ZONAS SCROLLABLE (25% DEL ANCHO) -->
+        <div
+          class="col-drawer-25 col-12 right-column-container form-controls-col h-100 d-flex flex-column overflow-hidden">
+          <div class="right-column-actions d-flex align-items-center gap-2 w-100 flex-shrink-0">
+            <ng-container [ngTemplateOutlet]="subDrawerActions" [ngTemplateOutletContext]="{
+              kind: 'zones', saving: isSavingSceneZones(), disabled: isSavingSceneZones()
+            }"></ng-container>
+          </div>
+
+          <div class="zones-right-column-body flex-fill d-flex flex-column gap-2 overflow-hidden"
+            style="min-height: 0;">
+            @if (sceneZonesFeedback(); as fb) {
+            <div class="app-alert mb-1 flex-shrink-0" role="status" [class.is-warning]="fb.type === 'warning'"
+              [class.is-success]="fb.type === 'success'">
+              <span class="icon-svg app-alert-icon" aria-hidden="true" [class.icon-warning]="fb.type !== 'success'"
+                [class.icon-check]="fb.type === 'success'"></span>
+              <span class="app-alert-text" [title]="fb.text">{{ fb.text }}</span>
+              <button type="button" class="app-alert-close" (click)="sceneZonesFeedback.set(null)"
+                aria-label="Cerrar mensaje">
+                <span class="icon-svg icon-close" aria-hidden="true"></span>
+              </button>
+            </div>
+            }
+
+            <app-scene-zones-params-form class="flex-fill overflow-hidden" style="min-height: 0;"
+              [canvas]="zonesCanvasRef"></app-scene-zones-params-form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+}
+
+<!-- Sub-Drawer Flotante a la Izquierda: Reglas de Escena (PRD-SCN-01). Mismo marco que Analítica y Zonas: lienzo
+     (solo lectura) a la izquierda y formulario a la derecha. Mientras la IA genera puede minimizarse a una ventana
+     flotante (PiP) abajo a la derecha de toda la página; tocarla lo vuelve a abrir. -->
+@if (showSceneRuleDrawer()) {
+@let ruleCam = ruleDrawerCamera;
+<div class="analytic-sub-drawer shadow-lg" [class.is-minimized]="sceneRuleMinimized()"
+  [class.is-ready]="sceneRuleMinimized() && !isRuleGenerating()" (click)="restoreSceneRule()">
+  <div class="d-flex flex-column h-100 position-relative">
+    <button type="button" class="rule-pip" [tabindex]="sceneRuleMinimized() ? 0 : -1"
+      [attr.aria-hidden]="!sceneRuleMinimized()" aria-label="Abrir la generación de la regla">
+      <span class="rule-pip-icon" [class.is-done]="ruleGeneration().phase === 'done'"
+        [class.is-attention]="ruleGeneration().phase === 'attention'">
+        @switch (ruleGeneration().phase) {
+        @case ('compiling') {
+        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+        }
+        @case ('done') {
+        <span class="icon-svg icon-check" aria-hidden="true"></span>
+        }
+        @default {
+        <span class="icon-svg icon-warning" aria-hidden="true"></span>
+        }
+        }
+      </span>
+      <span class="rule-pip-text">
+        <span class="rule-pip-title">{{ rulePipTitle() }}</span>
+        <span class="rule-pip-sub">{{ rulePipSubtitle() }}</span>
+      </span>
+      <span class="icon-svg icon-fullscreen rule-pip-expand" aria-hidden="true"></span>
+      @if (isRuleGenerating()) {
+      <span class="rule-pip-bar" aria-hidden="true"></span>
+      }
+    </button>
+
+    <div class="sub-drawer-body flex-fill overflow-hidden">
+      <div class="row g-0 h-100 align-items-stretch">
+        <!-- COLUMNA IZQUIERDA: HEADER + LIENZO ILUSTRATIVO (75% DEL ANCHO) -->
+        <div class="col-drawer-75 col-12 left-column-container d-flex flex-column h-100 overflow-hidden">
+          <div class="analytic-column-header d-flex align-items-center justify-content-between mb-4 flex-shrink-0">
+            <ng-container [ngTemplateOutlet]="subDrawerTitle" [ngTemplateOutletContext]="{
+              cam: ruleCam,
+              title: selectedSceneRuleForEdit() ? 'Editar Regla de Escena' : 'Nueva Regla de Escena',
+              badgeId: selectedSceneRuleForEdit()?.id,
+              badgeKey: selectedSceneRuleForEdit()?.id + '-rule-id',
+              badgeTitle: 'Copiar ID de la regla'
+            }"></ng-container>
+
+            <div class="canvas-header-toolbar zones-header-toolbar d-inline-flex align-items-center"
+              (click)="$event.stopPropagation()">
+              <div class="toolbar-group">
+                <button type="button" class="btn-canvas-tool" (click)="onRuleDrawerRecapture()"
+                  title="Recapturar imagen de la cámara">
+                  <span class="icon-svg icon-refresh toolbar-icon"></span>
+                </button>
+              </div>
+
+              <ng-container [ngTemplateOutlet]="canvasTools" [ngTemplateOutletContext]="{ $implicit: ruleCanvasRef }"></ng-container>
+            </div>
+          </div>
+
+          <div class="canvas-col flex-fill d-flex align-items-center overflow-hidden">
+            <app-analytic-canvas #ruleCanvasRef class="w-100 h-100 d-flex align-items-center overflow-hidden"
+              [imageUrl]="ruleDrawerImageUrl" [sceneZones]="ruleCam?.sceneZones"
+              [zoneTypes]="sceneRuleService.catalog()?.catalogo?.tipos_zona || {}"
+              [limits]="sceneRuleService.catalog()?.catalogo?.limites || null" [mode]="'view'">
+            </app-analytic-canvas>
+          </div>
+        </div>
+
+        <!-- COLUMNA DERECHA: ACCIONES + FORMULARIO DE LA REGLA (25% DEL ANCHO) -->
+        <div
+          class="col-drawer-25 col-12 right-column-container form-controls-col h-100 d-flex flex-column overflow-hidden">
+          <div class="right-column-actions d-flex align-items-center gap-2 w-100 flex-shrink-0">
+            @if (isRuleGenerating()) {
+            <!-- Mientras la IA genera no se puede cancelar ni guardar: solo minimizar y seguir trabajando -->
+            <button type="button"
+              class="btn btn-header-save btn-header-minimize flex-fill d-inline-flex align-items-center justify-content-center gap-2"
+              (click)="minimizeSceneRule($event)" title="Seguir trabajando mientras la IA genera la regla (Esc)">
+              <span>Minimizar</span>
+            </button>
+            } @else {
+            <ng-container [ngTemplateOutlet]="subDrawerActions" [ngTemplateOutletContext]="{
+              kind: 'rule', saving: ruleParamsForm.isSubmittingRule(), disabled: !ruleParamsForm.canSubmit()
+            }"></ng-container>
+            }
+          </div>
+
+          <div class="drawer-scroll-area numbered-sections flex-fill d-flex flex-column gap-3 overflow-y-auto pe-1 pb-2">
+            <app-scene-rule-params-form #ruleParamsForm [camera]="ruleCam" [analytic]="selectedSceneRuleForEdit()"
+              [initialScheduleId]="selectedSceneRuleScheduleId()" [hostFingerprint]="ruleDrawerHostFingerprint"
+              [schedules]="schedules()" (openZonesEditor)="openCameraZonesEditor()"
+              (generationStatus)="onRuleGenerationStatus($event)" (cancelRequested)="onRuleCancelRequested()"
+              (ruleCreated)="onSceneRuleCreated($event)" (ruleUpdated)="onSceneRuleUpdated($event)">
+            </app-scene-rule-params-form>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+}
+
+<!-- Confirmaciones del drawer de reglas: cancelar la generación en curso o salir perdiendo la respuesta de la IA -->
+<app-confirm-delete-modal [show]="ruleConfirmDialog() === 'cancel-generation'" [showConfirmIcon]="false"
+  title="Cancelar la generación"
+  messagePrefix="La IA todavía está generando la regla. Si cancelas, se pierde el tiempo transcurrido y tendrás que volver a generarla."
+  messageSuffix="" confirmText="Cancelar" cancelText="Seguir esperando" (confirm)="ruleConfirmAccepted()"
+  (cancel)="ruleConfirmDismissed()">
+</app-confirm-delete-modal>
+
+<app-confirm-delete-modal [show]="ruleConfirmDialog() === 'discard-response'" [showConfirmIcon]="false"
+  title="Descartar la respuesta de la IA"
+  messagePrefix="Ya hay una regla generada por la IA. Si sales ahora, perderás esa respuesta y las propuestas."
+  messageSuffix="" confirmText="Salir y descartar" cancelText="Volver" (confirm)="ruleConfirmAccepted()"
+  (cancel)="ruleConfirmDismissed()">
+</app-confirm-delete-modal>
+
 <!-- Modal de Edición de Cámara (Reutiliza CreateCameraModalComponent en modo 'edit') -->
-<app-create-camera-modal [show]="showEditModal()" [mode]="'edit'" [camera]="camera" [hosts]="allHosts()"
-  (close)="closeEditModal()" (cameraUpdated)="onCameraUpdatedFromModal($event)">
+<app-create-camera-modal [show]="showEditModal()" [mode]="'edit'" [camera]="camera()" [hosts]="allHosts()"
+  (close)="closeEditModal()" (cameraUpdated)="onCameraUpdatedFromModal()">
 </app-create-camera-modal>
+
+<!-- ═══ Piezas compartidas por los tres sub-drawers (analítica, zonas y reglas) ═══ -->
+<!-- Icono de estado de la cámara + título + badge copiable del ID (si lo hay) -->
+<ng-template #subDrawerTitle let-cam="cam" let-title="title" let-badgeId="badgeId" let-badgeKey="badgeKey"
+  let-badgeTitle="badgeTitle">
+  <div class="d-flex align-items-center gap-3 overflow-hidden me-3">
+    <span class="icon-svg icon-camara header-dynamic-camera-icon flex-shrink-0"
+      [style.color]="getCameraStatusColorStyle(cam)" [title]="getCameraStatusLabel(cam)"></span>
+    <div class="d-flex flex-column justify-content-center overflow-hidden">
+      <h5 class="analytic-header-title mb-0 text-truncate">{{ cam?.name || 'Cámara' }} - {{ title }}</h5>
+      @if (badgeId) {
+      <div class="d-flex align-items-center mt-2">
+        <button type="button" class="analytic-id-badge d-inline-flex align-items-center gap-1"
+          [class.copied-active]="copiedRowId() === badgeKey"
+          (click)="copyRowContent(badgeId, badgeKey); $event.stopPropagation()" [title]="badgeTitle">
+          <span class="icon-svg icon-fingerprint badge-icon"></span>
+          @if (copiedRowId() === badgeKey) {
+          <span class="badge-feedback-text text-success fw-bold">¡Copiado!</span>
+          } @else {
+          <span class="badge-text font-monospace text-truncate">{{ badgeId }}</span>
+          <span class="icon-svg icon-copy badge-copy-icon"></span>
+          }
+        </button>
+      </div>
+      }
+    </div>
+  </div>
+</ng-template>
+
+<!-- Herramientas comunes de los lienzos: deshacer / rehacer, limpiar e indicador de estado -->
+<ng-template #canvasTools let-canvas>
+  @if (canvas.currentMode() !== 'view') {
+  <div class="toolbar-group">
+    <button type="button" class="btn-canvas-tool" [disabled]="!canvas.canUndo()" (click)="canvas.undo()"
+      title="Deshacer (Ctrl+Z)">
+      <span class="icon-svg icon-undo toolbar-icon"></span>
+    </button>
+    <button type="button" class="btn-canvas-tool" [disabled]="!canvas.canRedo()" (click)="canvas.redo()"
+      title="Rehacer (Ctrl+Shift+Z)">
+      <span class="icon-svg icon-redo toolbar-icon"></span>
+    </button>
+  </div>
+
+  <div class="toolbar-group">
+    <button type="button" class="btn-canvas-tool btn-danger-tool" [disabled]="!canvas.canClear()"
+      (click)="canvas.clear()" title="Limpiar el lienzo">
+      <span class="icon-svg icon-trash toolbar-icon"></span>
+    </button>
+  </div>
+  }
+
+  <div class="toolbar-status-badge">
+    <span class="status-dot" [attr.data-status]="canvas.status()"></span>
+    <span class="status-text">{{ canvas.statusLabel() }}</span>
+  </div>
+</ng-template>
+
+<!-- Par Cancelar / Guardar de la columna derecha -->
+<ng-template #subDrawerActions let-kind="kind" let-saving="saving" let-disabled="disabled">
+  <button type="button" class="btn btn-header-cancel flex-fill d-inline-flex align-items-center justify-content-center"
+    (click)="onSubDrawerCancel(kind)" title="Cancelar y cerrar (Esc)">
+    Cancelar
+  </button>
+  <button type="button"
+    class="btn btn-header-save flex-fill d-inline-flex align-items-center justify-content-center gap-2"
+    [disabled]="disabled" (click)="onSubDrawerSave(kind)">
+    @if (saving) {
+    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+    <span>Guardando...</span>
+    } @else {
+    <span>Guardar</span>
+    }
+  </button>
+</ng-template>

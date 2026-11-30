@@ -33,6 +33,138 @@ describe('AnalyticParamsFormComponent - Umbral de Similitud Facial', () => {
     expect(component.confianzaRF()).toBe(86);
   });
 
+  it('debe exponer sus tarjetas como secciones numerables, sin números escritos en el título', () => {
+    fixture.detectChanges();
+    const titles = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.form-section-title.is-numbered')
+    ).map(el => (el.textContent ?? '').trim());
+
+    expect(titles.length).toBe(3);
+    // La numeración la resuelve `.numbered-sections` (styles.css); el texto no debe llevar dígitos propios
+    titles.forEach(t => expect(t).not.toMatch(/^\d+\./));
+  });
+
+  it('debe mostrar el tracker (izquierda) y el post-procesamiento de metadatos (derecha) en la misma fila', () => {
+    fixture.detectChanges();
+    const pair = (fixture.nativeElement as HTMLElement).querySelector('.slider-pair') as HTMLElement;
+    expect(pair).not.toBeNull();
+
+    const groups = Array.from(pair.children) as HTMLElement[];
+    expect(groups.length).toBe(2);
+    expect(groups.every(g => g.classList.contains('slider-field-group'))).toBe(true);
+    // Primero el tracker (izquierda) y después los metadatos (derecha)
+    expect(groups[0].textContent).toContain('Algoritmo');
+    expect(groups[0].querySelector('app-custom-select')).not.toBeNull();
+    expect(groups[1].textContent).toContain('Post-procesamiento');
+    expect(groups[1].querySelector('.media-toggle-pill-wrapper')).not.toBeNull();
+    // Ninguno de los dos se repite fuera de la fila
+    expect(fixture.nativeElement.querySelectorAll('.media-toggle-pill-wrapper').length).toBe(1);
+  });
+
+  it('debe mostrar «Todos» y «Limpiar» como enlaces compactos en la línea del título, sin botones ni fila propia', () => {
+    // Catálogo con un modelo y 3 clases
+    component.availableModelsSignal.set({
+      objeto: { 'dependencias/weights/yolo26m.pt': { 0: 'persona', 1: 'auto', 2: 'moto' } }
+    });
+    component.selectedType.set('object_counting');
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const labelRow = host.querySelector('.classes-label-row') as HTMLElement;
+    expect(labelRow).not.toBeNull();
+    expect(labelRow.textContent).toContain('Clases / Objetos a Monitorear');
+    const quick = Array.from(labelRow.querySelectorAll('.btn-class-quick')) as HTMLButtonElement[];
+    expect(quick.map(b => b.textContent?.trim())).toEqual(['Todos', 'Limpiar']);
+    // Ya no existen los dos botones grandes de media fila
+    expect(host.querySelector('.btn-action-all')).toBeNull();
+    expect(host.querySelector('.btn-action-clear')).toBeNull();
+    expect(host.querySelector('.classes-multiselect-container .row.g-2')).toBeNull();
+
+    // Limpiar está deshabilitado sin selección; Todos selecciona todas las clases
+    expect(quick[1].disabled).toBe(true);
+    quick[0].click();
+    fixture.detectChanges();
+    expect(component.selectedClassIndexes()).toEqual([0, 1, 2]);
+    expect(quick[0].classList.contains('is-active')).toBe(true);
+    expect(quick[1].disabled).toBe(false);
+    quick[1].click();
+    fixture.detectChanges();
+    expect(component.selectedClassIndexes()).toEqual([]);
+  });
+
+  it('debe mostrar solo «Limpiar» en Cercanía entre Objetos (máximo 2 objetos)', () => {
+    component.availableModelsSignal.set({
+      objeto: { 'dependencias/weights/yolo26m.pt': { 0: 'persona', 1: 'auto', 2: 'moto' } }
+    });
+    component.selectedType.set('object_proximity');
+    fixture.detectChanges();
+    const quick = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.classes-quick-actions .btn-class-quick')
+    ) as HTMLButtonElement[];
+    expect(quick.map(b => b.textContent?.trim())).toEqual(['Limpiar']);
+  });
+
+  it('el error de selección de clases aparece justo debajo del selector (no arriba) y se quita al elegir una clase', () => {
+    component.availableModelsSignal.set({
+      objeto: { 'dependencias/weights/yolo26m.pt': { 0: 'persona', 1: 'auto' } }
+    });
+    component.selectedType.set('object_counting');
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const container = host.querySelector('.classes-multiselect-container') as HTMLElement;
+    expect(container.querySelector('.app-alert')).toBeNull();
+
+    // Intento de guardar sin clases: la validación devuelve el error y el formulario lo muestra bajo el selector
+    const result = component.validateAllParams();
+    expect(result.valid).toBe(false);
+    expect(result.target).toBe('classes');
+    fixture.detectChanges();
+    const alert = container.querySelector('.app-alert') as HTMLElement;
+    expect(alert).not.toBeNull();
+    expect(alert.textContent).toContain('selecciona al menos un objeto o clase a monitorear');
+    // Está en el mismo contenedor, a continuación del selector (hermano siguiente del contenedor del trigger)
+    const triggerWrapper = container.querySelector('.multiselect-trigger-btn')!.closest('.position-relative') as HTMLElement;
+    expect(triggerWrapper.nextElementSibling).toBe(alert);
+
+    // Al elegir una clase el mensaje desaparece solo
+    component.toggleClassSelection(0);
+    fixture.detectChanges();
+    expect(container.querySelector('.app-alert')).toBeNull();
+    expect(component.validateAllParams().valid).toBe(true);
+  });
+
+  it('en Cercanía entre Objetos el mensaje bajo el selector pide exactamente 2 objetos y sigue hasta tener 2', () => {
+    component.availableModelsSignal.set({
+      objeto: { 'dependencias/weights/yolo26m.pt': { 0: 'persona', 1: 'auto', 2: 'moto' } }
+    });
+    component.selectedType.set('object_proximity');
+    fixture.detectChanges();
+    const container = (fixture.nativeElement as HTMLElement).querySelector('.classes-multiselect-container') as HTMLElement;
+
+    component.toggleClassSelection(0);
+    expect(component.validateAllParams().valid).toBe(false);
+    fixture.detectChanges();
+    expect(container.querySelector('.app-alert')?.textContent).toContain('exactamente 2 objetos');
+
+    component.toggleClassSelection(1);
+    fixture.detectChanges();
+    expect(container.querySelector('.app-alert')).toBeNull();
+  });
+
+  it('el menú de clases tiene una sola zona de scroll: la lista de opciones (sin padding derecho reservado)', () => {
+    component.availableModelsSignal.set({
+      objeto: { 'dependencias/weights/yolo26m.pt': { 0: 'persona', 1: 'auto' } }
+    });
+    component.selectedType.set('object_counting');
+    component.isClassesDropdownOpen.set(true);
+    fixture.detectChanges();
+    const menu = (fixture.nativeElement as HTMLElement).querySelector('.classes-dropdown-menu') as HTMLElement;
+    expect(menu).not.toBeNull();
+    // Un único contenedor desplazable dentro del menú
+    expect(menu.querySelectorAll('.multiselect-options-list').length).toBe(1);
+    expect(menu.querySelector('.multiselect-options-list')?.querySelectorAll('.multiselect-option-item').length).toBe(2);
+  });
+
   it('debe validar que confianza_rf sea válido entre 0 y 100', () => {
     component.selectedType.set('face_recognition');
 
@@ -348,5 +480,76 @@ describe('AnalyticParamsFormComponent - Dirección en Cruce de Línea (str_direc
     });
 
     expect(component.strDirection()).toBe('Bidireccional');
+  });
+
+  describe('límites desde ANALYTIC_PARAM_SPECS', () => {
+    it('al elegir Personas con objetos, escala_orbita (1.15 por defecto) vuelve a un valor válido; y al revés', () => {
+      expect(component.escalaOrbita()).toBe(1.15);
+      component.selectAnalyticType('persons_with_objects');
+      expect(component.escalaOrbita()).toBe(0.5);
+      expect(component.isParamInvalid('escala_orbita')).toBe(false);
+
+      component.selectAnalyticType('object_proximity');
+      expect(component.escalaOrbita()).toBe(1.15);
+      expect(component.isParamInvalid('escala_orbita')).toBe(false);
+    });
+
+    it('un valor válido del usuario se conserva al volver a elegir el tipo', () => {
+      component.selectAnalyticType('object_proximity');
+      component.escalaOrbita.set(1.6);
+      component.selectAnalyticType('object_proximity');
+      expect(component.escalaOrbita()).toBe(1.6);
+    });
+
+    it('aforo_maximo: el campo y la validación empiezan en 1', () => {
+      component.selectAnalyticType('capacity_control');
+      expect(component.paramSpec('aforo_maximo').min).toBe(1);
+      component.aforoMaximo.set(0);
+      expect(component.isParamInvalid('aforo_maximo')).toBe(true);
+      expect(component.paramError('aforo_maximo')).toBe('Debe estar entre 1 y 10000');
+      component.aforoMaximo.set(1);
+      expect(component.isParamInvalid('aforo_maximo')).toBe(false);
+    });
+
+    it('validateAllParams: lista obligatoria primero y luego cada parámetro con su mensaje', () => {
+      component.selectAnalyticType('face_recognition');
+      expect(component.validateAllParams()).toMatchObject({ valid: false, target: 'list_id' });
+
+      component.selectedListIds.set(['lista-1']);
+      component.nDeteccionesRF.set(9);
+      expect(component.validateAllParams()).toEqual({
+        valid: false,
+        target: 'n_detecciones_rf',
+        message: 'Filtro de Detecciones Previas debe estar entre 1 y 5.'
+      });
+
+      component.nDeteccionesRF.set(3);
+      expect(component.validateAllParams()).toEqual({ valid: true });
+    });
+
+    it('Permanencia de objeto: el tiempo mínimo no puede superar al máximo', () => {
+      component.selectedType.set('object_permanence');
+      component.selectedClassIndexes.set([0]);
+      component.humbralMaximo.set(60);
+      component.humbralMinimo.set(100);
+      expect(component.isParamInvalid('humbral_minimo')).toBe(true);
+      expect(component.paramError('humbral_minimo')).toBe('Debe estar entre 3 y 600 s (<= máx)');
+      expect(component.validateAllParams()).toMatchObject({
+        valid: false,
+        target: 'humbral_minimo',
+        message: 'El Tiempo Mínimo no puede ser superior al Tiempo Máximo.'
+      });
+    });
+
+    it('la plantilla toma rango, tooltip y error de la tabla', () => {
+      component.selectAnalyticType('object_out_of_area');
+      component.tiempoAbandono.set(10);
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const input = host.querySelector('app-metric-input[title*="abandono"]') as HTMLElement;
+      expect(input.getAttribute('title')).toBe('Representa el tiempo(s) de abandono del área (min: 30 - max: 600).');
+      const error = input.parentElement!.querySelector('.app-field-error') as HTMLElement;
+      expect(error.textContent!.trim()).toBe('Debe estar entre 30 y 600 s');
+    });
   });
 });

@@ -127,32 +127,27 @@ app-camera-grid-canvas {
 }
 
 /* Soporte Tema Oscuro — elevar contraste */
-[data-bs-theme="dark"] .empty-slot-plus,
-[data-theme="dark"] .empty-slot-plus {
+[data-bs-theme="dark"] .empty-slot-plus {
   color: rgba(148, 163, 184, 0.65);
 }
 
-[data-bs-theme="dark"] .empty-slot-label,
-[data-theme="dark"] .empty-slot-label {
+[data-bs-theme="dark"] .empty-slot-label {
   color: rgba(148, 163, 184, 0.5);
 }
 
 /* Hover: reveal sutil con glow azul */
 .slot-empty:hover .empty-slot-plus,
-[data-bs-theme="dark"] .slot-empty:hover .empty-slot-plus,
-[data-theme="dark"] .slot-empty:hover .empty-slot-plus {
+[data-bs-theme="dark"] .slot-empty:hover .empty-slot-plus {
   color: var(--primary, #2b7fff);
   text-shadow: 0 0 20px rgba(43, 127, 255, 0.45), 0 0 40px rgba(43, 127, 255, 0.18);
   transform: scale(1.12) translateY(-1px);
 }
 
 .slot-empty:hover .empty-slot-label,
-[data-bs-theme="dark"] .slot-empty:hover .empty-slot-label,
-[data-theme="dark"] .slot-empty:hover .empty-slot-label {
+[data-bs-theme="dark"] .slot-empty:hover .empty-slot-label {
   color: rgba(43, 127, 255, 0.85);
   letter-spacing: 0.16em;
 }
-
 
 /* Barra de Encabezado Superior con degradado cinematográfico */
 .slot-top-bar {

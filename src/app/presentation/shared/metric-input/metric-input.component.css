@@ -1,0 +1,121 @@
+/* Campo numérico con badge de unidad. La altura se hereda de `--control-height` si el formulario la define. */
+:host {
+  display: block;
+  min-width: 0;
+  border-radius: 0.625rem;
+}
+
+.metric-input {
+  --_accent: var(--metric-accent, var(--primary, #3b82f6));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
+  padding: 0 0.34rem 0 0;
+  border-radius: 0.625rem;
+  background-color: rgba(15, 23, 42, 0.038);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  cursor: text;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.metric-input:hover:not(:focus-within):not(.is-disabled) {
+  background-color: rgba(15, 23, 42, 0.055);
+  border-color: rgba(15, 23, 42, 0.15);
+}
+
+.metric-input:focus-within {
+  background-color: var(--bg-surface, #ffffff);
+  border-color: var(--_accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--_accent) 15%, transparent);
+}
+
+.metric-input.is-invalid {
+  border-color: var(--bs-danger, #dc3545);
+}
+
+.metric-input.is-invalid:focus-within {
+  border-color: var(--bs-danger, #dc3545);
+  box-shadow: 0 0 0 3px rgba(220, 53, 69, 0.18);
+}
+
+.metric-input.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.metric-input-control {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0 0.2rem 0 0.65rem;
+  line-height: 1.25;
+  border-radius: 0.625rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #0f172a);
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.metric-input-control::-webkit-inner-spin-button,
+.metric-input-control::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.metric-input-unit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 1.32rem;
+  padding: 0 0.38rem;
+  border-radius: 0.4rem;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-muted);
+  background-color: rgba(15, 23, 42, 0.06);
+  user-select: none;
+  pointer-events: none;
+}
+
+.metric-input:focus-within .metric-input-unit {
+  background-color: color-mix(in srgb, var(--_accent) 16%, transparent);
+  color: var(--metric-accent-ink, var(--_accent));
+}
+
+/* ── Modo oscuro ─────────────────────────────────────────────────────────── */
+:host-context([data-bs-theme="dark"]) .metric-input {
+  background-color: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+:host-context([data-bs-theme="dark"]) .metric-input.is-invalid {
+  border-color: var(--bs-danger, #dc3545);
+}
+
+:host-context([data-bs-theme="dark"]) .metric-input-control {
+  color: #f8fafc;
+}
+
+:host-context([data-bs-theme="dark"]) .metric-input-unit {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: rgba(203, 213, 225, 0.8);
+}
+
+:host-context([data-bs-theme="dark"]) .metric-input:focus-within .metric-input-unit {
+  color: var(--metric-accent-ink-dark, var(--metric-accent-ink, var(--_accent)));
+}

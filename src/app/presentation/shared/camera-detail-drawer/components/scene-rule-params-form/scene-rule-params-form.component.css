@@ -1,0 +1,884 @@
+/* =========================================================================
+   FORMULARIO DE REGLAS DE ESCENA (columna derecha, crear y editar)
+   Pestañas, tarjetas, campos, alertas, propuestas, horarios y acciones. Crear y Editar son la MISMA interfaz:
+   solo cambia el contenido (datos precargados, «Editada a mano», origen, errores del host).
+   ========================================================================= */
+
+:host {
+  --control-height: 2.125rem;
+  /* El formulario es la columna derecha completa: secciones apiladas con el mismo espacio que el drawer */
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Editando una plantilla guardada: el formulario ocupa el alto de la columna y la tarjeta se encoge si hace falta,
+   de modo que el JSON se muestre completo hasta donde alcance el espacio y, si no, haga scroll interno. */
+:host(.is-editing-template) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+:host(.is-editing-template) .catalog-flow-container {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ── Tarjetas de sección ─────────────────────────────────────────────────── */
+.form-section-card {
+  background-color: var(--bg-surface, #ffffff);
+  border: 0.0625rem solid var(--border-color) !important;
+  border-radius: 0.85rem;
+  box-shadow: 0 0.125rem 0.6rem rgba(0, 0, 0, 0.03);
+}
+
+.form-section-title {
+  letter-spacing: 0.04em;
+  font-size: 0.74rem;
+}
+
+.section-badge-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* ── Campos de formulario ────────────────────────────────────────────────── */
+.rule-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.rule-field-label {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 650;
+  color: var(--text-muted);
+  margin-bottom: 0;
+  line-height: 1.15;
+}
+
+.rule-helper-caption {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.prompt-char-counter {
+  font-size: 0.69rem;
+  color: var(--text-muted);
+}
+
+.rule-input-wrap {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
+  border-radius: 0.625rem;
+  background-color: rgba(15, 23, 42, 0.038);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  cursor: text;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rule-input-wrap:hover:not(:focus-within) {
+  background-color: rgba(15, 23, 42, 0.055);
+  border-color: rgba(15, 23, 42, 0.15);
+}
+
+.rule-input-wrap:focus-within {
+  background-color: var(--bg-surface, #ffffff);
+  border-color: var(--primary, #3b82f6);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 59, 130, 246), 0.15);
+}
+
+.rule-inline-input {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  line-height: 1.25;
+  border-radius: 0.625rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary, #0f172a);
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.rule-inline-input {
+  padding: 0 0.65rem;
+}
+
+/* Áreas de texto (descripción de plantilla); el JSON usa `app-json-code` */
+.tpl-textarea {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  resize: vertical;
+  border-radius: 0.625rem;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  background-color: rgba(15, 23, 42, 0.038);
+  color: var(--text-primary, #0f172a);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.tpl-textarea:focus {
+  background-color: var(--bg-surface, #ffffff);
+  border-color: var(--primary, #3b82f6);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 59, 130, 246), 0.15);
+}
+
+/* ── Prompt composer: campo que crece con el texto + botón de envío integrado ── */
+.prompt-composer {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.3rem 0.3rem 0.3rem 0.8rem;
+  border-radius: 1.15rem;
+  background-color: rgba(15, 23, 42, 0.038);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  cursor: text;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.prompt-composer:hover:not(:focus-within) {
+  background-color: rgba(15, 23, 42, 0.055);
+  border-color: rgba(15, 23, 42, 0.15);
+}
+
+.prompt-composer:focus-within {
+  background-color: var(--bg-surface, #ffffff);
+  border-color: var(--primary, #3b82f6);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 59, 130, 246), 0.15);
+}
+
+.prompt-composer.is-disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.prompt-composer-input {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 1.9rem;
+  max-height: 9.5rem;
+  margin: 0;
+  padding: 0.3rem 0;
+  resize: none;
+  overflow-y: auto;
+  /* Crece con el contenido (1 fila -> más filas) hasta max-height; luego scroll interno */
+  field-sizing: content;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--text-primary, #0f172a);
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  scrollbar-width: thin;
+}
+
+.prompt-composer-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+.btn-compile-prompt.prompt-composer-send {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.prompt-composer-send .icon-svg {
+  width: 1rem;
+  height: 1rem;
+  background-color: currentColor;
+}
+
+.prompt-composer-meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 0.25rem;
+}
+
+.prompt-composer-meta .prompt-char-counter {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* ── Parámetros de plantilla: filas fluidas ──────────────────────────────── */
+/* Cada campo parte de 6rem y crece para repartir el ancho de su fila: entran hasta 3 por fila y los de
+   una fila incompleta se extienden hasta ocupar el resto. Los selectores ocupan la fila entera. */
+.rule-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+/* Modelo de detección (izquierda, 2/3) y Reactivación (derecha, 1/3) en la misma fila.
+   `minmax(0, …)` permite que cada columna se encoja en lugar de desbordar. */
+.rule-model-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.5rem 0.75rem;
+}
+
+/* Orden explícito: modelo (1), Reactivación (2) y, al final y a todo el ancho, el aviso del resolver (3) */
+.rule-model-row > .rule-field-group {
+  order: 2;
+}
+
+/* ── Selector de modo (segmented control animado) ────────────────────────── */
+.flow-mode-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 0.25rem;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  isolation: isolate;
+}
+
+.flow-mode-indicator {
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  left: 0.25rem;
+  width: calc(50% - 0.25rem);
+  border-radius: 99px;
+  background: var(--bg-surface, #ffffff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1), 0 4px 10px -4px rgba(var(--primary-rgb, 59, 130, 246), 0.35);
+  border: 1px solid rgba(var(--primary-rgb, 59, 130, 246), 0.25);
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.flow-mode-tabs[data-active='json'] .flow-mode-indicator {
+  transform: translateX(100%);
+}
+
+/* Variante de 3 pestañas (Prompt IA / Plantillas / JSON) */
+.flow-mode-tabs.flow-mode-tabs--3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.flow-mode-tabs--3 .flow-mode-indicator {
+  width: calc((100% - 0.5rem) / 3);
+}
+
+.flow-mode-tabs.flow-mode-tabs--3[data-active='prompt'] .flow-mode-indicator {
+  transform: translateX(0);
+}
+
+.flow-mode-tabs.flow-mode-tabs--3[data-active='catalog'] .flow-mode-indicator {
+  transform: translateX(100%);
+}
+
+.flow-mode-tabs.flow-mode-tabs--3[data-active='json'] .flow-mode-indicator {
+  transform: translateX(200%);
+}
+
+.flow-mode-tab {
+  position: relative;
+  z-index: 1;
+  height: 2rem;
+  border: none;
+  background: transparent;
+  padding: 0 0.5rem;
+  border-radius: 99px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.2s ease;
+}
+
+.flow-mode-tab:hover:not(.active) {
+  color: var(--text-primary, #0f172a);
+}
+
+.flow-mode-tab.active {
+  color: var(--primary, #3b82f6);
+  font-weight: 700;
+}
+
+.flow-mode-tab:focus-visible {
+  outline: 2px solid rgba(var(--primary-rgb, 59, 130, 246), 0.5);
+  outline-offset: 1px;
+}
+
+/* ── Botones ─────────────────────────────────────────────────────────────── */
+/* Primario (acción principal del flujo) */
+.btn-compile-prompt {
+  height: var(--control-height, 2.125rem);
+  padding: 0 14px;
+  border-radius: 99px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid var(--primary, #3b82f6);
+  background: var(--primary, #3b82f6);
+  color: #ffffff;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+}
+
+.btn-compile-prompt:hover:not([disabled]) {
+  background: var(--primary-hover, #2563eb);
+  border-color: var(--primary-hover, #2563eb);
+  transform: translateY(-1px);
+}
+
+.btn-compile-prompt:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rule-cancel-compile-btn {
+  height: var(--control-height, 2.125rem);
+  border-radius: 99px;
+  padding: 0 12px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+/* Acento (acción secundaria con color) */
+.btn-inline-action {
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  border: 1px solid rgba(var(--primary-rgb, 59, 130, 246), 0.4);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.1);
+  color: var(--primary, #3b82f6);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+/* Acción de la cabecera de una sección (p. ej. «Guardar plantilla»): compacta, con tinte primario que se rellena
+   al pasar el cursor. Mismo patrón que «Añadir acción» en Acciones Programadas. */
+.btn-section-action {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.35rem;
+  height: 1.9rem;
+  padding: 0 0.7rem;
+  border: 1px solid rgba(var(--primary-rgb, 59, 130, 246), 0.3);
+  border-radius: 0.625rem;
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.1);
+  color: var(--primary, #3b82f6);
+  font-size: 0.74rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-section-action .icon-svg {
+  width: 0.8rem;
+  height: 0.8rem;
+  background-color: currentColor;
+}
+
+.btn-section-action:hover:not(:disabled) {
+  border-color: var(--primary, #3b82f6);
+  background-color: var(--primary, #3b82f6);
+  color: var(--text-on-primary-btn, #ffffff);
+}
+
+.btn-section-action:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 59, 130, 246), 0.25);
+}
+
+.btn-section-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Neutro (acción secundaria sin color) — debe ir después del acento */
+.btn-inline-action.is-secondary {
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-inline-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Acciones de la plantilla guardada: mismos ancho y alto en todos los botones de la fila */
+.template-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.5rem;
+}
+
+.template-actions > .btn-inline-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--control-height, 2.125rem);
+  padding-block: 0;
+  text-align: center;
+}
+
+/* Peligro (Eliminar plantilla) */
+.btn-inline-action.is-danger {
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+  color: #b91c1c;
+  cursor: pointer;
+}
+
+.btn-inline-action.is-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+:host-context([data-bs-theme="dark"]) .btn-inline-action.is-danger {
+  color: #fca5a5;
+}
+
+/* Fantasma pequeño (Descartar) */
+.btn-discard-proposal {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.btn-discard-proposal:hover {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.08);
+}
+
+/* Ir a Zonas de Escena */
+.btn-zones-redirect {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid rgba(var(--primary-rgb, 59, 130, 246), 0.35);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.09);
+  color: var(--primary, #3b82f6);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-zones-redirect:hover {
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.18);
+  border-color: var(--primary, #3b82f6);
+}
+
+/* Alertas (.app-alert global): el contenido ocupa la columna izquierda y las acciones una columna fija a la
+   derecha, centrada en vertical (sin saltar debajo del texto aunque este tenga varias líneas). */
+.app-alert > .alert-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-alert > .btn-zones-redirect {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Varias acciones: apiladas, todas del mismo ancho */
+.app-alert-actions.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.app-alert-actions.is-stacked > button {
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ── Estado de compilación ───────────────────────────────────────────────── */
+.compiling-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.09);
+  color: var(--primary, #3b82f6);
+}
+
+/* ── Avisos de propuestas (no son alertas de caja) ───────────────────────── */
+.proposal-feedback {
+  padding: 8px 11px;
+  border-radius: 0.65rem;
+  font-size: 0.74rem;
+  border: 1px solid transparent;
+}
+
+.proposal-feedback.is-error {
+  background: rgba(239, 68, 68, 0.09);
+  border-color: rgba(239, 68, 68, 0.28);
+  color: #b91c1c;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.proposal-loss-alert {
+  padding: 7px 10px;
+  border-radius: 0.55rem;
+  font-size: 0.74rem;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: rgba(245, 158, 11, 0.11);
+  color: #92400e;
+}
+
+.proposal-feedback.is-success {
+  background: var(--color-success-bg, rgba(16, 185, 129, 0.1));
+  border-color: rgba(16, 185, 129, 0.28);
+  color: var(--color-success, #10b981);
+}
+
+/* «Qué se pierde»: desplegable compacto (una línea cerrada) en vez de un párrafo siempre abierto */
+details.proposal-loss-alert > summary {
+  cursor: pointer;
+  font-weight: 650;
+  list-style-position: inside;
+}
+
+/* ── Propuestas (compilación por prompt: crear y recompilar) ─────────────── */
+.proposal-card {
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+  padding: 0.75rem 0.85rem;
+  background: var(--bg-surface, #ffffff);
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.proposal-card.is-selected {
+  border-color: var(--primary, #3b82f6);
+  box-shadow: 0 0 0 2px rgba(var(--primary-rgb, 59, 130, 246), 0.12);
+}
+
+.proposal-selected-pill,
+.proposal-option-pill {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.proposal-selected-pill {
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.12);
+  color: var(--primary, #3b82f6);
+}
+
+.proposal-option-pill {
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-muted);
+}
+
+.proposal-description {
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+/* Respuesta de la IA: lo que asumió al generar la regla. Siempre visible, igual al crear y al editar. */
+.ai-response {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid rgba(var(--primary-rgb, 59, 130, 246), 0.18);
+  border-radius: 0.65rem;
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.06);
+}
+
+.ai-response-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--primary, #3b82f6);
+}
+
+.ai-response-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 0.4rem;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.14);
+}
+
+.ai-response-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.ai-response-list li + li {
+  margin-top: 0.2rem;
+}
+
+.ai-response-list li::marker {
+  color: var(--primary, #3b82f6);
+}
+
+:host-context([data-bs-theme="dark"]) .ai-response {
+  border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.28);
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.1);
+}
+
+:host-context([data-bs-theme="dark"]) .ai-response-title {
+  color: #93c5fd;
+}
+
+.readonly-model-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 99px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  background: rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  color: #1d4ed8;
+}
+
+.readonly-model-pill.is-action {
+  background: rgba(168, 85, 247, 0.1);
+  border-color: rgba(168, 85, 247, 0.25);
+  color: #7e22ce;
+}
+
+.discarded-ideas-details summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* ── Modo oscuro ─────────────────────────────────────────────────────────── */
+:host-context([data-bs-theme="dark"]) .rule-input-wrap,
+:host-context([data-bs-theme="dark"]) .prompt-composer,
+:host-context([data-bs-theme="dark"]) .tpl-textarea {
+  background-color: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+}
+
+:host-context([data-bs-theme="dark"]) .rule-inline-input {
+  color: #f8fafc;
+}
+
+:host-context([data-bs-theme="dark"]) .flow-mode-tabs {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+:host-context([data-bs-theme="dark"]) .flow-mode-indicator {
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.18);
+  border-color: rgba(96, 165, 250, 0.45);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.5);
+}
+
+:host-context([data-bs-theme="dark"]) .flow-mode-tab:hover:not(.active) {
+  color: #f8fafc;
+}
+
+:host-context([data-bs-theme="dark"]) .flow-mode-tab.active {
+  color: #93c5fd;
+}
+
+:host-context([data-bs-theme="dark"]) .proposal-loss-alert {
+  color: #fcd34d;
+}
+
+:host-context([data-bs-theme="dark"]) .proposal-feedback.is-error {
+  color: #fca5a5;
+}
+
+:host-context([data-bs-theme="dark"]) .readonly-model-pill {
+  color: #93c5fd;
+}
+
+:host-context([data-bs-theme="dark"]) .readonly-model-pill.is-action {
+  color: #d8b4fe;
+}
+
+/* ── Plantillas: parámetros, vista previa y edición de plantilla guardada ── */
+/* Cada parámetro parte de 6rem y crece para repartir el ancho de su fila; los selectores ocupan la fila entera */
+.rule-params > .rule-param-field {
+  flex: 1 1 6rem;
+  min-width: 0;
+  /* Si una etiqueta ocupa dos líneas, los controles de la fila siguen alineados abajo */
+  justify-content: flex-end;
+}
+
+.rule-params > .rule-param-field.is-wide {
+  flex-basis: 100%;
+}
+
+.preview-loading-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--primary, #3b82f6);
+}
+
+.edit-template-card {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.tpl-info-note {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+}
+
+/* Formulario de edición: columna que puede encogerse; el campo JSON toma el espacio sobrante */
+.template-edit-form {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.rule-field-group.is-fill {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* ── Modelo de detección (dentro de `.rule-model-row`) ── */
+.resolver-field {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.resolver-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+
+.resolver-loading-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--primary, #3b82f6);
+}
+
+/* Aviso a todo lo ancho de la fila, debajo de los campos */
+.rule-model-row > .app-alert {
+  order: 3;
+  grid-column: 1 / -1;
+}
+
+/* ── Regla editada: «Editada a mano» ── */
+.edited-hand-badge {
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #b45309;
+}
+
+:host-context([data-bs-theme="dark"]) .edited-hand-badge {
+  color: #fcd34d;
+}
+
+/* --- Tarjetas de Sección --- */
+
+/* --- Selector compacto de flujos en 25% --- */
+
+.compiler-disabled-banner {
+  padding: 9px 12px;
+  border-radius: 0.65rem;
+  font-size: 0.74rem;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: rgba(245, 158, 11, 0.1);
+  color: #92400e;
+}
+
+.btn-reintentar-catalog {
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+:host-context([data-bs-theme="dark"]) .compiler-disabled-banner {
+  color: #fcd34d;
+}

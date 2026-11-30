@@ -13,6 +13,11 @@
   --fs-lg: 1rem;
   --fs-xl: 1.25rem;
 
+  /* Escala global de capas (z-index) */
+  --z-dropdown: 1050;
+  --z-drawer: 1050;
+  --z-modal: 3000;
+
   /* Variables from globals.css */
   --radius: 0.625rem;
   --background: #ffffff;
@@ -249,9 +254,6 @@
   --bs-border-color: var(--border);
   --bg-card: var(--card);
   --bg-header-light: #f8fafc;
-  --bg-schedule-bento-active: rgba(255, 255, 255, 0.5);
-  --color-schedule-bento-active-text: var(--color-online, #10b981);
-  --color-schedule-bento-active-subtext: rgba(16, 185, 129, 0.85);
 
   /* Brand */
   --primary: var(--azor-button-blue);
@@ -381,6 +383,7 @@
   --color-analytic-comportamiento-humano: #a855f7;
   --color-analytic-cruce-de-linea: #10b981;
   --color-analytic-objeto-en-area: #3b82f6;
+  --color-analytic-regla-de-escena: var(--color-info);
   --color-analytic-unknown: #6b7280;
   --text-on-analytic: #ffffff;
 
@@ -483,7 +486,6 @@
 /* ═══════════════════════════════════════════════════════════════
    DESIGN TOKENS — Dark Theme (adapted from globals.css)
    ═══════════════════════════════════════════════════════════════ */
-.dark,
 [data-bs-theme="dark"] {
   --background: #0a0a0a;
   --foreground: #fafafa;
@@ -716,9 +718,6 @@
   --bg-modal: var(--card);
   --border-modal: var(--border);
   --bg-header-light: #262626;
-  --bg-schedule-bento-active: rgba(6, 78, 59, 0.45);
-  --color-schedule-bento-active-text: #34d399;
-  --color-schedule-bento-active-subtext: #10b981;
 
   /* Brand */
   --primary: var(--azor-button-blue);
@@ -961,7 +960,6 @@ body {
   transition: background-color 0.3s ease, color 0.3s ease;
   height: 100%;
   overflow: hidden;
-  font-family: var(--font-sans);
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1011,8 +1009,6 @@ input[type="number"] {
 .form-select {
   border-radius: 50rem !important;
   font-family: inherit;
-  font-weight: 600;
-  font-size: 0.85rem;
   letter-spacing: -0.01em;
   padding-left: 1rem !important;
   padding-right: 2.25rem !important;
@@ -1087,10 +1083,211 @@ body:not(.dark) .form-select option {
 /* ── Search bar input exception ──
    The global input override above would paint the search input with --bg-surface.
    Override it back to transparent so the search-filter-group wrapper color shows through. */
+/* ── Kit compartido de barra de búsqueda, ordenamiento y filtros por pills ── */
+.search-filter-group {
+  transition: all 0.2s ease-in-out;
+  border: 1.5px solid var(--border-color) !important;
+  background-color: var(--bg-search-group) !important;
+  color: var(--text-primary);
+}
+
+.search-filter-group:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-light);
+}
+
 .search-filter-group input,
 .search-filter-group .search-input-control {
   background-color: transparent !important;
   border-color: transparent !important;
+}
+
+.search-input-control {
+  background: transparent !important;
+  color: var(--text-primary) !important;
+  border: none !important;
+  outline: none !important;
+}
+
+.search-input-control::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 0.6;
+}
+
+.search-filter-group:focus-within .search-icon-prefix {
+  opacity: 0.8;
+}
+
+.btn-sort-toggle {
+  background-color: var(--bg-search-group) !important;
+  border: 1.5px solid var(--border-color) !important;
+  color: var(--text-primary) !important;
+  transition: all 0.2s ease-in-out;
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.8125rem;
+  height: 38px;
+}
+
+.btn-sort-toggle:hover {
+  border-color: var(--primary) !important;
+  color: var(--primary) !important;
+  background-color: var(--hover-bg, rgba(255, 255, 255, 0.05)) !important;
+  box-shadow: 0 0 0 3px var(--primary-light);
+}
+
+.btn-sort-toggle .sort-icon-letters {
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+
+.btn-sort-toggle .sort-arrow-icon {
+  width: 14px;
+  height: 14px;
+  background-color: currentColor;
+}
+
+.sort-indicator-arrow {
+  font-size: 0.7rem;
+  color: var(--primary);
+  transition: transform 0.2s ease;
+  display: inline-block;
+}
+
+.filter-dropdown-wrapper {
+  display: inline-block;
+}
+
+.btn-filter-dropdown {
+  background-color: var(--bg-filter-dropdown-btn);
+  border: 1.5px solid var(--border-filter-dropdown-btn);
+  color: var(--text-filter-dropdown-btn);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 0.5rem 1.1rem;
+  border-radius: 30px;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.btn-filter-dropdown:hover {
+  background-color: var(--bg-filter-dropdown-btn-hover);
+  color: var(--text-filter-dropdown-btn-hover);
+  border-color: var(--border-filter-dropdown-btn-hover);
+  transform: translateY(-1px);
+}
+
+.btn-filter-dropdown:active {
+  transform: translateY(0);
+}
+
+.btn-filter-dropdown.active {
+  background-color: var(--primary-light) !important;
+  color: var(--primary) !important;
+  border-color: var(--primary) !important;
+  font-weight: 600;
+}
+
+.btn-filter-dropdown .filter-icon {
+  opacity: 0.85;
+}
+
+.btn-filter-dropdown .dropdown-chevron {
+  opacity: 0.7;
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.btn-filter-dropdown .dropdown-chevron.rotated {
+  transform: rotate(180deg);
+}
+
+@keyframes dropdownFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.filter-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 1000;
+  animation: dropdownFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.filter-dropdown-menu .dropdown-item {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 500;
+  padding: 8px 14px;
+  border-radius: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.filter-dropdown-menu .dropdown-item:hover {
+  background-color: var(--bg-filter-dropdown-item-hover);
+  color: var(--text-primary);
+}
+
+.filter-dropdown-menu .dropdown-item.active {
+  background-color: var(--primary-light) !important;
+  color: var(--primary) !important;
+  font-weight: 600;
+}
+
+[data-bs-theme="dark"] .filter-dropdown-menu .dropdown-item {
+  color: var(--text-filter-dropdown-item);
+}
+
+[data-bs-theme="dark"] .filter-dropdown-menu .dropdown-item:hover {
+  background-color: var(--bg-filter-dropdown-item-hover);
+  color: var(--text-filter-dropdown-item-hover);
+}
+
+.filter-item-badge.badge-status-online {
+  background: rgba(16, 185, 129, 0.12) !important;
+  color: #10b981 !important;
+  border-color: rgba(16, 185, 129, 0.28) !important;
+}
+
+.filter-item-badge.badge-status-offline {
+  background: rgba(239, 68, 68, 0.12) !important;
+  color: #ef4444 !important;
+  border-color: rgba(239, 68, 68, 0.28) !important;
+}
+
+.filter-item-badge.badge-status-degraded {
+  background: rgba(249, 115, 22, 0.12) !important;
+  color: #f97316 !important;
+  border-color: rgba(249, 115, 22, 0.28) !important;
+}
+
+.filter-item-badge.badge-status-recovering {
+  background: rgba(234, 179, 8, 0.12) !important;
+  color: #eab308 !important;
+  border-color: rgba(234, 179, 8, 0.28) !important;
+}
+
+.filter-item-badge.badge-status-pending {
+  background: rgba(2, 132, 199, 0.12) !important;
+  color: #0284c7 !important;
+  border-color: rgba(2, 132, 199, 0.28) !important;
+}
+
+[data-bs-theme="dark"] .filter-item-badge.badge-status-pending {
+  background: rgba(6, 182, 212, 0.16) !important;
+  color: #22d3ee !important;
+  border-color: rgba(34, 211, 238, 0.32) !important;
 }
 
 /* ── Global Filter Toggle Button (Standard across all views: Camaras, Nodos, Usuarios, Metadatos, Eventos, Listas, etc.) ── */
@@ -1159,25 +1356,21 @@ body:not(.dark) .form-select option {
   border-color: var(--primary) !important;
 }
 
-.dark .filter-toggle-btn:hover,
 [data-bs-theme="dark"] .filter-toggle-btn:hover {
   background-color: var(--bg-filter-dropdown-item-hover) !important;
   color: var(--text-custom-checkbox-label-checked) !important;
 }
 
-.dark .filter-toggle-btn.open,
 [data-bs-theme="dark"] .filter-toggle-btn.open {
   background-color: var(--primary) !important;
   color: var(--text-on-primary-btn) !important;
   box-shadow: 0 4px 16px rgba(var(--primary-rgb), 0.5) !important;
 }
 
-.dark .filter-toggle-btn.open .icon-svg,
 [data-bs-theme="dark"] .filter-toggle-btn.open .icon-svg {
   background-color: var(--text-on-primary-btn) !important;
 }
 
-.dark .filter-toggle-btn.active:not(.open),
 [data-bs-theme="dark"] .filter-toggle-btn.active:not(.open) {
   background-color: var(--primary-light) !important;
   color: var(--text-preset-btn-hover) !important;
@@ -1204,11 +1397,7 @@ body:not(.dark) .form-select option {
 }
 
 [data-bs-theme="dark"] .dropdown-menu,
-[data-theme="dark"] .dropdown-menu,
-.dark .dropdown-menu,
-[data-bs-theme="dark"] .filter-dropdown-menu,
-[data-theme="dark"] .filter-dropdown-menu,
-.dark .filter-dropdown-menu {
+[data-bs-theme="dark"] .filter-dropdown-menu {
   background-color: var(--bg-filter-dropdown-menu) !important;
   border-color: var(--border-filter-dropdown-menu) !important;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45) !important;
@@ -1239,16 +1428,12 @@ body:not(.dark) .form-select option {
   border-top-right-radius: 12px;
 }
 
-[data-bs-theme="dark"] .dropdown-search-header,
-[data-theme="dark"] .dropdown-search-header,
-.dark .dropdown-search-header {
+[data-bs-theme="dark"] .dropdown-search-header {
   background-color: var(--bg-filter-dropdown-menu) !important;
 }
 
 /* ── Popover de Observabilidad GPU — Dark Mode Global ── */
-[data-bs-theme="dark"] .gpu-observability-popover,
-[data-theme="dark"] .gpu-observability-popover,
-.dark .gpu-observability-popover {
+[data-bs-theme="dark"] .gpu-observability-popover {
   background-color: #18181b !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
   box-shadow: 0 20px 48px -6px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
@@ -1278,34 +1463,14 @@ body:not(.dark) .form-select option {
   box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.2) !important;
 }
 
-[data-bs-theme="dark"] .camera-search-input-row,
-[data-theme="dark"] .camera-search-input-row,
-.dark .camera-search-input-row,
-html.dark .camera-search-input-row,
 html[data-bs-theme="dark"] .camera-search-input-row,
-body[data-bs-theme="dark"] .camera-search-input-row,
-[data-bs-theme="dark"] .node-search-input-row,
-[data-theme="dark"] .node-search-input-row,
-.dark .node-search-input-row,
-html.dark .node-search-input-row,
-html[data-bs-theme="dark"] .node-search-input-row,
-body[data-bs-theme="dark"] .node-search-input-row {
+html[data-bs-theme="dark"] .node-search-input-row {
   background: #171717 !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
-[data-bs-theme="dark"] .camera-search-input-row:focus-within,
-[data-theme="dark"] .camera-search-input-row:focus-within,
-.dark .camera-search-input-row:focus-within,
-html.dark .camera-search-input-row:focus-within,
 html[data-bs-theme="dark"] .camera-search-input-row:focus-within,
-body[data-bs-theme="dark"] .camera-search-input-row:focus-within,
-[data-bs-theme="dark"] .node-search-input-row:focus-within,
-[data-theme="dark"] .node-search-input-row:focus-within,
-.dark .node-search-input-row:focus-within,
-html.dark .node-search-input-row:focus-within,
-html[data-bs-theme="dark"] .node-search-input-row:focus-within,
-body[data-bs-theme="dark"] .node-search-input-row:focus-within {
+html[data-bs-theme="dark"] .node-search-input-row:focus-within {
   background: #171717 !important;
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.25) !important;
@@ -1329,15 +1494,6 @@ body[data-bs-theme="dark"] .node-search-input-row:focus-within {
   color: var(--text-muted) !important;
   opacity: 0.65;
   transition: color 0.15s ease;
-}
-
-.dropdown-item {
-  color: var(--text-primary);
-}
-
-.dropdown-item:hover {
-  background-color: rgba(var(--primary-rgb), 0.08);
-  color: var(--text-primary);
 }
 
 .dropdown-item.active {
@@ -1416,20 +1572,6 @@ body[data-bs-theme="dark"] .node-search-input-row:focus-within {
   --bs-table-border-color: var(--border-color);
   --bs-table-striped-bg: rgba(var(--primary-rgb), 0.02);
   --bs-table-hover-bg: rgba(var(--primary-rgb), 0.04);
-}
-
-/* Modals */
-.modal-content {
-  background-color: var(--bg-surface);
-  border-color: var(--border-color);
-}
-
-.modal-header {
-  border-bottom-color: var(--border-color);
-}
-
-.modal-footer {
-  border-top-color: var(--border-color);
 }
 
 /* Badges & Pills */
@@ -1847,11 +1989,6 @@ body[data-bs-theme="dark"] .node-search-input-row:focus-within {
   mask-image: url('/assets/icons/forms/user-plus.svg');
 }
 
-.icon-warning {
-  -webkit-mask-image: url('/assets/icons/global/warning.svg');
-  mask-image: url('/assets/icons/global/warning.svg');
-}
-
 .icon-migrate-arrows {
   -webkit-mask-image: url('/assets/icons/navigation/migrate.svg');
   mask-image: url('/assets/icons/navigation/migrate.svg');
@@ -1895,11 +2032,6 @@ body[data-bs-theme="dark"] .node-search-input-row:focus-within {
 .icon-list {
   -webkit-mask-image: url('/assets/icons/global/list.svg');
   mask-image: url('/assets/icons/global/list.svg');
-}
-
-.icon-shield {
-  -webkit-mask-image: url('/assets/icons/global/shield.svg');
-  mask-image: url('/assets/icons/global/shield.svg');
 }
 
 .icon-fingerprint {
@@ -1997,7 +2129,6 @@ body[data-bs-theme="dark"] .node-search-input-row:focus-within {
    ═══════════════════════════════════════════════════════════════ */
 .card,
 .form-select,
-.form-control,
 input,
 select,
 button,
@@ -2022,8 +2153,7 @@ button,
   color: var(--text-primary) !important;
 }
 
-[data-bs-theme="dark"] .right-drawer,
-.dark .right-drawer {
+[data-bs-theme="dark"] .right-drawer {
   box-shadow: -12px 0 48px rgba(0, 0, 0, 0.8) !important;
 }
 
@@ -2034,8 +2164,7 @@ button,
   color: var(--text-primary) !important;
 }
 
-[data-bs-theme="dark"] .top-drawer,
-.dark .top-drawer {
+[data-bs-theme="dark"] .top-drawer {
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.3) !important;
 }
 
@@ -2202,15 +2331,36 @@ main,
 .custom-scrollbar,
 .drawer-scroll-area,
 .modal-body-content,
-.filter-dropdown-menu,
+.filter-dropdown-menu:where(:not(:has(.dropdown-items-scroll, .scrollable-menu))),
 .dropdown-items-scroll,
 .scrollable-menu,
 .modal-filter-dropdown-menu {
   overflow-y: auto !important;
-  scrollbar-gutter: stable;
   scrollbar-width: thin !important;
   scrollbar-color: rgba(148, 163, 184, 0.45) transparent !important;
   -ms-overflow-style: auto !important;
+}
+
+/* Los contenedores de contenido reservan el carril de la barra (el contenido no salta al aparecer). Los menús
+   desplegables no: la barra solo ocupa ancho cuando realmente hay scroll. */
+.custom-scrollbar,
+.drawer-scroll-area,
+.modal-body-content {
+  scrollbar-gutter: stable;
+}
+
+/* Un menú que contiene una lista con su propio scroll no hace scroll él mismo (evita la doble barra) */
+.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* …y la lista interna es la única que se encoge y desplaza cuando falta espacio */
+.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu) .dropdown-items-scroll,
+.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu) .scrollable-menu {
+  flex: 0 1 auto;
+  min-height: 0;
 }
 
 .custom-scrollbar::-webkit-scrollbar,
@@ -2263,14 +2413,7 @@ main,
 [data-bs-theme="dark"] .filter-dropdown-menu,
 [data-bs-theme="dark"] .dropdown-items-scroll,
 [data-bs-theme="dark"] .scrollable-menu,
-[data-bs-theme="dark"] .modal-filter-dropdown-menu,
-.dark .custom-scrollbar,
-.dark .drawer-scroll-area,
-.dark .modal-body-content,
-.dark .filter-dropdown-menu,
-.dark .dropdown-items-scroll,
-.dark .scrollable-menu,
-.dark .modal-filter-dropdown-menu {
+[data-bs-theme="dark"] .modal-filter-dropdown-menu {
   scrollbar-color: rgba(255, 255, 255, 0.28) transparent !important;
 }
 
@@ -2280,23 +2423,13 @@ main,
 [data-bs-theme="dark"] .filter-dropdown-menu::-webkit-scrollbar-thumb,
 [data-bs-theme="dark"] .dropdown-items-scroll::-webkit-scrollbar-thumb,
 [data-bs-theme="dark"] .scrollable-menu::-webkit-scrollbar-thumb,
-[data-bs-theme="dark"] .modal-filter-dropdown-menu::-webkit-scrollbar-thumb,
-.dark .custom-scrollbar::-webkit-scrollbar-thumb,
-.dark .drawer-scroll-area::-webkit-scrollbar-thumb,
-.dark .modal-body-content::-webkit-scrollbar-thumb,
-.dark .filter-dropdown-menu::-webkit-scrollbar-thumb,
-.dark .dropdown-items-scroll::-webkit-scrollbar-thumb,
-.dark .scrollable-menu::-webkit-scrollbar-thumb,
-.dark .modal-filter-dropdown-menu::-webkit-scrollbar-thumb {
+[data-bs-theme="dark"] .modal-filter-dropdown-menu::-webkit-scrollbar-thumb {
   background-color: rgba(255, 255, 255, 0.25) !important;
 }
 
 [data-bs-theme="dark"] .custom-scrollbar::-webkit-scrollbar-thumb:hover,
 [data-bs-theme="dark"] .drawer-scroll-area::-webkit-scrollbar-thumb:hover,
-[data-bs-theme="dark"] .modal-body-content::-webkit-scrollbar-thumb:hover,
-.dark .custom-scrollbar::-webkit-scrollbar-thumb:hover,
-.dark .drawer-scroll-area::-webkit-scrollbar-thumb:hover,
-.dark .modal-body-content::-webkit-scrollbar-thumb:hover {
+[data-bs-theme="dark"] .modal-body-content::-webkit-scrollbar-thumb:hover {
   background-color: rgba(96, 165, 250, 0.9) !important;
 }
 
@@ -2519,7 +2652,6 @@ main,
   transform: scale(1.05);
 }
 
-.dark .btn-close-premium:hover,
 [data-bs-theme="dark"] .btn-close-premium:hover {
   background-color: rgba(255, 255, 255, 0.08);
   color: #ffffff;
@@ -3156,4 +3288,357 @@ body.is-timeline-dragging * {
 /* Typography utilities */
 .fw-extrabold {
   font-weight: 800 !important;
+}
+
+/* Secciones numeradas automáticamente: el número sale del orden de las tarjetas visibles.
+   Uso: contenedor `.numbered-sections` + título `.form-section-title.is-numbered` en cada tarjeta.
+   Las tarjetas ocultas (display: none) o no renderizadas no consumen número. */
+.numbered-sections {
+  counter-reset: form-section;
+}
+
+.numbered-sections .form-section-title.is-numbered {
+  counter-increment: form-section;
+}
+
+.numbered-sections .form-section-title.is-numbered::before {
+  content: counter(form-section) ". ";
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Mensajes normalizados (`.app-alert`)
+   Una sola definición para errores, avisos, información y éxito en toda la app: compactos (una fila), con icono,
+   texto recortado a 3 líneas (el texto completo va en `title`) y, si las hay, acciones en una columna fija a la
+   derecha centrada en vertical. Colores por severidad a partir de los tokens del tema (que ya cambian en modo oscuro).
+   Uso:
+     <div class="app-alert is-danger" role="alert">
+       <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+       <span class="app-alert-text" [title]="msg">{{ msg }}</span>
+       <div class="app-alert-actions"><button type="button" class="app-alert-action">Reintentar</button></div>
+     </div>
+   ═══════════════════════════════════════════════════════════════════════════ */
+.app-alert {
+  /* Tono de la severidad: texto, fondo y borde salen de él (y del texto del tema, que ya cambia en modo oscuro) */
+  --alert-tone: var(--color-danger);
+  --alert-fg: color-mix(in srgb, var(--alert-tone) 72%, var(--text-primary));
+  --alert-bg: color-mix(in srgb, var(--alert-tone) 10%, transparent);
+  --alert-bd: color-mix(in srgb, var(--alert-tone) 28%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--alert-bd);
+  border-radius: 0.65rem;
+  background-color: var(--alert-bg);
+  color: var(--alert-fg);
+  font-size: 0.76rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.app-alert.is-warning {
+  --alert-tone: var(--color-warning);
+}
+
+.app-alert.is-info {
+  --alert-tone: var(--primary);
+}
+
+.app-alert.is-success {
+  --alert-tone: var(--color-success);
+}
+
+.app-alert-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  background-color: currentColor;
+}
+
+/* Texto recortado a 3 líneas: un detalle largo del backend no debe invadir el formulario */
+.app-alert-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.app-alert-text strong {
+  font-weight: 650;
+}
+
+.app-alert-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: 0.4rem;
+}
+
+.app-alert-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.6rem;
+  padding: 0 0.6rem;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.app-alert-action:hover {
+  border-color: currentColor;
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* Cierre discreto para avisos que el usuario puede descartar */
+.app-alert-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border: none;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.app-alert-close:hover {
+  opacity: 1;
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.app-alert-close .icon-svg {
+  width: 0.7rem;
+  height: 0.7rem;
+  background-color: currentColor;
+}
+
+/* Error de un campo: texto breve justo bajo su control (no una caja). Mismo aspecto en todos los formularios. */
+.app-field-error {
+  margin-top: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+  /* Un detalle largo del servidor se recorta a 3 líneas (el texto completo va en `title`) */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ACCIONES PROGRAMADAS (analytic-actions-builder y send-to-api-action)
+   Campos, etiquetas y selector de objetivo de las tarjetas de acciones. Se aplica solo a los elementos marcados
+   con `.action-ui` (en sus propias plantillas), así no alcanza a los componentes anidados (p. ej. el modal de
+   tipos de reporte). Los tokens --act-* los define `.analytic-actions-builder-wrapper`.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Etiquetas y campos de texto ── */
+.action-ui.form-label {
+  margin-bottom: 0.28rem !important;
+  padding-left: 0 !important;
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.action-ui.form-control {
+  min-height: var(--act-control-h, 2.125rem);
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--act-field-border, rgba(15, 23, 42, 0.09));
+  border-radius: var(--act-radius, 0.625rem);
+  background-color: var(--act-field-bg, rgba(15, 23, 42, 0.038));
+  color: var(--text-primary, #0f172a);
+  font-size: 0.78rem;
+  box-shadow: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.action-ui.form-control:hover:not(:focus):not(:disabled) {
+  background-color: var(--act-field-hover, rgba(15, 23, 42, 0.055));
+}
+
+.action-ui.form-control:focus {
+  background-color: var(--bg-surface, #ffffff);
+  border-color: var(--primary, #3b82f6);
+  color: var(--text-primary, #0f172a);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 59, 130, 246), 0.15);
+}
+
+textarea.action-ui.form-control {
+  resize: vertical;
+  line-height: 1.4;
+}
+
+.action-ui.text-paragraph-sm {
+  font-size: 0.8rem;
+}
+
+/* ── Selector de objetivo (analítica / tipo de reporte): botón que abre un modal de selección ── */
+.action-ui.btn-target-selector-trigger {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-align: left;
+  border: 1px solid var(--act-field-border, rgba(15, 23, 42, 0.09)) !important;
+  border-radius: var(--act-radius, 0.625rem) !important;
+  background-color: var(--act-field-bg, rgba(15, 23, 42, 0.038));
+  color: var(--text-primary);
+  outline: none;
+  box-shadow: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.action-ui.btn-target-selector-trigger .text-truncate {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sin objetivo todavía: invita a elegir con borde discontinuo */
+.action-ui.btn-target-selector-trigger:not(.is-selected):not(.is-warning):not(.is-locked) {
+  border-style: dashed !important;
+}
+
+/* Con objetivo elegido: tarjeta sólida */
+.action-ui.btn-target-selector-trigger.is-selected {
+  background-color: var(--bg-surface, #ffffff);
+  border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.35) !important;
+}
+
+.action-ui.btn-target-selector-trigger:hover:not(.is-locked),
+.action-ui.btn-target-selector-trigger.is-selected:hover {
+  border-color: var(--primary) !important;
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.07) !important;
+}
+
+.action-ui.btn-target-selector-trigger:focus-visible {
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 59, 130, 246), 0.2);
+}
+
+.action-ui.btn-target-selector-trigger:hover:not(.is-locked) .target-trigger-placeholder {
+  color: var(--primary);
+}
+
+.action-ui.btn-target-selector-trigger:hover:not(.is-locked) .target-trigger-icon-box {
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.16);
+  color: var(--primary);
+}
+
+.action-ui.btn-target-selector-trigger:hover:not(.is-locked) .chevron-rotate-right {
+  color: var(--primary) !important;
+}
+
+/* Advertencia: se exige elegir objetivo y no se hizo */
+.action-ui.btn-target-selector-trigger.is-warning {
+  background-color: rgba(245, 158, 11, 0.08) !important;
+  border-color: rgba(245, 158, 11, 0.5) !important;
+  border-style: dashed !important;
+  color: #d97706 !important;
+}
+
+.action-ui.btn-target-selector-trigger.is-warning:hover {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border-color: #f59e0b !important;
+}
+
+.action-ui.btn-target-selector-trigger.is-warning .target-trigger-icon-box.is-warning {
+  background-color: rgba(245, 158, 11, 0.2) !important;
+  color: #d97706 !important;
+}
+
+.action-ui.btn-target-selector-trigger.is-warning .target-trigger-placeholder {
+  color: #d97706 !important;
+}
+
+.action-ui .target-trigger-icon-box {
+  width: 1.5rem;
+  height: 1.5rem;
+  background-color: rgba(15, 23, 42, 0.06);
+  color: var(--text-muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.action-ui .target-trigger-icon-box.is-active {
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.12);
+  color: var(--primary);
+}
+
+.action-ui .target-trigger-placeholder {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.action-ui .target-change-badge {
+  width: 1.5rem;
+  height: 1.5rem;
+  background-color: rgba(15, 23, 42, 0.05);
+  color: var(--text-muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.action-ui.btn-target-selector-trigger:hover:not(.is-locked) .target-change-badge {
+  background-color: var(--primary);
+  color: #ffffff;
+}
+
+.action-ui .chevron-rotate-right {
+  transform: rotate(-90deg);
+}
+
+/* ── Modo oscuro ── */
+[data-bs-theme="dark"] .action-ui.form-control {
+  color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .action-ui.form-control:focus {
+  background-color: rgba(255, 255, 255, 0.07);
+  color: #f8fafc;
+}
+
+[data-bs-theme="dark"] .action-ui.btn-target-selector-trigger.is-selected {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+[data-bs-theme="dark"] .action-ui.btn-target-selector-trigger.is-warning {
+  background-color: rgba(245, 158, 11, 0.12) !important;
+  color: #fbbf24 !important;
+}
+
+[data-bs-theme="dark"] .action-ui.btn-target-selector-trigger.is-warning .target-trigger-icon-box.is-warning {
+  background-color: rgba(245, 158, 11, 0.25) !important;
+  color: #fbbf24 !important;
+}
+
+[data-bs-theme="dark"] .action-ui.btn-target-selector-trigger.is-warning .target-trigger-placeholder {
+  color: #fbbf24 !important;
+}
+
+[data-bs-theme="dark"] .action-ui .target-trigger-icon-box,
+[data-bs-theme="dark"] .action-ui .target-change-badge {
+  background-color: rgba(255, 255, 255, 0.08);
 }
