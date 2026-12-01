@@ -180,11 +180,14 @@
 /* Form control override */
 .form-control,
 .form-select {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
   background-color: rgba(0, 0, 0, 0.02);
-  border: 1.5px solid var(--border-color);
-  border-radius: 12px;
-  padding: 10px 14px;
-  font-size: 0.85rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.625rem;
+  padding: 0 0.75rem;
+  font-size: 0.8rem;
   font-weight: 500;
   color: var(--text-primary);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -300,12 +303,19 @@
 }
 
 .btn-clear-filters {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem) !important;
+  min-height: var(--control-height, 2.125rem) !important;
+  padding: 0 1rem !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: transparent;
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   border-radius: 8px;
   font-weight: 600;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   transition: all .25s;
 }
 
@@ -316,12 +326,19 @@
 }
 
 .btn-apply-filters {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem) !important;
+  min-height: var(--control-height, 2.125rem) !important;
+  padding: 0 1rem !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background-color: var(--primary);
   color: #ffffff;
   border: 1px solid var(--primary);
   border-radius: 8px;
   font-weight: 600;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   box-shadow: 0 4px 12px rgba(var(--primary-rgb), .15);
   transition: all .25s;
 }
@@ -435,9 +452,12 @@
 .delete-modal-btn-cancel,
 .delete-modal-btn-confirm {
   flex: 1;
-  padding: 10px 20px;
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
+  padding: 0 16px;
   border-radius: 10px;
-  font-size: 0.875rem;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.18s ease;
@@ -778,11 +798,14 @@ button.sched-btn-action {
   cursor: not-allowed;
 }
 .calendar-trigger-btn {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem) !important;
+  min-height: var(--control-height, 2.125rem) !important;
   background-color: rgba(0, 0, 0, 0.02) !important;
-  border: 1.5px solid var(--border-color) !important;
-  border-radius: 12px !important;
-  padding: 10px 14px !important;
-  font-size: 0.82rem !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 0.625rem !important;
+  padding: 0 0.75rem !important;
+  font-size: 0.8rem !important;
   font-weight: 500 !important;
   color: var(--text-primary) !important;
   display: flex;
@@ -913,11 +936,15 @@ button.sched-btn-action {
 
 /* frequency control buttons segment */
 .frequency-segment-control {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
   background-color: rgba(0, 0, 0, 0.02);
-  border: 1.5px solid var(--border-color);
-  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 0.625rem;
   padding: 3px;
   display: flex;
+  align-items: stretch;
   gap: 2px;
 }
 :host-context([data-bs-theme="dark"]) .frequency-segment-control {
@@ -925,13 +952,17 @@ button.sched-btn-action {
 }
 .frequency-segment-btn {
   flex: 1;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none !important;
   background: transparent !important;
   color: var(--text-secondary) !important;
   font-size: 0.76rem !important;
   font-weight: 600 !important;
-  padding: 8px 12px !important;
-  border-radius: 10px !important;
+  padding: 0 0.75rem !important;
+  border-radius: 0.45rem !important;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
   box-shadow: none !important;
   cursor: pointer;
@@ -948,11 +979,14 @@ button.sched-btn-action {
 }
 
 .schedule-form-column .calendar-trigger-btn {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem) !important;
+  min-height: var(--control-height, 2.125rem) !important;
   background-color: rgba(0, 0, 0, 0.02) !important;
-  border: 1.5px solid var(--border-color) !important;
-  border-radius: 12px !important;
-  padding: 10px 14px !important;
-  font-size: 0.82rem !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 0.625rem !important;
+  padding: 0 0.75rem !important;
+  font-size: 0.8rem !important;
   font-weight: 500 !important;
   color: var(--text-primary) !important;
   display: flex;
@@ -993,11 +1027,14 @@ button.sched-btn-action {
 }
 
 .schedule-form-column .form-control {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
   background-color: rgba(0, 0, 0, 0.02);
-  border: 1.5px solid var(--border-color);
-  border-radius: 12px;
-  padding: 10px 14px;
-  font-size: 0.85rem;
+  border: 1px solid var(--border-color);
+  border-radius: 0.625rem;
+  padding: 0 0.75rem;
+  font-size: 0.8rem;
   font-weight: 500;
   color: var(--text-primary);
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
@@ -1336,7 +1373,8 @@ button.sched-btn-action {
   box-sizing: border-box;
   overflow: hidden;
   white-space: nowrap;
-  min-height: 42px;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
   border: 1.5px solid transparent;
   padding: 0 !important;
   /* padding is handled by internal zones now */
@@ -1388,7 +1426,7 @@ button.sched-btn-action {
 }
 
 .badge-assoc-tag-nav-zone {
-  width: 38px;
+  width: var(--control-height, 2.125rem);
   height: 100%;
   border: none;
   background: transparent;

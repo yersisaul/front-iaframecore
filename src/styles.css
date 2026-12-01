@@ -21,6 +21,7 @@
 
   /* Variables from globals.css */
   --radius: 0.625rem;
+  --control-height: 2.125rem;
   --background: #ffffff;
   --foreground: #0a0a0a;
   --card: #ffffff;
@@ -393,6 +394,10 @@
   --color-success-bg: rgba(16, 185, 129, 0.08);
   --color-success-border: rgba(16, 185, 129, 0.25);
   --color-success-glow: rgba(16, 185, 129, 0.7);
+  --copied-bg: rgba(16, 185, 129, 0.14);
+  --copied-bg-peak: rgba(16, 185, 129, 0.28);
+  --copied-border: rgba(16, 185, 129, 0.42);
+  --copied-color: #059669;
 
   /* Semantic UI Danger & Warning & Info */
   --color-danger: #ef4444;
@@ -439,7 +444,7 @@
   --color-chip-plate-border: rgba(16, 185, 129, 0.18);
 
   /* Dark-surface background for hero image areas */
-  --bg-dark-surface: #0f172a;
+  --bg-dark-surface: #171717;
 
   /* Pulse animation glow colors (RGB triplets) */
   --color-success-glow-rgb: 16, 185, 129;
@@ -453,7 +458,7 @@
   --bg-drawer: rgba(255, 255, 255, 0.9);
   --border-drawer: var(--border-color);
   --shadow-drawer: -12px 0 48px rgba(0, 0, 0, 0.08);
-  --bg-backdrop: rgba(15, 23, 42, 0.25);
+  --bg-backdrop: rgba(0, 0, 0, 0.35);
   --bg-item-accent: var(--bg-card);
   --border-item-accent: var(--border-color);
   --bg-schedule-active: rgba(16, 185, 129, 0.04);
@@ -745,45 +750,54 @@
   --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
   --card-shadow-hover: 0 12px 32px rgba(0, 0, 0, 0.5), 0 4px 8px rgba(0, 0, 0, 0.3);
 
+  /* Dark elevation scale: #0a0a0a (base) -> #171717 (containers) -> #202020 (controls/inputs) -> #242424 (popovers) -> #2c2c2c (nested controls) */
+  --surface-0: #0a0a0a;
+  --surface-1: #171717;
+  --surface-2: #202020;
+  --surface-3: #242424;
+  --surface-4: #2c2c2c;
+  --bg-input: #202020;
+  --bg-input-focus: #262626;
+
   /* Search & Filters Components */
-  --bg-search-group: #1e293b;
+  --bg-search-group: #171717;
   --border-search-group: rgba(255, 255, 255, 0.08);
 
-  --bg-filter-dropdown-btn: #1e293b;
+  --bg-filter-dropdown-btn: #171717;
   --border-filter-dropdown-btn: rgba(255, 255, 255, 0.06);
-  --text-filter-dropdown-btn: #94a3b8;
+  --text-filter-dropdown-btn: #a1a1aa;
 
-  --bg-filter-dropdown-btn-hover: #334155;
-  --border-filter-dropdown-btn-hover: #475569;
-  --text-filter-dropdown-btn-hover: #f1f5f9;
+  --bg-filter-dropdown-btn-hover: #242424;
+  --border-filter-dropdown-btn-hover: #404040;
+  --text-filter-dropdown-btn-hover: #fafafa;
 
-  --bg-filter-dropdown-menu: #1e293b;
-  --border-filter-dropdown-menu: rgba(255, 255, 255, 0.08);
-  --text-filter-dropdown-item: #94a3b8;
+  --bg-filter-dropdown-menu: #222222;
+  --border-filter-dropdown-menu: rgba(255, 255, 255, 0.1);
+  --text-filter-dropdown-item: #a1a1aa;
   --bg-filter-dropdown-item-hover: rgba(255, 255, 255, 0.06);
-  --text-filter-dropdown-item-hover: #f1f5f9;
+  --text-filter-dropdown-item-hover: #fafafa;
 
-  --bg-custom-checkbox: #0f172a;
+  --bg-custom-checkbox: #202020;
   --border-custom-checkbox: rgba(255, 255, 255, 0.12);
   --bg-custom-checkbox-hover: rgba(255, 255, 255, 0.06);
   --border-custom-checkbox-hover: rgba(255, 255, 255, 0.25);
-  --text-custom-checkbox-label: #94a3b8;
-  --text-custom-checkbox-label-checked: #f8fafc;
+  --text-custom-checkbox-label: #a1a1aa;
+  --text-custom-checkbox-label-checked: #fafafa;
 
-  --bg-preset-btn: #0f172a;
+  --bg-preset-btn: #202020;
   --border-preset-btn: rgba(255, 255, 255, 0.12);
-  --text-preset-btn: #94a3b8;
+  --text-preset-btn: #a1a1aa;
   --bg-preset-btn-hover: rgba(59, 130, 246, 0.15);
   --border-preset-btn-hover: #3b82f6;
   --text-preset-btn-hover: #60a5fa;
 
-  --bg-calendar-trigger: #0f172a;
+  --bg-calendar-trigger: #202020;
   --border-calendar-trigger: rgba(255, 255, 255, 0.12);
-  --text-calendar-trigger: #f8fafc;
+  --text-calendar-trigger: #fafafa;
 
-  --bg-calendar-popover: #1e293b;
-  --border-calendar-popover: rgba(255, 255, 255, 0.08);
-  --text-calendar-day: #e2e8f0;
+  --bg-calendar-popover: #222222;
+  --border-calendar-popover: rgba(255, 255, 255, 0.1);
+  --text-calendar-day: #e5e5e5;
   --bg-calendar-day-hover: rgba(255, 255, 255, 0.08);
 
   --text-danger: #f87171;
@@ -809,7 +823,7 @@
   --border-resource-gpu-hover: rgba(118, 185, 0, 0.28);
   --bg-resource-cpu-hover: rgba(99, 102, 241, 0.08);
   --bg-resource-gpu-hover: rgba(118, 185, 0, 0.07);
-  --bg-top-drawer: #1e293b;
+  --bg-top-drawer: #222222;
   --border-top-drawer: rgba(255, 255, 255, 0.08);
   --shadow-top-drawer: 0 16px 48px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.3);
 
@@ -863,6 +877,10 @@
   --color-success-bg: rgba(16, 185, 129, 0.08);
   --color-success-border: rgba(16, 185, 129, 0.25);
   --color-success-glow: rgba(16, 185, 129, 0.7);
+  --copied-bg: rgba(16, 185, 129, 0.16);
+  --copied-bg-peak: rgba(16, 185, 129, 0.3);
+  --copied-border: rgba(52, 211, 153, 0.45);
+  --copied-color: #34d399;
 
   /* Semantic UI Danger & Warning & Info */
   --color-danger: #f87171;
@@ -920,11 +938,11 @@
   --color-version-tag: #818cf8;
   --bg-version-tag: rgba(99, 102, 241, 0.15);
   --border-version-tag: rgba(99, 102, 241, 0.25);
-  --bg-drawer: #13161f;
+  --bg-drawer: #171717;
   --border-drawer: rgba(255, 255, 255, 0.1);
   --shadow-drawer: -12px 0 48px rgba(0, 0, 0, 0.8);
-  --bg-backdrop: rgba(0, 0, 10, 0.5);
-  --bg-item-accent: #1a1d27;
+  --bg-backdrop: rgba(0, 0, 0, 0.55);
+  --bg-item-accent: #202020;
   --border-item-accent: rgba(255, 255, 255, 0.08);
   --bg-schedule-active: rgba(52, 211, 153, 0.03);
   --border-schedule-active: rgba(52, 211, 153, 0.25);
@@ -941,11 +959,11 @@
   --bg-danger-gradient-hover: linear-gradient(135deg, #fca5a5 0%, #f87171 100%);
   --shadow-danger-btn: rgba(239, 68, 68, 0.45);
   --shadow-danger-btn-hover: rgba(239, 68, 68, 0.55);
-  --bg-modal: #0f172a;
+  --bg-modal: #171717;
   --border-modal: rgba(255, 255, 255, 0.08);
-  --bg-info-card: #1e293b;
+  --bg-info-card: #202020;
   --border-info-card: rgba(255, 255, 255, 0.06);
-  --bg-progress-track: #334155;
+  --bg-progress-track: #262626;
   --gradient-success: linear-gradient(90deg, #10b981 0%, #059669 100%);
   --gradient-warning: linear-gradient(90deg, #f59e0b 0%, #d97706 100%);
   --gradient-danger: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
@@ -954,10 +972,10 @@
   --shadow-danger-progress: rgba(239, 68, 68, 0.3);
 
   /* Global Tooltip (Estándar UI — Dark / Nx Witness) */
-  --tooltip-bg: #1e293b;
-  --tooltip-text: #f8fafc;
+  --tooltip-bg: #242424;
+  --tooltip-text: #fafafa;
   --tooltip-hint: #93c5fd;
-  --tooltip-border: rgba(148, 163, 184, 0.28);
+  --tooltip-border: rgba(255, 255, 255, 0.14);
   --tooltip-shadow: 0 14px 34px -4px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
@@ -988,15 +1006,26 @@ body {
   box-shadow: var(--card-shadow) !important;
 }
 
-/* Form inputs & selects */
-.form-control,
-input[type="text"],
-input[type="password"],
-input[type="email"],
-input[type="number"] {
-  background-color: var(--bg-surface) !important;
+/* Bare form inputs (zero-specificity default so embedded/transparent inputs win cleanly) */
+:where(input[type="text"], input[type="password"], input[type="email"], input[type="number"]) {
+  background-color: var(--bg-input);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+
+/* Bootstrap .form-control override */
+.form-control {
+  background-color: var(--bg-input) !important;
   border-color: var(--border-color) !important;
   color: var(--text-primary) !important;
+}
+
+input.form-control {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 /* Ocultar visualmente flechas de incremento/decremento (stepper/spinners) en inputs numéricos */
@@ -1012,7 +1041,7 @@ input[type="number"] {
 }
 
 .form-control:focus {
-  background-color: var(--bg-surface) !important;
+  background-color: var(--bg-input-focus) !important;
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.15) !important;
   color: var(--text-primary) !important;
@@ -1027,7 +1056,7 @@ input[type="number"] {
   letter-spacing: -0.01em;
   padding-left: 1rem !important;
   padding-right: 2.25rem !important;
-  background-color: var(--bg-surface, #1e293b) !important;
+  background-color: var(--bg-input, #202020) !important;
   border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12)) !important;
   color: var(--text-primary, #f8fafc) !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
@@ -1057,7 +1086,7 @@ input[type="number"] {
 }
 
 .form-select:hover {
-  background-color: var(--bg-card, #334155) !important;
+  background-color: var(--bg-card, #262626) !important;
   border-color: rgba(14, 165, 233, 0.45) !important;
   color: var(--text-primary, #ffffff) !important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(14, 165, 233, 0.2) !important;
@@ -1065,7 +1094,7 @@ input[type="number"] {
 }
 
 .form-select:focus {
-  background-color: var(--bg-surface, #1e293b) !important;
+  background-color: var(--bg-surface, #171717) !important;
   border-color: var(--primary, #0ea5e9) !important;
   box-shadow: 0 0 0 3.5px rgba(14, 165, 233, 0.25), 0 4px 16px rgba(0, 0, 0, 0.25) !important;
   outline: none !important;
@@ -1075,7 +1104,7 @@ input[type="number"] {
 /* Estilo Premium para el Menú Desplegable (Options) */
 .form-select option,
 select.form-select option {
-  background-color: #0f172a !important;
+  background-color: #171717 !important;
   color: #f8fafc !important;
   padding: 10px 14px !important;
   font-size: 0.85rem !important;
@@ -1085,7 +1114,7 @@ select.form-select option {
 .form-select option:hover,
 .form-select option:focus,
 .form-select option:checked {
-  background-color: #1e293b !important;
+  background-color: #262626 !important;
   color: #38bdf8 !important;
 }
 
@@ -1221,6 +1250,7 @@ body:not(.dark) .form-select option {
     opacity: 0;
     transform: translateY(-6px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -1480,13 +1510,13 @@ body:not(.dark) .form-select option {
 
 html[data-bs-theme="dark"] .camera-search-input-row,
 html[data-bs-theme="dark"] .node-search-input-row {
-  background: #171717 !important;
+  background: #2a2a2a !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
 html[data-bs-theme="dark"] .camera-search-input-row:focus-within,
 html[data-bs-theme="dark"] .node-search-input-row:focus-within {
-  background: #171717 !important;
+  background: #2e2e2e !important;
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.25) !important;
 }
@@ -1616,7 +1646,7 @@ html[data-bs-theme="dark"] .node-search-input-row:focus-within {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background-color: var(--bg-dark-surface, #0f172a) !important;
+  background-color: var(--bg-dark-surface, #171717) !important;
   color: var(--text-muted, #94a3b8) !important;
   user-select: none;
   pointer-events: none !important;
@@ -2346,7 +2376,7 @@ main,
 .custom-scrollbar,
 .drawer-scroll-area,
 .modal-body-content,
-.filter-dropdown-menu:where(:not(:has(.dropdown-items-scroll, .scrollable-menu))),
+.filter-dropdown-menu:where(:not(:has(.dropdown-items-scroll, .scrollable-menu, .multiselect-options-list, .custom-select-menu-inner))),
 .dropdown-items-scroll,
 .scrollable-menu,
 .modal-filter-dropdown-menu {
@@ -2365,15 +2395,18 @@ main,
 }
 
 /* Un menú que contiene una lista con su propio scroll no hace scroll él mismo (evita la doble barra) */
-.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu) {
+.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu, .multiselect-options-list, .custom-select-menu-inner) {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  max-height: none;
+  overflow: hidden !important;
 }
 
 /* …y la lista interna es la única que se encoge y desplaza cuando falta espacio */
-.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu) .dropdown-items-scroll,
-.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu) .scrollable-menu {
+.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu, .multiselect-options-list, .custom-select-menu-inner) .dropdown-items-scroll,
+.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu, .multiselect-options-list, .custom-select-menu-inner) .scrollable-menu,
+.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu, .multiselect-options-list, .custom-select-menu-inner) .multiselect-options-list,
+.filter-dropdown-menu:has(.dropdown-items-scroll, .scrollable-menu, .multiselect-options-list, .custom-select-menu-inner) .custom-select-menu-inner {
   flex: 0 1 auto;
   min-height: 0;
 }
@@ -3471,13 +3504,19 @@ body.is-timeline-dragging * {
 .action-ui.form-label {
   margin-bottom: 0.28rem !important;
   padding-left: 0 !important;
-  font-size: 0.68rem;
-  font-weight: 650;
-  line-height: 1.15;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary, #475569) !important;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+[data-bs-theme="dark"] .action-ui.form-label {
+  color: rgba(255, 255, 255, 0.7) !important;
 }
 
 .action-ui.form-control {
-  min-height: var(--act-control-h, 2.125rem);
+  min-height: var(--act-control-h, var(--control-height, 2.125rem));
   padding: 0.35rem 0.65rem;
   border: 1px solid var(--act-field-border, rgba(15, 23, 42, 0.09));
   border-radius: var(--act-radius, 0.625rem);
@@ -3486,6 +3525,12 @@ body.is-timeline-dragging * {
   font-size: 0.78rem;
   box-shadow: none;
   transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input.action-ui.form-control {
+  box-sizing: border-box;
+  height: var(--act-control-h, var(--control-height, 2.125rem));
+  padding: 0 0.65rem;
 }
 
 .action-ui.form-control:hover:not(:focus):not(:disabled) {
@@ -3500,6 +3545,7 @@ body.is-timeline-dragging * {
 }
 
 textarea.action-ui.form-control {
+  height: auto;
   resize: vertical;
   line-height: 1.4;
 }
@@ -3532,6 +3578,18 @@ textarea.action-ui.form-control {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.action-ui.btn-target-selector-trigger:not(.is-selected):not(.is-locked) {
+  box-sizing: border-box;
+  height: var(--act-control-h, var(--control-height, 2.125rem));
+  min-height: var(--act-control-h, var(--control-height, 2.125rem));
+  padding: 0 0.65rem 0 0.35rem !important;
+}
+
+.action-ui.btn-target-selector-trigger:not(.is-selected):not(.is-locked) .target-trigger-icon-box {
+  width: 1.375rem;
+  height: 1.375rem;
 }
 
 /* Sin objetivo todavía: invita a elegir con borde discontinuo */
@@ -3656,4 +3714,167 @@ textarea.action-ui.form-control {
 [data-bs-theme="dark"] .action-ui .target-trigger-icon-box,
 [data-bs-theme="dark"] .action-ui .target-change-badge {
   background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SPEC ROWS & UNIFIED COPY-TO-CLIPBOARD FEEDBACK (ZERO LAYOUT SHIFT)
+   Estándar único compartido para Cámaras, Nodos, Drawer de Cámara,
+   Detalle de Evento, Dashboard, Listas y modales auxiliares.
+   ═══════════════════════════════════════════════════════════════ */
+.specs-list {
+  padding-top: 0.25rem;
+  margin-top: 0.15rem;
+}
+
+.spec-lbl {
+  font-size: 0.67rem;
+  color: var(--text-muted);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.2;
+}
+
+.spec-val {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  height: 22px;
+  line-height: 22px;
+}
+
+.spec-val-container {
+  overflow: hidden;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  max-width: 65%;
+  height: 22px;
+  line-height: 22px;
+  display: flex;
+  justify-content: flex-end;
+  container-type: inline-size;
+}
+
+.spec-val-scrollable {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  display: inline-block;
+  height: 22px;
+  line-height: 22px;
+}
+
+.spec-row-nx:hover .spec-val-container,
+.spec-row-camera-id:hover .spec-val-container,
+.spec-row-fingerprint:hover .spec-val-container {
+  justify-content: flex-start;
+}
+
+.spec-row-nx:hover .spec-val-scrollable,
+.spec-row-camera-id:hover .spec-val-scrollable,
+.spec-row-fingerprint:hover .spec-val-scrollable {
+  max-width: none !important;
+  width: max-content !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  animation: specMarqueeScroll 3.5s linear infinite alternate;
+}
+
+@keyframes specMarqueeScroll {
+
+  0%,
+  15% {
+    transform: translate3d(0, 0, 0);
+  }
+
+  85%,
+  100% {
+    transform: translate3d(min(0px, calc(-100% + 100cqw)), 0, 0);
+  }
+}
+
+.spec-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: 6px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  box-sizing: border-box;
+}
+
+.spec-row:hover {
+  background: var(--primary-light);
+}
+
+.spec-row.spec-row--static {
+  cursor: default;
+}
+
+.spec-row.spec-row--static:hover {
+  background: transparent;
+}
+
+.copied-flash,
+.copied-flash:hover,
+.spec-row.copied-flash,
+.spec-row.copied-flash:hover {
+  background-color: var(--copied-bg) !important;
+  animation: spec-flash-green 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.copied-badge {
+  animation: spec-pop-in 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.2) forwards;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  line-height: 22px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--copied-color) !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@keyframes spec-flash-green {
+  0% {
+    background-color: var(--copied-bg-peak);
+  }
+
+  100% {
+    background-color: var(--copied-bg);
+  }
+}
+
+@keyframes spec-pop-in {
+  0% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .copied-flash,
+  .copied-badge {
+    animation: none;
+  }
 }

@@ -39,7 +39,10 @@ export function formatJson(value: unknown): string {
   imports: [NgTemplateOutlet],
   templateUrl: './json-code.component.html',
   styleUrl: './json-code.component.css',
-  host: { '[class.is-fill]': 'autoGrow()' }
+  host: {
+    '[class.is-fill]': 'autoGrow()',
+    '[attr.title]': 'null'
+  }
 })
 export class JsonCodeComponent {
   readonly value = input('');

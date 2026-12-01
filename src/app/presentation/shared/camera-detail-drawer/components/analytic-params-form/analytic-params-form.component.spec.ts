@@ -552,4 +552,167 @@ describe('AnalyticParamsFormComponent - Dirección en Cruce de Línea (str_direc
       expect(error.textContent!.trim()).toBe('Debe estar entre 30 y 600 s');
     });
   });
+
+  describe('homologación visual de dropdowns y multiselect', () => {
+    it('el selector de Clases / Objetos no muestra iconos ni clases de color de validación', () => {
+      component.availableModelsSignal.set({
+        objeto: { 'dependencias/weights/yolo26m.pt': { 0: 'persona', 1: 'auto' } }
+      });
+      component.selectedType.set('object_counting');
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const trigger = host.querySelector('.multiselect-trigger-btn') as HTMLButtonElement;
+      expect(trigger).not.toBeNull();
+      expect(trigger.classList.contains('btn-proximity-warning')).toBe(false);
+      expect(trigger.classList.contains('btn-proximity-success')).toBe(false);
+      expect(trigger.querySelector('.icon-warning')).toBeNull();
+      expect(trigger.querySelector('.icon-check')).toBeNull();
+
+      // Al seleccionar una clase tampoco añade iconos ni clases de validación dentro del trigger
+      component.toggleClassSelection(0);
+      fixture.detectChanges();
+      expect(trigger.classList.contains('btn-proximity-warning')).toBe(false);
+      expect(trigger.classList.contains('btn-proximity-success')).toBe(false);
+      expect(trigger.querySelector('.icon-warning')).toBeNull();
+      expect(trigger.querySelector('.icon-check')).toBeNull();
+    });
+
+    it('Tipo de Analítica, Modelo de IA y Tracker configuran menuContainerSelector=".form-section-card"', () => {
+      component.availableModelsSignal.set({
+        objeto: { 'dependencias/weights/yolo26m.pt': { 0: 'persona' } }
+      });
+      component.selectedType.set('object_counting');
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const selects = Array.from(host.querySelectorAll('app-custom-select'));
+      const typeSelect = selects.find(s => s.getAttribute('ariaLabel') === 'Tipo de Analítica de IA');
+      const modelSelect = selects.find(s => s.getAttribute('ariaLabel') === 'Modelo de IA de Detección');
+      const trackerSelect = selects.find(s => s.getAttribute('ariaLabel') === 'Algoritmo de Rastreo (Tracker)');
+
+      expect(typeSelect?.getAttribute('menuContainerSelector')).toBe('.form-section-card');
+      expect(modelSelect?.getAttribute('menuContainerSelector')).toBe('.form-section-card');
+      expect(trackerSelect?.getAttribute('menuContainerSelector')).toBe('.form-section-card');
+    });
+
+    it('los tabs de Tipo de Analítica usan nombres cortos sin paréntesis: Área, Tramo y Línea', () => {
+      const groups = Array.from(new Set(component.analyticTypeSelectOptions().map(o => o.group)));
+      expect(groups).toEqual(['Área', 'Tramo', 'Línea']);
+    });
+
+    it('Parámetros Específicos usa 3 columnas (col-4) cuando tiene 3 controles de grilla y col-6 con slider + 2 inputs', () => {
+      const host = fixture.nativeElement as HTMLElement;
+      const specificCols = () => {
+        const cards = Array.from(host.querySelectorAll('.form-section-card')) as HTMLElement[];
+        const specificRow = cards[2].querySelector('.row.align-inputs-bottom') as HTMLElement;
+        return Array.from(specificRow.children) as HTMLElement[];
+      };
+
+      for (const typeId of ['object_in_area', 'object_proximity', 'human_behavior', 'capacity_control']) {
+        component.selectAnalyticType(typeId);
+        fixture.detectChanges();
+        const cols = specificCols();
+        expect(cols.length).toBe(3);
+        expect(cols.every(c => c.classList.contains('col-4'))).toBe(true);
+      }
+
+      component.selectAnalyticType('face_recognition');
+      fixture.detectChanges();
+      const rfCols = specificCols();
+      // Lista (col-12) + Slider (col-12) + 2 inputs numéricos (col-6)
+      const numericCols = rfCols.filter(c => c.querySelector('app-metric-input'));
+      expect(numericCols.length).toBe(2);
+      expect(numericCols.every(c => c.classList.contains('col-6'))).toBe(true);
+    });
+
+    it('Listas de control (RF y LPR) mantienen un único seleccionable compacto y permiten seleccionar/deseleccionar múltiples listas desde el dropdown', () => {
+      mockListService.lists.set([
+        { list_id: 'rf-1', name: 'Personal Autorizado', description: 'Empleados de planta', list_type: 'face_recognition' },
+        { list_id: 'rf-2', name: 'Visitantes VIP', description: '', list_type: 'face_recognition' },
+        { list_id: 'lpr-1', name: 'Flota Interna', description: 'Camiones autorizados', list_type: 'lpr' }
+      ] as any);
+
+      try {
+        component.selectAnalyticType('face_recognition');
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+
+        const triggerBtn = () => host.querySelector('.btn-add-control-list-dashed') as HTMLButtonElement | null;
+        expect(triggerBtn()?.textContent).toContain('Añadir Listas de Control');
+        expect(triggerBtn()?.classList.contains('has-selection')).toBe(false);
+        expect(host.querySelectorAll('.control-list-bento-card').length).toBe(0);
+
+        // Abrir dropdown y seleccionar múltiples listas sin cerrar el menú ni apilar tarjetas
+        triggerBtn()!.click();
+        fixture.detectChanges();
+        const menu = host.querySelector('.control-list-dropdown-menu') as HTMLElement;
+        expect(menu).not.toBeNull();
+        expect(menu.querySelector('.list-picker-header-count')?.textContent?.trim()).toBe('2');
+        const options = () => Array.from(host.querySelectorAll('.control-list-dropdown-menu .list-picker-item')) as HTMLElement[];
+        expect(options().length).toBe(2);
+
+        options()[0].click();
+        fixture.detectChanges();
+        options()[1].click();
+        fixture.detectChanges();
+
+        expect(component.selectedListIds()).toEqual(['rf-1', 'rf-2']);
+        expect(host.querySelectorAll('.control-list-bento-card').length).toBe(0);
+        expect(host.querySelectorAll('.btn-add-control-list-dashed').length).toBe(1);
+        expect(triggerBtn()?.classList.contains('has-selection')).toBe(true);
+        expect(triggerBtn()?.textContent).toContain('Personal Autorizado, Visitantes VIP');
+        expect(triggerBtn()?.querySelector('.control-list-selected-count')?.textContent?.trim()).toBe('2');
+
+        // Cerrar con Escape, volver a abrir y deseleccionar desde el dropdown
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        fixture.detectChanges();
+        expect(host.querySelector('.control-list-dropdown-menu')).toBeNull();
+
+        triggerBtn()!.click();
+        fixture.detectChanges();
+        options()[0].click();
+        fixture.detectChanges();
+        expect(component.selectedListIds()).toEqual(['rf-2']);
+        expect(triggerBtn()?.querySelector('.control-list-selected-count')?.textContent?.trim()).toBe('1');
+
+        options()[1].click();
+        fixture.detectChanges();
+        expect(component.selectedListIds()).toEqual([]);
+        expect(triggerBtn()?.classList.contains('has-selection')).toBe(false);
+        expect(triggerBtn()?.textContent).toContain('Añadir Listas de Control');
+
+        // Cambio a LPR: muestra botón LPR y estado kind-lpr en el mismo único botón
+        component.selectAnalyticType('license_plate_recognition');
+        fixture.detectChanges();
+        expect(triggerBtn()?.textContent).toContain('Añadir Listas de Control LPR');
+        triggerBtn()!.click();
+        fixture.detectChanges();
+        (host.querySelector('.list-picker-item') as HTMLElement).click();
+        fixture.detectChanges();
+        expect(triggerBtn()?.classList.contains('has-selection')).toBe(true);
+        expect(triggerBtn()?.classList.contains('kind-lpr')).toBe(true);
+        expect(triggerBtn()?.textContent).toContain('Flota Interna');
+
+        // Al editar una analítica con lista previa, quitarla desde el dropdown no la restaura automáticamente
+        component.initialValues = {
+          analytic_type: 'Reconocimiento facial',
+          detection_classes: [{ class_index: 0, list_id: 'rf-1', class_name: 'Personal Autorizado' }],
+          parameters: {}
+        };
+        component.ngOnChanges({
+          initialValues: new SimpleChange(null, component.initialValues, false)
+        });
+        fixture.detectChanges();
+        expect(component.selectedListIds()).toEqual(['rf-1']);
+        triggerBtn()!.click();
+        fixture.detectChanges();
+        options()[0].click();
+        fixture.detectChanges();
+        expect(component.selectedListIds()).toEqual([]);
+      } finally {
+        mockListService.lists.set([]);
+      }
+    });
+  });
 });

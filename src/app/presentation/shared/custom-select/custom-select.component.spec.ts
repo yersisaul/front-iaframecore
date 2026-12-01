@@ -345,3 +345,46 @@ describe('CustomSelectComponent - ControlValueAccessor, búsqueda y badges', () 
     expect((el.querySelector('.custom-select-trigger') as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+@Component({
+  standalone: true,
+  imports: [CustomSelectComponent],
+  template: `
+    <div class="container-box" style="padding: 16px; border: 1px solid #ccc;">
+      <app-custom-select
+        variant="field"
+        menuContainerSelector=".container-box"
+        [options]="options">
+      </app-custom-select>
+    </div>
+  `
+})
+class ContainerWidthHostComponent {
+  options = ['uno', 'dos'];
+}
+
+describe('CustomSelectComponent - menuContainerSelector', () => {
+  it('ajusta left y width del menú desplegado al ancho interno del contenedor indicado', async () => {
+    await TestBed.configureTestingModule({ imports: [ContainerWidthHostComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(ContainerWidthHostComponent);
+    const el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+
+    const box = el.querySelector('.container-box') as HTMLElement;
+    const trigger = el.querySelector('.custom-select-trigger') as HTMLButtonElement;
+    vi.spyOn(box, 'getBoundingClientRect').mockReturnValue({
+      left: 100, top: 0, right: 440, bottom: 200, width: 340, height: 200, x: 100, y: 0, toJSON: () => ({})
+    });
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      left: 270, top: 40, right: 423, bottom: 74, width: 153, height: 34, x: 270, y: 40, toJSON: () => ({})
+    });
+
+    trigger.click();
+    fixture.detectChanges();
+
+    const menu = el.querySelector('.custom-select-menu') as HTMLElement;
+    expect(menu.style.left).toBe('-153px');
+    expect(menu.style.width).toBe('306px');
+    expect(menu.style.right).toBe('auto');
+  });
+});

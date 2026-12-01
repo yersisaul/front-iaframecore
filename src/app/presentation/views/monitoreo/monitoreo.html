@@ -256,12 +256,15 @@
            ========================================================================= -->
       <app-monitoring-timeline [events]="eventsList()" [currentTime]="currentTimePointer()"
         [playbackMode]="playbackMode()" [paused]="paused()" [playbackWindowEnd]="playbackWindowEnd()"
-        [zoomRangeSeconds]="zoomRangeSeconds()" [selectedCameraNames]="selectedCameraNames()"
-        [eventSearchQuery]="eventSearchQuery()" [selectedFlagId]="selectedFlagId()"
-        [getAnalyticColor]="getAnalyticColorBound" (timeChange)="onTimelineTimeChange($event)"
-        (playbackModeChange)="onTimelinePlaybackModeChange($event)" (pausedChange)="onTimelinePausedChange($event)"
-        (playbackWindowEndChange)="onTimelinePlaybackWindowEndChange($event)" (flagClick)="onTimelineFlagClick($event)"
-        (zoomChange)="onTimelineZoomChange($event)" (toast)="showToast($event.message, $event.type)">
+        [zoomRangeSeconds]="zoomRangeSeconds()" [selectedManualDate]="selectedManualDate()"
+        [selectedCameraNames]="selectedCameraNames()" [eventSearchQuery]="eventSearchQuery()"
+        [analyticFilter]="eventAnalyticFilter()" [selectedFlagId]="selectedFlagId()"
+        [liveTickerClock]="liveTickerClock()" [isLoading]="isLoadingEvents()" [getAnalyticColor]="getAnalyticColorBound"
+        (timeChange)="onTimelineTimeChange($event)" (playbackModeChange)="onTimelinePlaybackModeChange($event)"
+        (pausedChange)="onTimelinePausedChange($event)"
+        (playbackWindowEndChange)="onTimelinePlaybackWindowEndChange($event)"
+        (zoomChange)="onTimelineZoomChange($event)" (dateChange)="onTimelineDateChange($event)"
+        (flagClick)="onTimelineFlagClick($event)" (returnToLive)="setLiveMode()">
       </app-monitoring-timeline>
 
     </div>

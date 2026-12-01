@@ -54,44 +54,46 @@
           </div>
         </div>
 
-        <!-- Fila de Detalles Técnicos en Lista (Estilo Vista de Licencias con SVG Iconos) -->
+        <!-- Fila de Detalles Técnicos en Lista (Mismo comportamiento y animación al copiar que Cámaras/Nodos) -->
         <div class="specs-list d-flex flex-column gap-1 mt-3">
           <!-- 1. Camera ID -->
-          <div class="spec-row d-flex justify-content-between align-items-center"
+          <div class="spec-row spec-row-camera-id d-flex justify-content-between align-items-center"
             [class.copied-flash]="copiedRowId() === cam.id + '-drawer-id'"
             (click)="copyRowContent(cam.id, cam.id + '-drawer-id'); $event.stopPropagation()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-fingerprint me-2"
-                style="width: 1rem; height: 1rem; background-color: currentColor;"></span>
+                style="width: 14px; height: 14px; background-color: currentColor;"></span>
               Camera ID
             </span>
             @if (copiedRowId() === cam.id + '-drawer-id') {
-            <span class="copied-badge text-success fw-bold ms-auto"
-              style="font-size: 0.72rem; letter-spacing: 0.05em;">¡Copiado!</span>
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
             } @else {
-            <span class="spec-val font-monospace text-truncate text-end">
-              {{ cam.id }}
-            </span>
+            <div class="spec-val-container min-w-0 ms-auto text-end">
+              <span class="spec-val spec-val-scrollable font-monospace d-block">
+                {{ cam.id }}
+              </span>
+            </div>
             }
           </div>
 
           @if (cam.nxId) {
           <!-- NX ID -->
-          <div class="spec-row d-flex justify-content-between align-items-center"
+          <div class="spec-row spec-row-nx d-flex justify-content-between align-items-center"
             [class.copied-flash]="copiedRowId() === cam.id + '-drawer-nxid'"
             (click)="copyRowContent(cam.nxId, cam.id + '-drawer-nxid'); $event.stopPropagation()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-nx me-2"
-                style="width: 1rem; height: 1rem; background-color: currentColor;"></span>
+                style="width: 14px; height: 14px; background-color: currentColor;"></span>
               NX ID
             </span>
             @if (copiedRowId() === cam.id + '-drawer-nxid') {
-            <span class="copied-badge text-success fw-bold ms-auto"
-              style="font-size: 0.72rem; letter-spacing: 0.05em;">¡Copiado!</span>
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
             } @else {
-            <span class="spec-val font-monospace text-truncate text-end">
-              {{ cam.nxId }}
-            </span>
+            <div class="spec-val-container min-w-0 ms-auto text-end">
+              <span class="spec-val spec-val-scrollable font-monospace d-block">
+                {{ cam.nxId }}
+              </span>
+            </div>
             }
           </div>
           }
@@ -101,14 +103,13 @@
           <div class="spec-row d-flex justify-content-between align-items-center"
             [class.copied-flash]="copiedRowId() === cam.id + '-drawer-profile'"
             (click)="copyRowContent(cam.selectedProfileToken, cam.id + '-drawer-profile'); $event.stopPropagation()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-refresh me-2"
-                style="width: 1rem; height: 1rem; background-color: currentColor;"></span>
+                style="width: 14px; height: 14px; background-color: currentColor;"></span>
               PERFIL
             </span>
             @if (copiedRowId() === cam.id + '-drawer-profile') {
-            <span class="copied-badge text-success fw-bold ms-auto"
-              style="font-size: 0.72rem; letter-spacing: 0.05em;">¡Copiado!</span>
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
             } @else {
             <span class="spec-val font-monospace text-truncate text-end">
               {{ cam.selectedProfileToken }}
@@ -122,14 +123,13 @@
           <div class="spec-row d-flex justify-content-between align-items-center"
             [class.copied-flash]="copiedRowId() === cam.id + '-drawer-ptz'"
             (click)="copyRowContent(cam.ptzMode, cam.id + '-drawer-ptz'); $event.stopPropagation()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-activity me-2"
-                style="width: 1rem; height: 1rem; background-color: currentColor;"></span>
+                style="width: 14px; height: 14px; background-color: currentColor;"></span>
               PTZ
             </span>
             @if (copiedRowId() === cam.id + '-drawer-ptz') {
-            <span class="copied-badge text-success fw-bold ms-auto"
-              style="font-size: 0.72rem; letter-spacing: 0.05em;">¡Copiado!</span>
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
             } @else {
             <span class="spec-val font-monospace text-uppercase text-truncate text-end">
               {{ cam.ptzMode }}
@@ -142,14 +142,13 @@
           <div class="spec-row d-flex justify-content-between align-items-center"
             [class.copied-flash]="copiedRowId() === cam.id + '-drawer-stream'"
             (click)="copyRowContent(cam.streamType || 'N/A', cam.id + '-drawer-stream'); $event.stopPropagation()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-wifi me-2"
-                style="width: 1rem; height: 1rem; background-color: currentColor;"></span>
+                style="width: 14px; height: 14px; background-color: currentColor;"></span>
               STREAM
             </span>
             @if (copiedRowId() === cam.id + '-drawer-stream') {
-            <span class="copied-badge text-success fw-bold ms-auto"
-              style="font-size: 0.72rem; letter-spacing: 0.05em;">¡Copiado!</span>
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
             } @else {
             <span class="spec-val font-monospace text-uppercase text-truncate text-end">
               {{ cam.streamType || 'N/A' }}
@@ -161,14 +160,13 @@
           <div class="spec-row d-flex justify-content-between align-items-center"
             [class.copied-flash]="copiedRowId() === cam.id + '-drawer-decoder'"
             (click)="copyRowContent(cam.decoder || 'N/A', cam.id + '-drawer-decoder'); $event.stopPropagation()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-settings me-2"
-                style="width: 1rem; height: 1rem; background-color: currentColor;"></span>
+                style="width: 14px; height: 14px; background-color: currentColor;"></span>
               DECODER
             </span>
             @if (copiedRowId() === cam.id + '-drawer-decoder') {
-            <span class="copied-badge text-success fw-bold ms-auto"
-              style="font-size: 0.72rem; letter-spacing: 0.05em;">¡Copiado!</span>
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
             } @else {
             <span class="spec-val font-monospace text-uppercase text-truncate text-end">
               {{ cam.decoder || 'N/A' }}
@@ -180,14 +178,13 @@
           <div class="spec-row d-flex justify-content-between align-items-center"
             [class.copied-flash]="copiedRowId() === cam.id + '-drawer-lat'"
             (click)="copyRowContent((cam.location.lat || 0).toString(), cam.id + '-drawer-lat'); $event.stopPropagation()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-location-pin me-2"
-                style="width: 1rem; height: 1rem; background-color: currentColor;"></span>
+                style="width: 14px; height: 14px; background-color: currentColor;"></span>
               Latitud
             </span>
             @if (copiedRowId() === cam.id + '-drawer-lat') {
-            <span class="copied-badge text-success fw-bold ms-auto"
-              style="font-size: 0.72rem; letter-spacing: 0.05em;">¡Copiado!</span>
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
             } @else {
             <span class="spec-val font-monospace text-truncate text-end">
               {{ cam.location.lat || '0.0' }}
@@ -199,14 +196,13 @@
           <div class="spec-row d-flex justify-content-between align-items-center"
             [class.copied-flash]="copiedRowId() === cam.id + '-drawer-lon'"
             (click)="copyRowContent((cam.location.lon || 0).toString(), cam.id + '-drawer-lon'); $event.stopPropagation()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-location-pin me-2"
-                style="width: 1rem; height: 1rem; background-color: currentColor;"></span>
+                style="width: 14px; height: 14px; background-color: currentColor;"></span>
               Longitud
             </span>
             @if (copiedRowId() === cam.id + '-drawer-lon') {
-            <span class="copied-badge text-success fw-bold ms-auto"
-              style="font-size: 0.72rem; letter-spacing: 0.05em;">¡Copiado!</span>
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
             } @else {
             <span class="spec-val font-monospace text-truncate text-end">
               {{ cam.location.lon || '0.0' }}
@@ -214,50 +210,64 @@
             }
           </div>
 
-          <!-- 6. Zonas de escena (PRD-SCN-01) -->
+          <!-- 6. Zonas de escena (clickeable y copiable como las demás filas) -->
+          @let zonesSummary = getCameraZonesSummary(cam);
           <div class="spec-row scene-zones-spec-row d-flex justify-content-between align-items-center"
-            [class.is-readonly]="!permissionsService.hasPermission('Cámaras', 'editar')"
-            [attr.role]="permissionsService.hasPermission('Cámaras', 'editar') ? 'button' : null"
-            [attr.tabindex]="permissionsService.hasPermission('Cámaras', 'editar') ? 0 : null"
-            [title]="permissionsService.hasPermission('Cámaras', 'editar') ? 'Abrir editor de zonas de escena' : 'Zonas de escena configuradas'"
-            (click)="onZonesSpecRowClick($event)" (keydown.enter)="onZonesSpecRowClick($event)"
-            (keydown.space)="onZonesSpecRowClick($event); $event.preventDefault()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            [class.copied-flash]="copiedRowId() === cam.id + '-drawer-zones'"
+            (click)="copyRowContent(zonesSummary, cam.id + '-drawer-zones'); $event.stopPropagation()">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-map me-2"
-                style="width: 1rem; height: 1rem; background-color: currentColor;"></span>
+                style="width: 14px; height: 14px; background-color: currentColor;"></span>
               ZONAS
             </span>
-            <span class="spec-val font-monospace text-truncate text-end ms-auto">
-              {{ getCameraZonesCount(cam) > 0 ? getCameraZonesCount(cam) + (getCameraZonesCount(cam) === 1 ? ' zona' : '
-              zonas') : 'Sin zonas' }}
+            @if (copiedRowId() === cam.id + '-drawer-zones') {
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
+            } @else {
+            <span class="spec-val font-monospace text-truncate text-end">
+              {{ zonesSummary }}
             </span>
+            }
           </div>
         </div>
       </div>
 
       <!-- Analíticas de IA asignadas a esta cámara -->
       <div class="ai-control-panel-drawer mb-4">
-        <div class="d-flex align-items-center justify-content-between gap-2 mb-3 flex-wrap">
-          <h6 class="text-muted text-uppercase fw-bold mb-0" style="font-size: 0.7rem; letter-spacing: 0.05em;">
+        <div class="ai-section-header d-flex align-items-center justify-content-between gap-2 mb-3 flex-wrap">
+          <h6 class="text-muted text-uppercase fw-bold mb-0 flex-shrink-0"
+            style="font-size: 0.7rem; letter-spacing: 0.05em;">
             Sistemas de IA ({{ cameraAnalytics().length }})
           </h6>
-          @if (permissionsService.hasPermission('Analíticas', 'crear')) {
-          <div class="ai-header-actions d-flex align-items-center gap-2">
+          @if (permissionsService.hasPermission('Cámaras', 'editar') || permissionsService.hasPermission('Analíticas',
+          'crear')) {
+          <div class="ai-header-actions d-flex align-items-center justify-content-end ms-auto flex-wrap">
+            @if (permissionsService.hasPermission('Cámaras', 'editar')) {
+            <button type="button" class="btn-drawer-create-zones" [class.is-empty]="getCameraZonesCount(cam) === 0"
+              (click)="openCameraZonesEditor()"
+              [title]="getCameraZonesCount(cam) > 0 ? 'Crear o editar zonas de escena de esta cámara' : 'Crear zonas de escena para habilitar reglas'">
+              <span class="icon-svg" [class.icon-plus]="getCameraZonesCount(cam) === 0"
+                [class.icon-map]="getCameraZonesCount(cam) > 0"
+                style="width: 0.8125rem; height: 0.8125rem; background-color: currentColor;"></span>
+              <span>{{ getCameraZonesCount(cam) > 0 ? 'Editar Zonas' : 'Crear Zona' }}</span>
+            </button>
+            }
+            @if (permissionsService.hasPermission('Analíticas', 'crear')) {
             <!-- El wrapper lleva el title: los navegadores no muestran tooltips fiables sobre <button disabled> -->
             <span class="create-rule-btn-wrapper d-inline-flex"
               [title]="sceneRuleMinimized() ? sceneRuleBusyTitle : canCreateSceneRule(cam) ? 'Crear regla de escena por prompt o plantilla' : sceneRuleRequiresZoneMessage">
               <button type="button" class="btn-drawer-create-rule"
                 [disabled]="!canCreateSceneRule(cam) || sceneRuleMinimized()" (click)="openCreateSceneRule()">
                 <span class="icon-svg icon-plus"
-                  style="width: 0.875rem; height: 0.875rem; background-color: currentColor;"></span>
+                  style="width: 0.8125rem; height: 0.8125rem; background-color: currentColor;"></span>
                 <span>Crear Regla</span>
               </button>
             </span>
             <button type="button" class="btn-header-primary btn-drawer-create-analytic" (click)="openCreateAnalytic()">
               <span class="icon-svg icon-plus"
-                style="width: 0.875rem; height: 0.875rem; background-color: currentColor;"></span>
+                style="width: 0.8125rem; height: 0.8125rem; background-color: currentColor;"></span>
               <span>Crear Analítica</span>
             </button>
+            }
           </div>
           }
         </div>
@@ -445,23 +455,74 @@
                   </div>
                 </div>
                 } @empty {
-                <span class="text-muted small italic" style="font-size: 0.72rem; padding-left: 4px;">Sin horarios
-                  programados (opera 24/7)</span>
+                <span class="schedule-continuous-note">
+                  <span class="icon-svg icon-clock" aria-hidden="true"></span>
+                  <span>Sin horarios programados (opera 24/7)</span>
+                </span>
                 }
               </div>
 
-              <!-- Selector estandarizado para añadir horario (únicamente visible si no hay ningún horario asociado) -->
-              @if (getSchedulesForAnalytic(analytic.id).length === 0 && permissionsService.hasPermission('Analíticas', 'editar')) {
-              <div class="d-flex flex-column gap-2 pt-2" (click)="$event.stopPropagation()">
-                <app-custom-select variant="field" placeholder="Añadir horario..." emptyText="No hay más horarios disponibles"
-                  ariaLabel="Asociar horario" [options]="getUnassociatedScheduleOptions(analytic.id)" [value]="null"
-                  (openChange)="activeAddScheduleDropdown.set($event ? analytic.id : null)"
-                  (valueChange)="onAddScheduleSelected(analytic.id, $event)">
-                </app-custom-select>
-                <a [routerLink]="['/dashboard/horarios']" class="dropdown-manage-link" (click)="closeDrawer()">
-                  <span class="icon-svg icon-settings" style="width: 0.875rem; height: 0.875rem;"></span>
-                  <span>Gestionar Horarios</span>
-                </a>
+              <!-- Botón/Dropdown para añadir horario (únicamente visible si no hay ningún horario asociado) -->
+              @if (getSchedulesForAnalytic(analytic.id).length === 0 && permissionsService.hasPermission('Analíticas',
+              'editar')) {
+              @let isScheduleOpen = activeAddScheduleDropdown() === analytic.id;
+              @let availableSchedules = getUnassociatedSchedules(analytic.id);
+              <div class="position-relative w-100 d-block pt-2">
+                <button type="button" class="btn-add-schedule-dashed" [attr.aria-expanded]="isScheduleOpen"
+                  (click)="toggleAddScheduleDropdown(analytic.id, $event)">
+                  <span class="btn-add-schedule-icon" aria-hidden="true">
+                    <span class="icon-svg icon-plus"></span>
+                  </span>
+                  <span class="btn-add-schedule-label">Añadir Horario</span>
+                  <span class="icon-svg icon-chevron-down btn-add-schedule-chevron" aria-hidden="true"></span>
+                </button>
+
+                @if (isScheduleOpen) {
+                <div class="add-schedule-dropdown-menu shadow" role="listbox" aria-label="Horarios disponibles"
+                  (click)="$event.stopPropagation()">
+                  <div class="dropdown-header-bar">
+                    <div class="dropdown-header-title">
+                      <span class="icon-svg icon-calendar" aria-hidden="true"></span>
+                      <span>Asociar Horario</span>
+                    </div>
+                    <span class="dropdown-header-count">{{ availableSchedules.length }}</span>
+                  </div>
+
+                  <div class="dropdown-items-list">
+                    @for (sched of availableSchedules; track sched.id) {
+                    <div class="add-schedule-dropdown-item freq-{{ sched.frequency || 'none' }}" role="option"
+                      tabindex="0"
+                      (click)="toggleScheduleAssociation(sched, analytic.id, true); toggleAddScheduleDropdown(analytic.id, $event)"
+                      (keydown.enter)="toggleScheduleAssociation(sched, analytic.id, true); toggleAddScheduleDropdown(analytic.id, $event)"
+                      (keydown.space)="$event.preventDefault(); toggleScheduleAssociation(sched, analytic.id, true); toggleAddScheduleDropdown(analytic.id, $event)">
+                      <span class="dropdown-item-icon" aria-hidden="true">
+                        <span class="icon-svg icon-calendar"></span>
+                      </span>
+                      <div class="dropdown-item-info">
+                        <span class="item-name" [title]="sched.name">{{ sched.name }}</span>
+                        <span class="item-meta">
+                          <span class="icon-svg icon-clock" aria-hidden="true"></span>
+                          <span>{{ formatScheduleTimeRange(sched) }}</span>
+                          <span class="item-meta-sep" aria-hidden="true">·</span>
+                          <span class="item-meta-date">{{ formatScheduleDateRange(sched) }}</span>
+                        </span>
+                      </div>
+                      @if (sched.frequency) {
+                      <span class="dropdown-item-freq">{{ sched.frequency | titlecase }}</span>
+                      }
+                    </div>
+                    } @empty {
+                    <div class="dropdown-empty-state">
+                      <span class="dropdown-empty-icon" aria-hidden="true">
+                        <span class="icon-svg icon-clock"></span>
+                      </span>
+                      <span class="dropdown-empty-title">Sin horarios activos</span>
+                      <span class="dropdown-empty-hint">Créalos desde la sección Horarios en el menú lateral.</span>
+                    </div>
+                    }
+                  </div>
+                </div>
+                }
               </div>
               }
 
@@ -545,7 +606,8 @@
               </div>
               }
 
-              <ng-container [ngTemplateOutlet]="canvasTools" [ngTemplateOutletContext]="{ $implicit: canvasRef }"></ng-container>
+              <ng-container [ngTemplateOutlet]="canvasTools"
+                [ngTemplateOutletContext]="{ $implicit: canvasRef }"></ng-container>
             </div>
           </div>
 
@@ -557,10 +619,10 @@
               [scaleFactor]="analyticFormState()?.detection_params?.['Escala'] || analyticFormState()?.detection_params?.scale_area || geometryDefaults.scaleFactor"
               [zoneWidth]="analyticFormState()?.detection_params?.zona_analisis || geometryDefaults.zoneWidthPx"
               [speedDistAB]="analyticFormState()?.specific_params?.distancia_a_b || geometryDefaults.speedDistAbM"
-              [speedDistBC]="analyticFormState()?.specific_params?.distancia_b_c || geometryDefaults.speedDistBcM" [imageUrl]="snapshotUrl()"
-              [geometryType]="canvasGeometryType()" [initialData]="selectedAnalyticForConfig()?.geometricObjects"
-              [maxShapes]="maxAreas()" (geometryChanged)="onGeometryChanged($event)"
-              (strDirectionChange)="onCanvasDirectionChanged($event)">
+              [speedDistBC]="analyticFormState()?.specific_params?.distancia_b_c || geometryDefaults.speedDistBcM"
+              [imageUrl]="snapshotUrl()" [geometryType]="canvasGeometryType()"
+              [initialData]="selectedAnalyticForConfig()?.geometricObjects" [maxShapes]="maxAreas()"
+              (geometryChanged)="onGeometryChanged($event)" (strDirectionChange)="onCanvasDirectionChanged($event)">
             </app-analytic-canvas>
           </div>
 
@@ -678,7 +740,8 @@
                   <span class="icon-svg icon-refresh toolbar-icon"></span>
                 </button>
               </div>
-              <ng-container [ngTemplateOutlet]="canvasTools" [ngTemplateOutletContext]="{ $implicit: zonesCanvasRef }"></ng-container>
+              <ng-container [ngTemplateOutlet]="canvasTools"
+                [ngTemplateOutletContext]="{ $implicit: zonesCanvasRef }"></ng-container>
             </div>
           </div>
 
@@ -783,7 +846,8 @@
                 </button>
               </div>
 
-              <ng-container [ngTemplateOutlet]="canvasTools" [ngTemplateOutletContext]="{ $implicit: ruleCanvasRef }"></ng-container>
+              <ng-container [ngTemplateOutlet]="canvasTools"
+                [ngTemplateOutletContext]="{ $implicit: ruleCanvasRef }"></ng-container>
             </div>
           </div>
 
@@ -814,7 +878,8 @@
             }
           </div>
 
-          <div class="drawer-scroll-area numbered-sections flex-fill d-flex flex-column gap-3 overflow-y-auto pe-1 pb-2">
+          <div
+            class="drawer-scroll-area numbered-sections flex-fill d-flex flex-column gap-3 overflow-y-auto pe-1 pb-2">
             <app-scene-rule-params-form #ruleParamsForm [camera]="ruleCam" [analytic]="selectedSceneRuleForEdit()"
               [initialScheduleId]="selectedSceneRuleScheduleId()" [hostFingerprint]="ruleDrawerHostFingerprint"
               [schedules]="schedules()" (openZonesEditor)="openCameraZonesEditor()"
@@ -860,16 +925,23 @@
       <h5 class="analytic-header-title mb-0 text-truncate">{{ cam?.name || 'Cámara' }} - {{ title }}</h5>
       @if (badgeId) {
       <div class="d-flex align-items-center mt-2">
-        <button type="button" class="analytic-id-badge d-inline-flex align-items-center gap-1"
+        <button type="button" class="analytic-id-badge d-inline-flex align-items-center"
           [class.copied-active]="copiedRowId() === badgeKey"
           (click)="copyRowContent(badgeId, badgeKey); $event.stopPropagation()" [title]="badgeTitle">
-          <span class="icon-svg icon-fingerprint badge-icon"></span>
-          @if (copiedRowId() === badgeKey) {
-          <span class="badge-feedback-text text-success fw-bold">¡Copiado!</span>
-          } @else {
-          <span class="badge-text font-monospace text-truncate">{{ badgeId }}</span>
-          <span class="icon-svg icon-copy badge-copy-icon"></span>
-          }
+          <span class="badge-copy-grid">
+            <span class="badge-main-layer d-inline-flex align-items-center gap-1"
+              [style.visibility]="copiedRowId() === badgeKey ? 'hidden' : 'visible'">
+              <span class="icon-svg icon-fingerprint badge-icon"></span>
+              <span class="badge-text font-monospace text-truncate">{{ badgeId }}</span>
+              <span class="icon-svg icon-copy badge-copy-icon"></span>
+            </span>
+            @if (copiedRowId() === badgeKey) {
+            <span class="badge-feedback-layer d-inline-flex align-items-center justify-content-center gap-1">
+              <span class="icon-svg icon-check badge-icon"></span>
+              <span class="badge-feedback-text fw-bold">¡Copiado!</span>
+            </span>
+            }
+          </span>
         </button>
       </div>
       }
@@ -877,7 +949,7 @@
   </div>
 </ng-template>
 
-<!-- Herramientas comunes de los lienzos: deshacer / rehacer, limpiar e indicador de estado -->
+<!-- Herramientas comunes de los lienzos: deshacer / rehacer e indicador de estado -->
 <ng-template #canvasTools let-canvas>
   @if (canvas.currentMode() !== 'view') {
   <div class="toolbar-group">
@@ -888,13 +960,6 @@
     <button type="button" class="btn-canvas-tool" [disabled]="!canvas.canRedo()" (click)="canvas.redo()"
       title="Rehacer (Ctrl+Shift+Z)">
       <span class="icon-svg icon-redo toolbar-icon"></span>
-    </button>
-  </div>
-
-  <div class="toolbar-group">
-    <button type="button" class="btn-canvas-tool btn-danger-tool" [disabled]="!canvas.canClear()"
-      (click)="canvas.clear()" title="Limpiar el lienzo">
-      <span class="icon-svg icon-trash toolbar-icon"></span>
     </button>
   </div>
   }

@@ -1,5 +1,10 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConfirmDeleteModalComponent } from '../confirm-delete-modal/confirm-delete-modal.component';
+import { EmptyStateComponent } from '../empty-state/empty-state.component';
+import { JsonCodeComponent } from '../json-code/json-code.component';
+import { PageHeaderComponent } from '../page-header/page-header.component';
 import { TooltipOverlayComponent } from './tooltip-overlay.component';
 
 describe('TooltipOverlayComponent', () => {
@@ -113,6 +118,49 @@ describe('TooltipOverlayComponent', () => {
     window.dispatchEvent(new Event('scroll'));
 
     expect(overlay.classList.contains('is-visible')).toBe(false);
+  });
+
+  it('strips host title attribute on shared components that use title as content input', async () => {
+    @Component({
+      standalone: true,
+      imports: [
+        PageHeaderComponent,
+        EmptyStateComponent,
+        ConfirmDeleteModalComponent,
+        JsonCodeComponent
+      ],
+      template: `
+        <app-page-header title="Dashboards"></app-page-header>
+        <app-empty-state title="Sin resultados"></app-empty-state>
+        <app-confirm-delete-modal [show]="true" title="Eliminar nodo"></app-confirm-delete-modal>
+        <app-json-code [collapsible]="true" title="Ver detalle"></app-json-code>
+      `
+    })
+    class HostComponentsWithTitleInput {}
+
+    const hostFixture = TestBed.createComponent(HostComponentsWithTitleInput);
+    hostFixture.detectChanges();
+
+    const root = hostFixture.nativeElement as HTMLElement;
+    const pageHeader = root.querySelector('app-page-header') as HTMLElement;
+    const heading = pageHeader.querySelector('h2') as HTMLElement;
+    const emptyState = root.querySelector('app-empty-state') as HTMLElement;
+    const confirmModal = root.querySelector('app-confirm-delete-modal') as HTMLElement;
+    const jsonCode = root.querySelector('app-json-code') as HTMLElement;
+
+    expect(heading.textContent?.trim()).toBe('Dashboards');
+    expect(pageHeader.hasAttribute('title')).toBe(false);
+    expect(emptyState.hasAttribute('title')).toBe(false);
+    expect(confirmModal.hasAttribute('title')).toBe(false);
+    expect(jsonCode.hasAttribute('title')).toBe(false);
+
+    heading.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    vi.advanceTimersByTime(300);
+
+    const overlay = fixture.nativeElement.querySelector('.app-tooltip-overlay') as HTMLElement;
+    expect(overlay.classList.contains('is-visible')).toBe(false);
+
+    hostFixture.destroy();
   });
 });
 

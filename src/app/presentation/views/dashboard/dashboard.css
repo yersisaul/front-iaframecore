@@ -304,101 +304,20 @@
   user-select: none;
 }
 
-/* Fila de especificación/metadato con copiado idéntico al estándar del sistema (cámaras y nodos) */
-.spec-row {
-  display: flex;
-  align-items: center;
-  padding: 4px 8px;
-  border-radius: 6px;
-  transition: background 0.15s ease, border-color 0.15s ease;
+/* Fila de URL en tarjetas de dashboard: hereda .spec-row / .copied-* de src/styles.css */
+.dashboard-browser-card .spec-row {
+  padding: 3px 8px;
   gap: 8px;
-  min-width: 0;
-  cursor: pointer;
-  height: 28px;
-  min-height: 28px;
-  box-sizing: border-box;
-  position: relative;
 }
 
-.spec-row:hover {
-  background: var(--primary-light, rgba(43, 127, 255, 0.12));
-}
-
-.spec-lbl {
-  font-size: 0.67rem;
-  color: var(--text-muted, #64748b);
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.spec-val {
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--text-secondary, #334155);
-  height: 22px;
-  line-height: 22px;
-  display: inline-flex;
-  align-items: center;
-}
-
-.spec-val-container {
-  overflow: hidden;
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
+.dashboard-browser-card .spec-val-container {
+  max-width: none;
   justify-content: flex-start;
   text-align: left;
 }
 
-.spec-val-scrollable {
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--text-secondary, #334155);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-  display: block;
+.dashboard-browser-card .spec-val-scrollable {
   text-align: left;
-}
-
-.copied-flash {
-  animation: spec-flash-green 0.8s ease-out;
-}
-
-.copied-badge {
-  animation: spec-pop-in 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.2) forwards;
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  line-height: 22px;
-  font-size: 0.82rem;
-  letter-spacing: 0.03em;
-}
-
-@keyframes spec-flash-green {
-  0% {
-    background-color: rgba(16, 185, 129, 0.18);
-  }
-
-  100% {
-    background-color: transparent;
-  }
-}
-
-@keyframes spec-pop-in {
-  0% {
-    transform: scale(0.85);
-    opacity: 0;
-  }
-
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
 }
 
 /* ══════════════════════════════════════════════════════
@@ -425,7 +344,7 @@
   position: fixed !important;
   inset: 0 !important;
   z-index: 9999 !important;
-  background-color: var(--bg-primary, #0f172a);
+  background-color: var(--bg-primary, #171717);
   padding: 0 !important;
   margin: 0 !important;
   max-width: 100vw !important;
@@ -680,7 +599,7 @@
 .modal-backdrop-custom {
   position: fixed;
   inset: 0;
-  background-color: var(--bg-backdrop, rgba(15, 23, 42, 0.45));
+  background-color: var(--bg-backdrop, rgba(0, 0, 0, 0.5));
   backdrop-filter: blur(0.35rem);
   -webkit-backdrop-filter: blur(0.35rem);
   z-index: 2000;
@@ -731,10 +650,27 @@
   width: 100%;
 }
 
+.modal-body-custom input.form-control {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
+  padding: 0 0.75rem;
+  border-radius: 0.625rem;
+  font-size: 0.8rem;
+}
+
+.modal-body-custom textarea.form-control {
+  border-radius: 0.625rem;
+  font-size: 0.8rem;
+}
+
 .modal-footer-custom button {
   flex: 1 !important;
-  min-height: 2.625rem !important;
-  font-size: 0.88rem !important;
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem) !important;
+  min-height: var(--control-height, 2.125rem) !important;
+  padding: 0 1rem !important;
+  font-size: 0.82rem !important;
   font-weight: 600 !important;
   border-radius: 0.5rem !important;
   display: inline-flex !important;

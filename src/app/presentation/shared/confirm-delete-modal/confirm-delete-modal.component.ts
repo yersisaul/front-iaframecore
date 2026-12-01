@@ -6,7 +6,8 @@ import { CommonModule } from '@angular/common';
   standalone: true,
   imports: [CommonModule],
   templateUrl: './confirm-delete-modal.component.html',
-  styleUrl: './confirm-delete-modal.component.css'
+  styleUrl: './confirm-delete-modal.component.css',
+  host: { '[attr.title]': 'null' }
 })
 export class ConfirmDeleteModalComponent {
   @Input() show: boolean = false;

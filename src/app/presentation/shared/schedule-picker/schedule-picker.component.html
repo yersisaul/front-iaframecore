@@ -1,33 +1,92 @@
-@if (items().length === 0) {
-<div class="schedule-empty-banner">
-  <span class="schedule-empty-icon-bubble" aria-hidden="true">
-    <span class="icon-svg icon-clock"></span>
+@if (selectedItem(); as item) {
+<div class="schedule-bento-card freq-{{ item.schedule.frequency || 'none' }}"
+  [class.schedule-bento-card--desactivado]="!item.isActive"
+  role="button" tabindex="0" title="Quitar este horario"
+  (click)="clearSelection($event)"
+  (keydown.enter)="clearSelection($event)"
+  (keydown.space)="$event.preventDefault(); clearSelection($event)">
+  <span class="schedule-bento-icon" aria-hidden="true">
+    <span class="icon-svg icon-calendar"></span>
   </span>
-  <p class="schedule-empty-title">Sin horarios registrados</p>
-  <p class="schedule-empty-subtitle">
-    No hay restricciones horarias creadas en este nodo. {{ subject() }} ejecutará de forma continua.
-  </p>
+  <div class="schedule-bento-info">
+    <span class="schedule-bento-name">{{ item.schedule.name }}</span>
+    <span class="schedule-bento-meta">
+      <span class="icon-svg icon-clock" aria-hidden="true"></span>
+      <span>{{ item.time }}</span>
+      <span class="schedule-bento-sep" aria-hidden="true">·</span>
+      <span class="schedule-bento-date">{{ item.date }}</span>
+    </span>
+  </div>
+  <div class="schedule-bento-end">
+    @if (!item.isActive) {
+    <span class="schedule-bento-pill schedule-bento-status">Desactivado</span>
+    } @else if (item.schedule.frequency) {
+    <span class="schedule-bento-pill schedule-bento-freq">{{ item.schedule.frequency | titlecase }}</span>
+    }
+    <span class="schedule-bento-pill schedule-bento-remove" aria-hidden="true">
+      <span class="icon-svg icon-trash"></span>
+      Quitar
+    </span>
+  </div>
 </div>
 } @else {
-<div class="schedule-list" role="radiogroup" aria-label="Horarios disponibles">
-  @for (item of items(); track item.schedule.id) {
-  @let isSelected = selectedId() === item.schedule.id;
-  <div class="schedule-chip-item" role="radio" tabindex="0" [attr.aria-checked]="isSelected"
-    [class.is-selected]="isSelected" (click)="toggle(item.schedule.id)" (keydown.enter)="toggle(item.schedule.id)"
-    (keydown.space)="$event.preventDefault(); toggle(item.schedule.id)">
-    <span class="schedule-radio" aria-hidden="true">
-      <span class="icon-svg icon-check"></span>
+<span class="schedule-continuous-note">
+  <span class="icon-svg icon-clock" aria-hidden="true"></span>
+  <span>{{ continuousNotice() }}</span>
+</span>
+<div class="schedule-add-wrapper">
+  <button type="button" class="btn-add-schedule-dashed" [attr.aria-expanded]="isOpen()"
+    (click)="toggleDropdown($event)">
+    <span class="btn-add-schedule-icon" aria-hidden="true">
+      <span class="icon-svg icon-plus"></span>
     </span>
-    <span class="schedule-info">
-      <span class="schedule-name" [title]="item.schedule.name">{{ item.schedule.name }}</span>
-      <span class="schedule-meta">
-        <span class="icon-svg icon-clock" aria-hidden="true"></span>
-        <span>{{ item.time }}</span>
-        <span class="schedule-meta-sep" aria-hidden="true">·</span>
-        <span class="schedule-meta-date">{{ item.date }}</span>
-      </span>
-    </span>
-    <span class="schedule-freq-pill">{{ item.schedule.frequency || 'Programado' }}</span>
+    <span class="btn-add-schedule-label">Añadir Horario</span>
+    <span class="icon-svg icon-chevron-down btn-add-schedule-chevron" aria-hidden="true"></span>
+  </button>
+
+  @if (isOpen()) {
+  <div class="add-schedule-dropdown-menu shadow" [class.open-downward]="openDownward()" role="listbox"
+    aria-label="Horarios disponibles" (click)="$event.stopPropagation()">
+    <div class="dropdown-header-bar">
+      <div class="dropdown-header-title">
+        <span class="icon-svg icon-calendar" aria-hidden="true"></span>
+        <span>Asociar Horario</span>
+      </div>
+      <span class="dropdown-header-count">{{ availableItems().length }}</span>
+    </div>
+
+    <div class="dropdown-items-list">
+      @for (item of availableItems(); track item.schedule.id) {
+      <div class="add-schedule-dropdown-item freq-{{ item.schedule.frequency || 'none' }}" role="option" tabindex="0"
+        (click)="selectSchedule(item.schedule.id, $event)"
+        (keydown.enter)="selectSchedule(item.schedule.id, $event)"
+        (keydown.space)="$event.preventDefault(); selectSchedule(item.schedule.id, $event)">
+        <span class="dropdown-item-icon" aria-hidden="true">
+          <span class="icon-svg icon-calendar"></span>
+        </span>
+        <div class="dropdown-item-info">
+          <span class="item-name" [title]="item.schedule.name">{{ item.schedule.name }}</span>
+          <span class="item-meta">
+            <span class="icon-svg icon-clock" aria-hidden="true"></span>
+            <span>{{ item.time }}</span>
+            <span class="item-meta-sep" aria-hidden="true">·</span>
+            <span class="item-meta-date">{{ item.date }}</span>
+          </span>
+        </div>
+        @if (item.schedule.frequency) {
+        <span class="dropdown-item-freq">{{ item.schedule.frequency | titlecase }}</span>
+        }
+      </div>
+      } @empty {
+      <div class="dropdown-empty-state">
+        <span class="dropdown-empty-icon" aria-hidden="true">
+          <span class="icon-svg icon-clock"></span>
+        </span>
+        <span class="dropdown-empty-title">Sin horarios activos</span>
+        <span class="dropdown-empty-hint">Créalos desde la sección Horarios en el menú lateral.</span>
+      </div>
+      }
+    </div>
   </div>
   }
 </div>

@@ -41,6 +41,7 @@ export interface ProposalDraft {
   proposal: CompiledProposal;
   editableNombre: string;
   editableReactivationMin: number;
+  editableMetadatos: boolean;
   isSubmitting: boolean;
   submitError: string | null;
   isSavingTemplate: boolean;

@@ -28,10 +28,13 @@
 }
 
 .calendar-trigger-btn {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
   background: var(--bg-calendar-trigger, var(--bg-surface, #ffffff));
   border: 1px solid var(--border-calendar-trigger, var(--border-color, #e2e8f0));
   border-radius: 8px;
-  padding: 0.45rem 0.75rem;
+  padding: 0 0.75rem;
   font-size: 0.8rem;
   color: var(--text-calendar-trigger, var(--text-primary, #0f172a));
   text-align: left;

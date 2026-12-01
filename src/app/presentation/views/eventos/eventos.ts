@@ -13,7 +13,6 @@ import { SidebarService } from '../../../core/services/sidebar.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
 import { EventFilters, EventRecord, defaultEventFilters, isExcludedEventAnalytic } from '../../../core/domain/entities/event.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
-import { copyToClipboard as utilCopyToClipboard } from '../../../core/utils/clipboard.util';
 import { EventDetailModalComponent } from '../../shared/event-detail-modal/event-detail-modal.component';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
 import { PaginationControlsComponent, computeVisiblePages } from '../../shared/pagination-controls/pagination-controls.component';
@@ -343,9 +342,6 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
   readonly zoomBgY = signal<number>(0);
   readonly zoomBgWidth = signal<number>(0);
   readonly zoomBgHeight = signal<number>(0);
-
-  // Event Detail Panel — copy-to-clipboard feedback
-  readonly copiedField = signal<string | null>(null);
 
   // Calendar State
   readonly activeCalendarField = signal<'desde' | 'hasta' | null>(null);
@@ -1029,14 +1025,6 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
   }
 
   // --- Event Detail Panel Helpers ---
-
-  copyToClipboard(text: string, field: string): void {
-    if (!text) return;
-    utilCopyToClipboard(text).then(() => {
-      this.copiedField.set(field);
-      setTimeout(() => this.copiedField.set(null), 2000);
-    }).catch(err => this.logger.error('Error al copiar:', err));
-  }
 
   hasLocation(record: EventRecord): boolean {
     if (!record) return false;

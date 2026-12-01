@@ -155,9 +155,11 @@ describe('AnalyticCommandTerminalComponent', () => {
     fixture.detectChanges();
     expect(writeText).toHaveBeenCalledWith('corr-c1');
     expect(el.querySelector('.cmd-corr .cmd-mini')?.textContent?.trim()).toBe('Copiado ✓');
+    expect(el.querySelector('.cmd-corr .cmd-mini')?.classList.contains('is-copied')).toBe(true);
     vi.advanceTimersByTime(2000);
     fixture.detectChanges();
     expect(el.querySelector('.cmd-corr .cmd-mini')?.textContent?.trim()).toBe('Copiar ID');
+    expect(el.querySelector('.cmd-corr .cmd-mini')?.classList.contains('is-copied')).toBe(false);
   });
 
   it('shows empty and error states, and retries from the error', () => {

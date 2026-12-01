@@ -96,13 +96,15 @@ export function formatElapsedMmSs(totalSeconds: number): string {
 export function mapProposalsToDrafts(
   propuestas: ReadonlyArray<CompiledProposal> | null | undefined,
   forEdit: boolean,
-  fallbackNombre: string
+  fallbackNombre: string,
+  defaultMetadatos = false
 ): ProposalDraft[] {
   return (propuestas || []).map((proposal, index) => ({
     index,
     proposal,
     editableNombre: (proposal.nombre || (forEdit ? fallbackNombre : '') || '').slice(0, SCENE_RULE_LIMITS.nameMax),
     editableReactivationMin: clampSceneRuleReactivation(proposal.tiempo_reactivacion_min),
+    editableMetadatos: defaultMetadatos,
     isSubmitting: false,
     submitError: null,
     isSavingTemplate: false,

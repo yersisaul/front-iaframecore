@@ -7,7 +7,7 @@
   <div class="alert-modal-card d-flex flex-column rounded-4" (click)="onCardClick($event)">
 
     <!-- Cabecera del Modal -->
-    <div class="alert-modal-header p-4 pb-0 d-flex flex-column gap-3">
+    <div class="alert-modal-header p-4 pb-0 d-flex flex-column gap-2">
       <div class="d-flex align-items-start justify-content-between gap-3">
         <div class="d-flex align-items-center gap-3">
           <span class="icon-svg icon-warning flex-shrink-0"
@@ -42,20 +42,29 @@
         </div>
 
         @if (currentSelectedHost()?.fingerprint; as hostFp) {
-        <span class="badge-fp-copy font-monospace d-inline-flex align-items-center gap-2 cursor-pointer"
+        <span class="badge-fp-copy font-monospace d-inline-flex align-items-center cursor-pointer"
+          [class.copied-flash]="copiedAlertId() === hostFp"
           (click)="copyAlertId(hostFp, $event)" [title]="'Clic para copiar fingerprint: ' + hostFp">
-          <span class="icon-svg icon-fingerprint" style="width: 13px; height: 13px;"></span>
-          <span>{{ hostFp }}</span>
-          @if (copiedAlertId() === hostFp) {
-          <span class="text-success fw-bold ms-1">¡Copiado!</span>
-          }
+          <span class="badge-fp-copy-grid">
+            <span class="badge-fp-main d-inline-flex align-items-center gap-2"
+              [style.visibility]="copiedAlertId() === hostFp ? 'hidden' : 'visible'">
+              <span class="icon-svg icon-fingerprint" style="width: 13px; height: 13px;"></span>
+              <span>{{ hostFp }}</span>
+            </span>
+            @if (copiedAlertId() === hostFp) {
+            <span class="badge-fp-copied d-inline-flex align-items-center justify-content-center gap-1 fw-bold">
+              <span class="icon-svg icon-check" style="width: 12px; height: 12px;"></span>
+              <span>¡Copiado!</span>
+            </span>
+            }
+          </span>
         </span>
         }
       </div>
     </div>
 
     <!-- Barra de Filtros Internos del Modal (Con Contadores Integrados y Bordes Definidos) -->
-    <div class="alert-modal-filters-bar px-4 py-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div class="alert-modal-filters-bar px-4 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
       <div class="d-flex flex-wrap align-items-center gap-2">
         <!-- 1. Filtro Estado de Resolución (Segmented Control / Toggle) -->
         <div class="btn-group btn-group-sm alert-filter-segmented" role="group" aria-label="Filtro de resolución">
@@ -123,17 +132,17 @@
 
       <!-- Estado de Carga (Skeletons) -->
       @if (alertService.isLoading()) {
-      <div class="d-flex flex-column gap-3">
+      <div class="d-flex flex-column gap-2">
         @for (i of [1, 2, 3, 4]; track i) {
-        <div class="alert-skeleton-card p-4 rounded-4 d-flex flex-column gap-3">
+        <div class="alert-skeleton-card rounded-3 d-flex flex-column gap-2">
           <div class="d-flex align-items-center justify-content-between">
             <div class="d-flex align-items-center gap-2">
-              <div class="skeleton-pill" style="width: 120px; height: 20px;"></div>
-              <div class="skeleton-pill" style="width: 70px; height: 20px;"></div>
+              <div class="skeleton-pill" style="width: 120px; height: 16px;"></div>
+              <div class="skeleton-pill" style="width: 60px; height: 14px;"></div>
             </div>
-            <div class="skeleton-pill" style="width: 140px; height: 16px;"></div>
+            <div class="skeleton-pill" style="width: 140px; height: 14px;"></div>
           </div>
-          <div class="skeleton-line" style="width: 85%; height: 14px;"></div>
+          <div class="skeleton-line" style="width: 85%; height: 11px;"></div>
         </div>
         }
       </div>
@@ -155,14 +164,14 @@
 
       <!-- Lista de Alertas -->
       @else if (filteredAlerts().length > 0) {
-      <div class="alerts-cards-list d-flex flex-column gap-3">
+      <div class="alerts-cards-list d-flex flex-column gap-2">
         @for (alert of filteredAlerts(); track alert.id) {
-        <div class="alert-item-card p-4 rounded-4 d-flex flex-column gap-2"
+        <div class="alert-item-card rounded-3 d-flex flex-column"
           [class.card-critical]="alert.severity === 'critical'" [class.card-warning]="alert.severity === 'warning'"
           [class.card-info]="alert.severity === 'info'" [class.card-resolved]="alert.isResolved">
 
           <!-- Fila 1: Tipo + Badge de Severidad + Nodo(s) (Izquierda) | Rango de Fechas & Estado (Derecha) -->
-          <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div class="d-flex flex-wrap align-items-center gap-2">
               <!-- Tipo de Alerta: Título Tipográfico Diseñado -->
               <span class="alert-type-title">{{ alert.typeLabel }}</span>
@@ -176,21 +185,19 @@
               <!-- Badge de Nodos Afectados (Si es incidencia global/múltiple o nodo individual) -->
               @if (!alertService.activeHostFilter()) {
               @if (alert.fingerprintHost) {
-              <span class="badge rounded-pill bg-body-secondary text-body-secondary font-monospace"
-                style="font-size: 0.68rem; padding: 2px 7px;">
+              <span class="badge rounded-pill bg-body-secondary text-body-secondary font-monospace alert-node-badge">
                 <span class="icon-svg icon-nodos me-1" style="width: 10px; height: 10px;"></span>
                 {{ getHostName(alert.fingerprintHost) }}
               </span>
               } @else if (getAlertAffectedFingerprints(alert).length > 1) {
-              <span class="badge rounded-pill bg-danger-subtle text-danger font-monospace"
-                style="font-size: 0.68rem; padding: 2px 7px;" [title]="getAlertAffectedFingerprints(alert).join(', ')">
+              <span class="badge rounded-pill bg-danger-subtle text-danger font-monospace alert-node-badge"
+                [title]="getAlertAffectedFingerprints(alert).join(', ')">
                 <span class="icon-svg icon-nodos me-1" style="width: 10px; height: 10px;"></span>
                 {{ getAlertAffectedFingerprints(alert).length }} nodos afectados
               </span>
               }
               } @else if (!alert.fingerprintHost && getAlertAffectedFingerprints(alert).length > 1) {
-              <span class="badge rounded-pill bg-danger-subtle text-danger font-monospace"
-                style="font-size: 0.68rem; padding: 2px 7px;">
+              <span class="badge rounded-pill bg-danger-subtle text-danger font-monospace alert-node-badge">
                 Incidencia global ({{ getAlertAffectedFingerprints(alert).length }} nodos)
               </span>
               }
@@ -212,10 +219,8 @@
             </div>
           </div>
 
-          <!-- Fila 2: Mensaje de la Alerta -->
-          <div class="alert-message-text text-body fw-medium lh-base pt-1" style="font-size: 0.88rem;">
-            {{ alert.message }}
-          </div>
+          <!-- Fila 2: Mensaje de la Alerta (estilo subtítulo compacto) -->
+          <div class="alert-message-text">{{ alert.message }}</div>
 
         </div>
         }
@@ -251,7 +256,7 @@
     </div>
 
     <!-- Pie del Modal (Sin Líneas Divisoras) -->
-    <div class="alert-modal-footer px-4 py-3 d-flex align-items-center justify-content-between">
+    <div class="alert-modal-footer px-4 py-2 d-flex align-items-center justify-content-between">
       <span class="text-muted small" style="font-size: 0.78rem;">
         Mostrando <strong>{{ filteredAlerts().length }}</strong> de <strong>{{ scopedAlerts().length }}</strong>
         alertas

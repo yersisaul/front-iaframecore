@@ -282,20 +282,45 @@ describe('CameraDetailDrawerComponent - Fase 1 Reglas de Escena y Compatibilidad
     expect(sceneRuleRepoMock.getCameraZonesStatus).toHaveBeenCalledWith('cam-100');
   });
 
-  it('should show Crear Regla, Crear Analítica and clickable Zonas spec row respecting permissions', () => {
+  it('should show Editar Zonas / Crear Zona right-aligned beside Crear Regla and Crear Analítica, and make Zonas row copiable with Cámaras/Nodos badge style', () => {
     openDrawerWithCamera();
 
     const hostEl: HTMLElement = fixture.nativeElement;
-    expect(hostEl.querySelector('.btn-drawer-create-rule')?.textContent).toContain('Crear Regla');
-    expect(hostEl.querySelector('.btn-drawer-create-analytic')?.textContent).toContain('Crear Analítica');
+    const actionsRow = hostEl.querySelector('.ai-header-actions') as HTMLElement;
+    expect(actionsRow.classList.contains('justify-content-end')).toBe(true);
+    expect(actionsRow.classList.contains('ms-auto')).toBe(true);
+
+    const zonesBtn = actionsRow.querySelector('.btn-drawer-create-zones') as HTMLButtonElement | null;
+    const ruleBtn = actionsRow.querySelector('.btn-drawer-create-rule') as HTMLButtonElement | null;
+    const analyticBtn = actionsRow.querySelector('.btn-drawer-create-analytic') as HTMLButtonElement | null;
+
+    expect(zonesBtn).not.toBeNull();
+    expect(zonesBtn?.textContent).toContain('Editar Zonas');
+    expect(ruleBtn?.textContent).toContain('Crear Regla');
+    expect(analyticBtn?.textContent).toContain('Crear Analítica');
+    expect(
+      Boolean(zonesBtn!.compareDocumentPosition(ruleBtn!) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ).toBe(true);
 
     const zonesRow = hostEl.querySelector('.scene-zones-spec-row') as HTMLElement;
     expect(zonesRow).not.toBeNull();
     expect(zonesRow.textContent).toContain('1 zona');
-    expect(zonesRow.getAttribute('role')).toBe('button');
-    expect(zonesRow.classList.contains('is-readonly')).toBe(false);
+    expect(zonesRow.classList.contains('is-informative')).toBe(false);
 
+    const copySpy = vi.spyOn(component, 'copyRowContent').mockImplementation(() => {
+      component.copiedRowId.set('cam-100-drawer-zones');
+    });
     zonesRow.click();
+    fixture.detectChanges();
+
+    expect(component.showSceneZonesDrawer()).toBe(false);
+    expect(copySpy).toHaveBeenCalledWith('1 zona', 'cam-100-drawer-zones');
+    expect(zonesRow.classList.contains('copied-flash')).toBe(true);
+    const badge = zonesRow.querySelector('.copied-badge') as HTMLElement | null;
+    expect(badge?.textContent?.trim()).toBe('¡Copiado!');
+    expect(badge?.getAttribute('style')).toBeNull();
+
+    zonesBtn!.click();
     fixture.detectChanges();
     expect(component.showSceneZonesDrawer()).toBe(true);
     component.closeSceneZonesDrawer();
@@ -303,21 +328,27 @@ describe('CameraDetailDrawerComponent - Fase 1 Reglas de Escena y Compatibilidad
 
     permissionOverrides.set({
       'Analíticas.crear': false,
+      'Cámaras.editar': true
+    });
+    fixture.detectChanges();
+
+    expect(hostEl.querySelector('.btn-drawer-create-zones')).not.toBeNull();
+    expect(hostEl.querySelector('.btn-drawer-create-rule')).toBeNull();
+    expect(hostEl.querySelector('.btn-drawer-create-analytic')).toBeNull();
+
+    permissionOverrides.set({
+      'Analíticas.crear': false,
       'Cámaras.editar': false
     });
     fixture.detectChanges();
 
+    expect(hostEl.querySelector('.ai-header-actions')).toBeNull();
+    expect(hostEl.querySelector('.btn-drawer-create-zones')).toBeNull();
     expect(hostEl.querySelector('.btn-drawer-create-rule')).toBeNull();
     expect(hostEl.querySelector('.btn-drawer-create-analytic')).toBeNull();
-    expect(zonesRow.getAttribute('role')).toBeNull();
-    expect(zonesRow.classList.contains('is-readonly')).toBe(true);
-
-    zonesRow.click();
-    fixture.detectChanges();
-    expect(component.showSceneZonesDrawer()).toBe(false);
   });
 
-  it('should disable Crear Regla with an explanatory title while the camera has no zones, and enable it once a zone exists', () => {
+  it('should show Crear Zona and disable Crear Regla while the camera has no zones, then switch to Editar Zonas once a zone exists', () => {
     const noZonesCamera: Camera = {
       ...baseCamera,
       sceneZones: { ...baseCamera.sceneZones!, zonas: [] }
@@ -326,8 +357,11 @@ describe('CameraDetailDrawerComponent - Fase 1 Reglas de Escena y Compatibilidad
     openDrawerWithCamera(noZonesCamera);
 
     const hostEl: HTMLElement = fixture.nativeElement;
+    const zonesBtn = hostEl.querySelector('.btn-drawer-create-zones') as HTMLButtonElement;
     const btn = hostEl.querySelector('.btn-drawer-create-rule') as HTMLButtonElement;
     const wrapper = hostEl.querySelector('.create-rule-btn-wrapper') as HTMLElement;
+    expect(zonesBtn.textContent).toContain('Crear Zona');
+    expect(zonesBtn.classList.contains('is-empty')).toBe(true);
     expect(btn.disabled).toBe(true);
     expect(wrapper.getAttribute('title')).toContain('al menos una zona');
 
@@ -338,6 +372,8 @@ describe('CameraDetailDrawerComponent - Fase 1 Reglas de Escena y Compatibilidad
     fixture.componentRef.setInput('camera', baseCamera);
     fixture.detectChanges();
 
+    expect(zonesBtn.textContent).toContain('Editar Zonas');
+    expect(zonesBtn.classList.contains('is-empty')).toBe(false);
     expect(btn.disabled).toBe(false);
     expect(wrapper.getAttribute('title')).not.toContain('al menos una zona');
   });
@@ -521,7 +557,8 @@ describe('CameraDetailDrawerComponent - Fase 1 Reglas de Escena y Compatibilidad
     const toolbar = hostEl.querySelector('.zones-header-toolbar') as HTMLElement;
     expect(toolbar).not.toBeNull();
     expect(toolbar.textContent).not.toContain('Preset A-B-C-D');
-    expect(toolbar.querySelectorAll('.btn-canvas-tool').length).toBe(4);
+    expect(toolbar.querySelectorAll('.btn-canvas-tool').length).toBe(3);
+    expect(toolbar.querySelector('button[title="Limpiar el lienzo"]')).toBeNull();
     expect(hostEl.textContent).toContain('Acceso Peatonal - Zonas de Escena');
 
     // Escape limpia selección activa del lienzo primero antes de cerrar el modal
@@ -549,6 +586,7 @@ describe('CameraDetailDrawerComponent - Fase 1 Reglas de Escena y Compatibilidad
     const recaptureBtn = hostEl.querySelector('.canvas-header-toolbar button[title="Recapturar imagen de la cámara"]') as HTMLButtonElement | null;
     expect(recaptureBtn).not.toBeNull();
     expect(recaptureBtn?.querySelector('.icon-refresh')).not.toBeNull();
+    expect(hostEl.querySelector('.canvas-header-toolbar button[title="Limpiar el lienzo"]')).toBeNull();
 
     const frameCapture = TestBed.inject(CameraFrameCaptureService);
     const recaptureSpy = vi.spyOn(frameCapture, 'captureLiveFrame');
@@ -786,6 +824,114 @@ describe('CameraDetailDrawerComponent - Fase 1 Reglas de Escena y Compatibilidad
       expect(card.querySelector('.schedule-bento-remove')).toBeNull();
       card.click();
       expect(toggle).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('botón y popover contextual «Añadir Horario» en tarjeta expandida sin horario', () => {
+    const activeSchedule = {
+      id: 'sched-active-1',
+      name: 'Horario Nocturno',
+      hostFingerprint: 'HOST-1',
+      analyticIds: [],
+      start: new Date(2026, 10, 25, 20, 0),
+      end: new Date(2026, 10, 30, 6, 0),
+      frequency: 'diario',
+      status: 'activo'
+    };
+
+    const inactiveSchedule = {
+      ...activeSchedule,
+      id: 'sched-inactive-1',
+      name: 'Horario Inactivo',
+      status: 'inactivo'
+    };
+
+    function expandAnalyticWithoutSchedules(schedules: any[] = [activeSchedule, inactiveSchedule]): HTMLElement {
+      analyticServiceMock.analytics.set([traditionalAnalytic]);
+      scheduleServiceMock.schedules.set(schedules);
+      openDrawerWithCamera();
+      component.toggleAnalyticDetails(traditionalAnalytic.id);
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('.analytic-details-expanded') as HTMLElement;
+    }
+
+    it('muestra el botón punteado «Añadir Horario» sin <app-custom-select> ni enlace «Gestionar Horarios»', () => {
+      const detailsEl = expandAnalyticWithoutSchedules();
+      const addBtn = detailsEl.querySelector('.btn-add-schedule-dashed') as HTMLButtonElement | null;
+
+      expect(addBtn).not.toBeNull();
+      expect(addBtn?.textContent).toContain('Añadir Horario');
+      expect(detailsEl.querySelector('app-custom-select')).toBeNull();
+      expect(detailsEl.querySelector('.add-schedule-dropdown-menu')).toBeNull();
+      expect(detailsEl.querySelector('.dropdown-manage-link')).toBeNull();
+    });
+
+    it('al hacer clic abre .add-schedule-dropdown-menu con cabecera, contador, horarios activos con franja y frecuencia, y sin «Gestionar Horarios»', () => {
+      const detailsEl = expandAnalyticWithoutSchedules();
+      const addBtn = detailsEl.querySelector('.btn-add-schedule-dashed') as HTMLButtonElement;
+
+      addBtn.click();
+      fixture.detectChanges();
+
+      const menu = detailsEl.querySelector('.add-schedule-dropdown-menu') as HTMLElement | null;
+      expect(menu).not.toBeNull();
+      expect(menu?.querySelector('.dropdown-header-title')?.textContent?.trim()).toBe('Asociar Horario');
+      expect(menu?.querySelector('.dropdown-header-count')?.textContent?.trim()).toBe('1');
+      expect(menu?.querySelector('.dropdown-manage-link')).toBeNull();
+
+      const items = Array.from(menu!.querySelectorAll('.add-schedule-dropdown-item'));
+      expect(items.length).toBe(1);
+      expect(items[0].classList.contains('freq-diario')).toBe(true);
+      expect(items[0].querySelector('.item-name')?.textContent?.trim()).toBe('Horario Nocturno');
+      expect(items[0].querySelector('.item-meta')?.textContent).toContain('20:00 a 06:00');
+      expect(items[0].querySelector('.dropdown-item-freq')?.textContent?.trim()).toBe('Diario');
+    });
+
+    it('sin horarios activos disponibles muestra el estado vacío estético sin enlace de navegación', () => {
+      const detailsEl = expandAnalyticWithoutSchedules([inactiveSchedule]);
+      (detailsEl.querySelector('.btn-add-schedule-dashed') as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      const menu = detailsEl.querySelector('.add-schedule-dropdown-menu') as HTMLElement | null;
+      expect(menu).not.toBeNull();
+      expect(menu?.querySelector('.dropdown-header-count')?.textContent?.trim()).toBe('0');
+      expect(menu?.querySelector('.dropdown-empty-state')).not.toBeNull();
+      expect(menu?.querySelector('.dropdown-empty-title')?.textContent?.trim()).toBe('Sin horarios activos');
+      expect(menu?.querySelector('.dropdown-manage-link')).toBeNull();
+    });
+
+    it('al seleccionar un horario del menú llama a setAnalyticAssociation y cierra el popover', () => {
+      const detailsEl = expandAnalyticWithoutSchedules([activeSchedule]);
+      (detailsEl.querySelector('.btn-add-schedule-dashed') as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      const item = detailsEl.querySelector('.add-schedule-dropdown-item') as HTMLElement;
+      item.click();
+      fixture.detectChanges();
+
+      expect(scheduleServiceMock.setAnalyticAssociation).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'sched-active-1' }),
+        traditionalAnalytic.id,
+        true
+      );
+      expect(component.activeAddScheduleDropdown()).toBeNull();
+      expect(detailsEl.querySelector('.add-schedule-dropdown-menu')).toBeNull();
+    });
+
+    it('al pulsar Escape con el menú abierto cierra el popover sin cerrar el drawer', () => {
+      const closeDrawerSpy = vi.spyOn(component, 'closeDrawer');
+      const detailsEl = expandAnalyticWithoutSchedules([activeSchedule]);
+      (detailsEl.querySelector('.btn-add-schedule-dashed') as HTMLButtonElement).click();
+      fixture.detectChanges();
+
+      expect(detailsEl.querySelector('.add-schedule-dropdown-menu')).not.toBeNull();
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+
+      expect(component.activeAddScheduleDropdown()).toBeNull();
+      expect(detailsEl.querySelector('.add-schedule-dropdown-menu')).toBeNull();
+      expect(closeDrawerSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -1350,7 +1496,7 @@ describe('CameraDetailDrawerComponent - Fase 1 Reglas de Escena y Compatibilidad
       expect(fieldErr.getAttribute('title')).toBe(msg);
       // Aparece en la misma columna del campo «Tiempo de Permanencia», justo tras su control
       expect(fieldErr.previousElementSibling?.tagName.toLowerCase()).toBe('app-metric-input');
-      expect(fieldErr.closest('.col-6')?.textContent).toContain('Tiempo');
+      expect(fieldErr.closest('.col-4')?.textContent).toContain('Tiempo');
       expect(host.querySelector('.right-column-container > .app-alert')).toBeNull();
 
       // Al cambiar el formulario, el error del servidor desaparece

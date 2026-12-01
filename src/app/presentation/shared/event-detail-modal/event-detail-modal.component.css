@@ -4,7 +4,7 @@
 .event-detail-backdrop {
   position: fixed;
   inset: 0;
-  background-color: rgba(15, 23, 42, 0.7);
+  background-color: rgba(0, 0, 0, 0.7);
   backdrop-filter: blur(1rem);
   -webkit-backdrop-filter: blur(1rem);
   z-index: 1040;
@@ -369,26 +369,9 @@
   background-color: currentColor;
 }
 
-/* Specs List & Spec Row (Estilo idéntico a CameraDetailDrawer) */
-.specs-list {
-  padding-top: 0.25rem;
-  margin-top: 0.15rem;
-}
-
-.spec-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 8px;
-  border-radius: 6px;
-  transition: background 0.15s ease, border-color 0.15s ease;
-  gap: 10px;
-  min-width: 0;
-  cursor: pointer;
-}
-
-.spec-row:hover {
-  background: var(--primary-light, rgba(59, 130, 246, 0.08));
+/* Specs List & Spec Row heredan el estándar único de src/styles.css */
+.spec-lbl {
+  text-transform: uppercase;
 }
 
 .drawer-scroll-area {
@@ -408,22 +391,6 @@
 .drawer-scroll-area::-webkit-scrollbar-thumb {
   background-color: var(--border-drawer, var(--border-color));
   border-radius: 4px;
-}
-
-.spec-lbl {
-  font-size: 0.67rem;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.spec-val {
-  font-size: 0.82rem;
-  font-weight: 500;
-  color: var(--text-secondary);
 }
 
 /* ── Coordinates Map Button (Event detail spec row) ── */
@@ -462,37 +429,6 @@
   flex-shrink: 0;
   opacity: 0.9;
   background-color: currentColor !important;
-}
-
-.copied-flash {
-  animation: spec-flash-green 0.8s ease-out;
-}
-
-.copied-badge {
-  animation: spec-pop-in 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.2) forwards;
-  display: inline-block;
-}
-
-@keyframes spec-flash-green {
-  0% {
-    background-color: rgba(16, 185, 129, 0.18);
-  }
-
-  100% {
-    background-color: transparent;
-  }
-}
-
-@keyframes spec-pop-in {
-  0% {
-    transform: scale(0.85);
-    opacity: 0;
-  }
-
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
 }
 
 /* Sighting Meta Preview Rows */
@@ -660,29 +596,10 @@
   background-color: currentColor;
 }
 
-.copied-flash {
-  animation: copiedFlashAnim 0.4s ease;
-  background-color: rgba(16, 185, 129, 0.15) !important;
-}
-
-@keyframes copiedFlashAnim {
-  0% {
-    transform: scale(1);
-  }
-
-  50% {
-    transform: scale(1.03);
-  }
-
-  100% {
-    transform: scale(1);
-  }
-}
-
 .no-image-placeholder-card {
   width: clamp(18rem, 28vw, 24rem);
   height: 13rem;
-  background-color: var(--bg-card, rgba(15, 23, 42, 0.75));
+  background-color: var(--bg-card, #171717);
   backdrop-filter: blur(1.25rem);
   -webkit-backdrop-filter: blur(1.25rem);
   border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12)) !important;
@@ -693,18 +610,22 @@
 
 /* Selector de Medios (Imagen / Video) - Rediseño Premium v2 */
 .media-toggle-pill-wrapper {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
   background-color: var(--bg-card);
   border-color: var(--border-color) !important;
   border-radius: 99px !important;
-  padding: 5px !important;
+  padding: 3px !important;
 }
 
 .btn-media-toggle {
-  height: 42px;
+  height: 100% !important;
+  padding: 0 0.75rem !important;
   background: transparent;
   border: none;
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
   border-radius: 99px !important;
@@ -712,8 +633,8 @@
 }
 
 .btn-media-toggle .media-toggle-icon {
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
   background-color: currentColor !important;
   transition: transform 0.25s ease, background-color 0.25s ease;
 }
@@ -960,13 +881,13 @@
 }
 
 .detection-badge {
-  background: rgba(15, 23, 42, 0.75);
+  background: rgba(23, 23, 23, 0.8);
   border: 1px solid rgba(59, 130, 246, 0.5);
   color: #93c5fd;
 }
 
 .reference-badge {
-  background: rgba(15, 23, 42, 0.75);
+  background: rgba(23, 23, 23, 0.8);
   border: 1px solid rgba(168, 85, 247, 0.5);
   color: #d8b4fe;
 }
@@ -1072,7 +993,7 @@
   opacity: 0;
   transform: translateY(3rem);
   pointer-events: none;
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92) 0%, rgba(10, 15, 29, 0.96) 100%) !important;
+  background: linear-gradient(135deg, rgba(23, 23, 23, 0.94) 0%, rgba(16, 16, 16, 0.96) 100%) !important;
   backdrop-filter: blur(1.5rem);
   -webkit-backdrop-filter: blur(1.5rem);
   border: 0 solid rgba(255, 255, 255, 0.12) !important;
@@ -1118,7 +1039,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(15, 23, 42, 0.95) !important;
+  background: rgba(23, 23, 23, 0.95) !important;
   border: 1.5px solid var(--accent-color, #10b981) !important;
   box-shadow: none !important;
   flex-shrink: 0;
@@ -1338,7 +1259,7 @@
 }
 
 :host-context([data-bs-theme="dark"]) .identity-photo-col {
-  background: rgba(15, 23, 42, 0.8);
+  background: rgba(23, 23, 23, 0.85);
 }
 
 .identity-photo-img {

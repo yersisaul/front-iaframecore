@@ -891,12 +891,15 @@
 
 /* --- Date Input Esthetic styling --- */
 .filter-dropdown-menu .form-control-sm {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem) !important;
+  min-height: var(--control-height, 2.125rem) !important;
   background: var(--bg-primary) !important;
   border: 1px solid var(--border-color) !important;
   border-radius: 8px !important;
   font-size: 0.8rem !important;
   color: var(--text-primary) !important;
-  padding: 0.45rem 0.75rem !important;
+  padding: 0 0.75rem !important;
   transition: border-color 0.2s, box-shadow 0.2s !important;
   cursor: pointer;
   width: 100%;
@@ -1213,10 +1216,13 @@
 }
 
 .calendar-trigger-btn {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
   background: var(--bg-calendar-trigger);
   border: 1px solid var(--border-calendar-trigger);
   border-radius: 8px;
-  padding: 0.45rem 0.75rem;
+  padding: 0 0.75rem;
   font-size: 0.8rem;
   color: var(--text-calendar-trigger);
   text-align: left;
@@ -1468,9 +1474,12 @@
 
 .modal-body-custom .form-select,
 .modal-body-custom .form-control {
-  font-size: 0.85rem !important;
-  padding: 0.5rem 0.75rem !important;
-  border-radius: 8px !important;
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem) !important;
+  min-height: var(--control-height, 2.125rem) !important;
+  font-size: 0.8rem !important;
+  padding: 0 0.75rem !important;
+  border-radius: 0.625rem !important;
   background-color: var(--bg-custom-checkbox) !important;
   border: 1px solid var(--border-color) !important;
   color: var(--text-primary) !important;
@@ -1482,6 +1491,16 @@
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.15) !important;
   outline: none !important;
+}
+
+.modal-body-custom .btn {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem) !important;
+  min-height: var(--control-height, 2.125rem) !important;
+  padding: 0 0.875rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
 }
 
 /* ── Glassmorphism Quick Action Strip at Bottom of Thumbnail Image ── */
@@ -1645,7 +1664,7 @@
   left: 0;
   width: 100vw;
   height: 100vh;
-  background-color: var(--bg-backdrop, rgba(15, 23, 42, 0.6));
+  background-color: var(--bg-backdrop, rgba(0, 0, 0, 0.6));
   backdrop-filter: blur(8px);
   z-index: 1060;
   display: flex;
@@ -1696,7 +1715,7 @@
 }
 
 .meta-lightbox-loading {
-  background: rgba(15, 23, 42, 0.7);
+  background: rgba(23, 23, 23, 0.75);
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(8px);

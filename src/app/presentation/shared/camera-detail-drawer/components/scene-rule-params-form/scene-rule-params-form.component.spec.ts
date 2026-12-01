@@ -638,19 +638,22 @@ describe('SceneRuleParamsFormComponent', () => {
       typeInto(host().querySelector('#prop-name-0') as HTMLInputElement, 'Aglomeración Entrada');
       typeInto(host().querySelector('#prop-react-0') as HTMLInputElement, '15');
 
-      // Horario: selección única accesible (radiogroup)
-      const chip = host().querySelector('.schedule-chip-item') as HTMLElement;
-      expect(host().querySelector('.schedule-list')?.getAttribute('role')).toBe('radiogroup');
-      expect(chip.getAttribute('aria-checked')).toBe('false');
-      chip.click();
+      // Horario: botón punteado «Añadir Horario», popover y tarjeta .schedule-bento-card
+      (host().querySelector('.btn-add-schedule-dashed') as HTMLButtonElement).click();
       fixture.detectChanges();
-      expect(chip.getAttribute('aria-checked')).toBe('true');
-      chip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(host().querySelector('.add-schedule-dropdown-menu')?.getAttribute('role')).toBe('listbox');
+      (host().querySelector('.add-schedule-dropdown-item') as HTMLElement).click();
       fixture.detectChanges();
-      expect(chip.classList.contains('is-selected')).toBe(false);
-      chip.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      const schedCard = host().querySelector('.schedule-bento-card') as HTMLElement;
+      expect(schedCard).not.toBeNull();
+      schedCard.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       fixture.detectChanges();
-      expect(chip.classList.contains('is-selected')).toBe(true);
+      expect(host().querySelector('.schedule-bento-card')).toBeNull();
+      (host().querySelector('.btn-add-schedule-dashed') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      (host().querySelector('.add-schedule-dropdown-item') as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      fixture.detectChanges();
+      expect(host().querySelector('.schedule-bento-card')).not.toBeNull();
 
       // «Guardar plantilla» va en la cabecera de la propuesta, junto a «Descartar»; el error queda justo debajo
       const saveTplBtn = host().querySelector('.proposal-card .btn-section-action') as HTMLButtonElement;
@@ -672,6 +675,7 @@ describe('SceneRuleParamsFormComponent', () => {
         nombre: 'Aglomeración Entrada',
         regla: exactRegla,
         tiempo_reactivacion_min: 15,
+        metadatos: 'no',
         modelo: 'dependencias/weights/objetc_detection/yolo26m.pt',
         modelo_accion: 'dependencias/weights/action/generic_stgcn_model.pth',
         prompt: 'avísame si hay aglomeración',
@@ -789,14 +793,16 @@ describe('SceneRuleParamsFormComponent', () => {
       vi.advanceTimersByTime(400);
       fixture.detectChanges();
 
-      // «Nombre de la regla» y, debajo, Modelo de detección (izquierda) + Reactivación (derecha) en la misma fila
+      // «Nombre de la regla», debajo Modelo de detección a ancho completo y luego Reactivación + Metadatos lado a lado
       const nameField = host().querySelector('#cat-rule-name')!.closest('.rule-field-group') as HTMLElement;
       const modelRow = host().querySelector('.rule-model-row') as HTMLElement;
       expect(nameField.nextElementSibling).toBe(modelRow);
-      const cells = Array.from(modelRow.children) as HTMLElement[];
-      expect(cells[0].classList.contains('resolver-field')).toBe(true);
-      expect(cells[0].querySelector('.resolver-label')?.textContent?.trim()).toBe('Modelo de detección');
-      expect(cells[1].querySelector('#cat-rule-react')).not.toBeNull();
+      expect(modelRow.firstElementChild?.classList.contains('resolver-field')).toBe(true);
+      expect(modelRow.querySelector('.resolver-label')?.textContent?.trim()).toBe('Modelo de detección');
+      const paramsPair = modelRow.nextElementSibling as HTMLElement;
+      expect(paramsPair.classList.contains('rule-params-pair')).toBe(true);
+      expect(paramsPair.children[0].querySelector('#cat-rule-react')).not.toBeNull();
+      expect(paramsPair.children[1].querySelector('.media-toggle-pill-wrapper')).not.toBeNull();
       // «Guardar plantilla» en la cabecera de la sección; sin pie con «Crear regla» (se guarda desde el marco)
       const sectionCard = modelRow.closest('.form-section-card') as HTMLElement;
       expect((sectionCard.firstElementChild as HTMLElement).querySelector('.btn-section-action')?.textContent?.trim()).toBe('Guardar plantilla');
@@ -810,6 +816,7 @@ describe('SceneRuleParamsFormComponent', () => {
       expect(payload.camera_id).toBe('cam-55');
       expect(payload.nombre).toBe('Merodeo en puerta');
       expect(payload.modelo).toBe('dependencias/weights/yolo26m.pt');
+      expect(payload.metadatos).toBe('no');
       expect(payload.prompt).toBeUndefined();
       expect(payload.supuestos).toBeUndefined();
       expect(createdSpy).toHaveBeenCalled();
@@ -987,7 +994,9 @@ describe('SceneRuleParamsFormComponent', () => {
       repo.getTemplate.mockReturnValue(of(savedTpl));
       create({ schedules: [{ ...schedule, id: 'sched-keep' } as Schedule] });
 
-      (host().querySelector('.schedule-chip-item') as HTMLElement).click();
+      (host().querySelector('.btn-add-schedule-dashed') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      (host().querySelector('.add-schedule-dropdown-item') as HTMLElement).click();
       fixture.detectChanges();
       expect(component.selectedScheduleId()).toBe('sched-keep');
 
@@ -1185,6 +1194,7 @@ describe('SceneRuleParamsFormComponent', () => {
       expect(put.analytic_type).toBe('Regla de escena');
       expect(put.parameters.nombre_regla).toBe('Regla ajustada a mano');
       expect(put.parameters.Modelo).toBe('dependencias/weights/yolo26m.pt');
+      expect(put.parameters.metadatos).toBe('no');
       expect('origen' in put.parameters).toBe(false);
       // Las acciones salen del constructor de acciones, con su formato indexado (el mismo que en producción)
       expect(put.acciones).toEqual({
@@ -1415,6 +1425,93 @@ describe('SceneRuleParamsFormComponent', () => {
       create({ analytic: editedAnalytic });
       expect(host().textContent).toContain('Modelo ausente en host');
       expect(host().textContent).toContain("tipo='puerta'");
+    });
+
+    it('toggle de Metadatos: crear envía "no" por defecto o "si" al activarlo; editar precarga el valor y lo conserva al recompilar', () => {
+      vi.useFakeTimers();
+
+      // 1) Crear desde JSON activando Metadatos = Sí
+      create();
+      clickTab('JSON');
+      component.editableNombre.set('Regla con metadatos');
+      component.onRuleJsonInput(JSON.stringify({ version: 1, modo: 'track' }));
+      vi.advanceTimersByTime(400);
+      fixture.detectChanges();
+
+      const toggleBtns = () => Array.from(host().querySelectorAll('.btn-media-toggle')) as HTMLButtonElement[];
+      expect(toggleBtns().map(b => b.textContent?.trim())).toEqual(['Sí', 'No']);
+      expect(toggleBtns()[1].classList.contains('active')).toBe(true);
+      toggleBtns()[0].click();
+      fixture.detectChanges();
+      expect(toggleBtns()[0].classList.contains('active')).toBe(true);
+
+      component.submit();
+      expect(repo.createSceneRule).toHaveBeenCalledWith(expect.objectContaining({ metadatos: 'si' }));
+
+      // 2) Crear desde Prompt IA activando Metadatos = Sí en la propuesta
+      repo.createSceneRule.mockClear();
+      clickTab('Prompt IA');
+      repo.compile.mockReturnValueOnce(
+        okCompile([
+          {
+            nombre: 'Personas en acera',
+            descripcion: 'd',
+            regla: { version: 1, modo: 'escena' },
+            tiempo_reactivacion_min: 10,
+            supuestos: [],
+            modelo: 'dependencias/weights/yolo26m.pt'
+          }
+        ])
+      );
+      component.promptText.set('avísame si hay personas en la acera');
+      component.compilePrompt();
+      fixture.detectChanges();
+      expect(toggleBtns()[1].classList.contains('active')).toBe(true);
+      toggleBtns()[0].click();
+      fixture.detectChanges();
+      component.submit();
+      expect(repo.createSceneRule).toHaveBeenCalledWith(expect.objectContaining({ metadatos: 'si' }));
+
+      // 3) Editar regla con metadatos: 'si' precargado, cambiar a 'no' en PUT y conservar al recompilar
+      const withMetadata: Analytic = {
+        ...editedAnalytic,
+        parameters: { ...editedAnalytic.parameters, metadatos: 'si' }
+      };
+      create({ analytic: withMetadata });
+      vi.advanceTimersByTime(400);
+      fixture.detectChanges();
+      expect(toggleBtns()[0].classList.contains('active')).toBe(true);
+
+      // Cambiar a No y guardar edición manual
+      toggleBtns()[1].click();
+      fixture.detectChanges();
+      component.submit();
+      expect(analyticServiceMock.updateAnalytic.mock.calls[0][1].parameters.metadatos).toBe('no');
+
+      // Volver a Sí y recompilar por Prompt IA: la propuesta hereda 'si' y permite cambiarlo antes de aplicar
+      toggleBtns()[0].click();
+      fixture.detectChanges();
+      clickTab('Prompt IA');
+      repo.compile.mockReturnValueOnce(
+        okCompile([
+          {
+            nombre: 'Regla recompilada',
+            descripcion: 'd',
+            regla: { version: 1, modo: 'escena' },
+            tiempo_reactivacion_min: 10,
+            supuestos: [],
+            modelo: 'dependencias/weights/yolo26m.pt'
+          }
+        ])
+      );
+      component.promptText.set('recompilar con metadatos');
+      component.compilePrompt();
+      fixture.detectChanges();
+      expect(toggleBtns()[0].classList.contains('active')).toBe(true);
+      toggleBtns()[1].click();
+      fixture.detectChanges();
+      component.submit();
+      expect(analyticServiceMock.updateAnalytic.mock.calls[1][1].parameters.metadatos).toBe('no');
     });
   });
 });

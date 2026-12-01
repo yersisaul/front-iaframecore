@@ -1,821 +1,726 @@
 import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
   Component,
-  Input,
-  Output,
-  EventEmitter,
-  signal,
-  computed,
+  ElementRef,
   HostListener,
-  OnInit,
   OnDestroy,
-  OnChanges,
-  SimpleChanges
+  ViewChild,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal
 } from '@angular/core';
-import { getAnalyticEventColor } from '../../../core/utils/analytic-display.util';
 import { CommonModule } from '@angular/common';
-import { EventRecord, isExcludedEventAnalytic } from '../../../core/domain/entities/event.models';
+import { getAnalyticEventColor } from '../../../core/utils/analytic-display.util';
+import { EventRecord } from '../../../core/domain/entities/event.models';
+import {
+  TIMELINE_ZOOM_PRESETS,
+  TIMELINE_ZOOM_STEPS,
+  TimelineDensityBar,
+  TimelineFlagCluster,
+  TimelineTick,
+  clamp,
+  computeClusterAutoZoom,
+  computeFutureOverlayPct,
+  computeRulerTicks,
+  computeTimelineBounds,
+  computeTimelineVisuals,
+  computeVisibleWindow,
+  computeZoomedWindow,
+  filterAndSortTimelineEvents,
+  findNearestEventsBinary,
+  findNextEvent,
+  findPreviousEvent,
+  formatClockLabel,
+  formatLiveOffsetLabel,
+  formatShortDateLabel,
+  formatZoomLabel
+} from './monitoring-timeline.engine';
 
-export interface TimelineRuleMark {
-  id: string;
-  timeLabel: string;
-  leftPct: number;
-}
+export type { TimelineDensityBar, TimelineFlagCluster, TimelineTick };
 
-export interface TimelineHoverInfo {
+export interface TimelineHoverHud {
   visible: boolean;
-  leftPct: number;
+  rawLeftPct: number;
+  hudLeftPct: number;
   timeLabel: string;
+  dateLabel: string;
   eventCount: number;
+  eventColors: string[];
 }
 
-export interface TimelineFlagCluster {
-  event: EventRecord;
-  leftPct: number;
-  color: string;
-  count: number;
-  events: EventRecord[];
+export interface TimelineCalendarCell {
+  day: number | null;
+  date: Date | null;
+  isToday: boolean;
+  isSelected: boolean;
+  isFuture: boolean;
 }
+
+const MONTH_NAMES_FULL_ES = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+];
+
+const WEEKDAY_LABELS_ES = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
 @Component({
   selector: 'app-monitoring-timeline',
   standalone: true,
   imports: [CommonModule],
   templateUrl: './monitoring-timeline.component.html',
-  styleUrl: './monitoring-timeline.component.css'
+  styleUrl: './monitoring-timeline.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class MonitoringTimelineComponent implements OnInit, OnDestroy, OnChanges {
-  // --- Reactive Signals for Inputs ---
-  readonly eventsSignal = signal<EventRecord[]>([]);
-  readonly currentTimeSignal = signal<Date>(new Date());
-  readonly playbackModeSignal = signal<'live' | 'playback'>('live');
-  readonly pausedSignal = signal<boolean>(false);
-  readonly playbackWindowEndSignal = signal<Date | null>(null);
-  readonly zoomRangeSecondsSignal = signal<number>(86400);
-  readonly selectedCameraNamesSignal = signal<Set<string>>(new Set());
-  readonly eventSearchQuerySignal = signal<string>('');
-  readonly selectedFlagIdSignal = signal<string | null>(null);
-  readonly getAnalyticColorFnSignal = signal<(type: string) => string>(getAnalyticEventColor);
-  readonly liveTickerClockSignal = signal<Date>(new Date());
+export class MonitoringTimelineComponent implements AfterViewInit, OnDestroy {
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
 
-  @Input() set events(val: EventRecord[] | null | undefined) {
-    this.eventsSignal.set((val || []).filter(e => !isExcludedEventAnalytic(e.analitica)));
-  }
-  get events(): EventRecord[] {
-    return this.eventsSignal();
-  }
+  // ── Signal Inputs ──────────────────────────────────────────────────────────
+  readonly events = input<EventRecord[]>([]);
+  readonly currentTime = input<Date>(new Date());
+  readonly playbackMode = input<'live' | 'playback'>('live');
+  readonly paused = input<boolean>(false);
+  readonly playbackWindowEnd = input<Date | null>(null);
+  readonly zoomRangeSeconds = input<number>(86400);
+  readonly selectedManualDate = input<Date | null>(null);
+  readonly selectedCameraNames = input<Set<string>>(new Set());
+  readonly eventSearchQuery = input<string>('');
+  readonly analyticFilter = input<string>('all');
+  readonly selectedFlagId = input<string | null>(null);
+  readonly liveTickerClock = input<Date | null>(null);
+  readonly isLoading = input<boolean>(false);
+  readonly getAnalyticColor = input<(type: string) => string>(getAnalyticEventColor);
 
-  @Input() set currentTime(val: Date | null | undefined) {
-    if (val) {
-      this.currentTimeSignal.set(val);
-      if (!this.isEditingTimeSegments) {
-        this.syncTimeSegments(val);
-      }
-      if (!this.isEditingDateSegments) {
-        this.syncDateSegments(val);
-      }
-    }
-  }
-  get currentTime(): Date {
-    return this.currentTimeSignal();
-  }
+  // ── Signal Outputs ─────────────────────────────────────────────────────────
+  readonly timeChange = output<Date>();
+  readonly playbackModeChange = output<'live' | 'playback'>();
+  readonly pausedChange = output<boolean>();
+  readonly playbackWindowEndChange = output<Date | null>();
+  readonly zoomChange = output<number>();
+  readonly dateChange = output<Date | null>();
+  readonly flagClick = output<{ event: EventRecord; count: number; nativeEvent?: MouseEvent }>();
+  readonly returnToLive = output<void>();
 
-  @Input() set playbackMode(val: 'live' | 'playback') {
-    this.playbackModeSignal.set(val || 'live');
-  }
-  get playbackMode(): 'live' | 'playback' {
-    return this.playbackModeSignal();
-  }
+  // ── Track Element & Layout Observation ───────────────────────────────────
+  @ViewChild('trackViewport') trackViewportRef?: ElementRef<HTMLElement>;
 
-  @Input() set paused(val: boolean) {
-    this.pausedSignal.set(val);
-  }
-  get paused(): boolean {
-    return this.pausedSignal();
-  }
+  readonly trackWidthPx = signal<number>(960);
+  private resizeObserver: ResizeObserver | null = null;
+  private cachedTrackRect: DOMRect | null = null;
 
-  @Input() set playbackWindowEnd(val: Date | null | undefined) {
-    this.playbackWindowEndSignal.set(val || null);
-  }
-  get playbackWindowEnd(): Date | null {
-    return this.playbackWindowEndSignal();
-  }
+  // ── Clock Signals (No duplicate timer when parent provides liveTickerClock)
+  private readonly internalClock = signal<Date>(new Date());
+  private fallbackTimer: ReturnType<typeof setInterval> | null = null;
 
-  @Input() set zoomRangeSeconds(val: number) {
-    this.zoomRangeSecondsSignal.set(val || 86400);
-  }
-  get zoomRangeSeconds(): number {
-    return this.zoomRangeSecondsSignal();
-  }
+  readonly effectiveNow = computed<Date>(() => this.liveTickerClock() ?? this.internalClock());
 
-  @Input() set selectedCameraNames(val: Set<string> | null | undefined) {
-    this.selectedCameraNamesSignal.set(val || new Set());
-  }
-  get selectedCameraNames(): Set<string> {
-    return this.selectedCameraNamesSignal();
-  }
+  // ── Local Overrides for Smooth Immediate UI Feedback ───────────────────────
+  readonly isScrubbing = signal<boolean>(false);
+  readonly isPanning = signal<boolean>(false);
 
-  @Input() set eventSearchQuery(val: string | null | undefined) {
-    this.eventSearchQuerySignal.set(val || '');
-  }
-  get eventSearchQuery(): string {
-    return this.eventSearchQuerySignal();
-  }
-
-  @Input() set selectedFlagId(val: string | null | undefined) {
-    this.selectedFlagIdSignal.set(val || null);
-  }
-  get selectedFlagId(): string | null {
-    return this.selectedFlagIdSignal();
-  }
-
-  @Input() set getAnalyticColor(fn: ((type: string) => string) | null | undefined) {
-    if (fn) this.getAnalyticColorFnSignal.set(fn);
-  }
-  get getAnalyticColor(): (type: string) => string {
-    return this.getAnalyticColorFnSignal();
-  }
-
-  @Input() set liveTickerClock(val: Date | null | undefined) {
-    if (val) this.liveTickerClockSignal.set(val);
-  }
-  get liveTickerClock(): Date {
-    return this.liveTickerClockSignal();
-  }
-
-  // --- Outputs ---
-  @Output() timeChange = new EventEmitter<Date>();
-  @Output() playbackModeChange = new EventEmitter<'live' | 'playback'>();
-  @Output() pausedChange = new EventEmitter<boolean>();
-  @Output() playbackWindowEndChange = new EventEmitter<Date | null>();
-  @Output() flagClick = new EventEmitter<{ event: EventRecord; count: number; nativeEvent?: MouseEvent }>();
-  @Output() zoomChange = new EventEmitter<number>();
-  @Output() toast = new EventEmitter<{ message: string; type: 'success' | 'danger' | 'warning' | 'primary' }>();
-
-  // --- Time & Date Input Segments ---
+  // Editable HH:MM:SS clock segments (commit cleanly on Enter/blur)
   readonly hoursSegmentStr = signal<string>('00');
   readonly minutesSegmentStr = signal<string>('00');
   readonly secondsSegmentStr = signal<string>('00');
-  private isEditingTimeSegments = false;
+  private isEditingTime = false;
 
-  readonly dateDayStr = signal<string>('01');
-  readonly dateMonthStr = signal<string>('01');
-  readonly dateYearStr = signal<string>('2026');
-  private isEditingDateSegments = false;
-
-  // --- Drag & Interaction States ---
-  readonly isDraggingTimeline = signal<boolean>(false);
-  readonly isSeekingNeedle = signal<boolean>(false);
-  private dragStartX = 0;
-  private dragStartEndMs = 0;
-  private dragTrackWidth = 1000;
-  private isRafMovePending = false;
-  private pendingMouseMoveEvent: MouseEvent | null = null;
-
-  readonly timelineHoverInfo = signal<TimelineHoverInfo>({
+  // Hover HUD state
+  readonly hoverHud = signal<TimelineHoverHud>({
     visible: false,
-    leftPct: 0,
-    timeLabel: '',
-    eventCount: 0
+    rawLeftPct: 0,
+    hudLeftPct: 50,
+    timeLabel: '00:00:00',
+    dateLabel: '',
+    eventCount: 0,
+    eventColors: []
   });
 
-  private tickerTimer: any = null;
+  // Popover States
+  readonly openCluster = signal<TimelineFlagCluster | null>(null);
+  readonly zoomMenuOpen = signal<boolean>(false);
+  readonly calendarOpen = signal<boolean>(false);
+  readonly calendarViewMonth = signal<number>(new Date().getMonth());
+  readonly calendarViewYear = signal<number>(new Date().getFullYear());
 
-  ngOnInit(): void {
-    const now = this.currentTimeSignal();
-    this.syncTimeSegments(now);
-    this.syncDateSegments(now);
+  // Constants exposed to template
+  readonly zoomPresets = TIMELINE_ZOOM_PRESETS;
+  readonly weekdayLabels = WEEKDAY_LABELS_ES;
 
-    // Live clock ticker fallback if not injected
-    this.tickerTimer = setInterval(() => {
-      if (this.playbackModeSignal() === 'live') {
-        const tick = new Date();
-        this.liveTickerClockSignal.set(tick);
-        this.currentTimeSignal.set(tick);
-        if (!this.isEditingTimeSegments) {
-          this.syncTimeSegments(tick);
-        }
-        if (!this.isEditingDateSegments) {
-          this.syncDateSegments(tick);
-        }
+  // ── Pointer & RAF Internals ────────────────────────────────────────────────
+  private interactionMode: 'none' | 'scrub' | 'pan' = 'none';
+  private activePointerId: number | null = null;
+  private panStartX = 0;
+  private panStartEndMs = 0;
+  private pendingMoveEvent: PointerEvent | null = null;
+  private rafPending = false;
+  private suppressedFlagDrag = false;
+
+  constructor() {
+    // Sync HH:MM:SS display from effective pointer when user is not editing
+    effect(() => {
+      const displayDate = this.effectivePointerDate();
+      if (!this.isEditingTime) {
+        const pad = (n: number) => n.toString().padStart(2, '0');
+        this.hoursSegmentStr.set(pad(displayDate.getHours()));
+        this.minutesSegmentStr.set(pad(displayDate.getMinutes()));
+        this.secondsSegmentStr.set(pad(displayDate.getSeconds()));
       }
-    }, 1000);
+    });
+
+    // Sync calendar view month/year when manual date changes while calendar is closed
+    effect(() => {
+      const target = this.selectedManualDate() ?? this.effectiveNow();
+      if (!this.calendarOpen()) {
+        this.calendarViewMonth.set(target.getMonth());
+        this.calendarViewYear.set(target.getFullYear());
+      }
+    });
+
+    // Only start fallback clock if parent does not inject liveTickerClock
+    if (this.liveTickerClock() === null) {
+      this.fallbackTimer = setInterval(() => {
+        if (this.liveTickerClock() === null && this.playbackMode() === 'live') {
+          this.internalClock.set(new Date());
+        }
+      }, 1000);
+    }
+  }
+
+  ngAfterViewInit(): void {
+    const el = this.trackViewportRef?.nativeElement;
+    if (!el) return;
+
+    this.updateTrackMetrics();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(entries => {
+        const width = entries[0]?.contentRect?.width;
+        if (width && width > 0) {
+          this.trackWidthPx.set(Math.round(width));
+          this.cachedTrackRect = el.getBoundingClientRect();
+        }
+      });
+      this.resizeObserver.observe(el);
+    }
   }
 
   ngOnDestroy(): void {
-    if (this.tickerTimer) {
-      clearInterval(this.tickerTimer);
+    if (this.fallbackTimer) {
+      clearInterval(this.fallbackTimer);
+      this.fallbackTimer = null;
+    }
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
+    if (typeof document !== 'undefined') {
+      document.body.classList.remove('is-timeline-dragging');
     }
   }
 
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['currentTime'] && this.currentTime && !this.isEditingTimeSegments) {
-      this.syncTimeSegments(this.currentTime);
-      this.syncDateSegments(this.currentTime);
-    }
-  }
+  // ── Core Computed Timeline State ───────────────────────────────────────────
+  readonly effectivePointerDate = computed<Date>(() =>
+    this.playbackMode() === 'live' ? this.effectiveNow() : this.currentTime()
+  );
 
-  private syncTimeSegments(date: Date): void {
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    this.hoursSegmentStr.set(pad(date.getHours()));
-    this.minutesSegmentStr.set(pad(date.getMinutes()));
-    this.secondsSegmentStr.set(pad(date.getSeconds()));
-  }
+  readonly timelineBounds = computed(() =>
+    computeTimelineBounds(this.selectedManualDate(), this.effectiveNow())
+  );
 
-  private syncDateSegments(date: Date): void {
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    this.dateDayStr.set(pad(date.getDate()));
-    this.dateMonthStr.set(pad(date.getMonth() + 1));
-    this.dateYearStr.set(date.getFullYear().toString());
-  }
+  readonly visibleWindow = computed(() =>
+    computeVisibleWindow(
+      this.timelineBounds(),
+      this.zoomRangeSeconds(),
+      this.playbackWindowEnd()
+    )
+  );
 
-  // --- Computed Timeline Properties ---
-  readonly activeDayBounds = computed(() => {
-    const d = this.currentTimeSignal();
-    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
-    const end = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
-    return { start, end };
+  readonly futureOverlayPct = computed(() =>
+    computeFutureOverlayPct(this.visibleWindow(), this.effectiveNow().getTime())
+  );
+
+  readonly playheadLeftPct = computed<number>(() => {
+    const win = this.visibleWindow();
+    const pointerMs = this.effectivePointerDate().getTime();
+    if (pointerMs <= win.startMs) return 0;
+    if (pointerMs >= win.endMs) return 100;
+    return ((pointerMs - win.startMs) / win.durationMs) * 100;
   });
 
-  readonly timelineRange = computed(() => {
-    const bounds = this.activeDayBounds();
-    const zoom = Math.min(86400 * 1000, this.zoomRangeSecondsSignal() * 1000);
+  readonly rulerTicks = computed<TimelineTick[]>(() =>
+    computeRulerTicks(this.visibleWindow(), this.trackWidthPx(), this.zoomRangeSeconds())
+  );
 
-    const rawEndMs = this.playbackWindowEndSignal() !== null
-      ? this.playbackWindowEndSignal()!.getTime()
-      : bounds.end.getTime();
+  readonly sortedFilteredEvents = computed<EventRecord[]>(() =>
+    filterAndSortTimelineEvents(
+      this.events(),
+      this.selectedCameraNames(),
+      this.eventSearchQuery(),
+      this.analyticFilter()
+    )
+  );
 
-    const minEndMs = bounds.start.getTime() + zoom;
-    const maxEndMs = bounds.end.getTime();
-    const endMs = Math.max(minEndMs, Math.min(maxEndMs, rawEndMs));
-    const start = new Date(endMs - zoom);
+  readonly timelineVisuals = computed(() =>
+    computeTimelineVisuals(
+      this.sortedFilteredEvents(),
+      this.visibleWindow(),
+      this.trackWidthPx(),
+      this.getAnalyticColor(),
+      20
+    )
+  );
 
-    return { start, end: new Date(endMs) };
+  readonly visibleFlags = computed<TimelineFlagCluster[]>(() => this.timelineVisuals().clusters);
+  readonly densityBars = computed<TimelineDensityBar[]>(() => this.timelineVisuals().densityBars);
+
+  readonly zoomLabel = computed(() => formatZoomLabel(this.zoomRangeSeconds()));
+  readonly canZoomIn = computed(() => this.zoomRangeSeconds() > TIMELINE_ZOOM_STEPS[0]);
+  readonly canZoomOut = computed(() => this.zoomRangeSeconds() < 86400);
+
+  readonly liveOffsetLabel = computed(() =>
+    formatLiveOffsetLabel(
+      this.playbackMode(),
+      this.effectivePointerDate().getTime(),
+      this.effectiveNow().getTime()
+    )
+  );
+
+  readonly dateButtonLabel = computed<string>(() => {
+    const manual = this.selectedManualDate();
+    if (!manual) return 'Últ. 24h';
+    return formatShortDateLabel(manual);
   });
 
-  readonly playheadLeftPct = computed(() => {
-    const range = this.timelineRange();
-    const startMs = range.start.getTime();
-    const endMs = range.end.getTime();
-    const pointerMs = this.currentTimeSignal().getTime();
-
-    if (pointerMs <= startMs) return 0;
-    if (pointerMs >= endMs) return 100;
-
-    return ((pointerMs - startMs) / (endMs - startMs)) * 100;
+  readonly clusterPopoverLeftPct = computed<number>(() => {
+    const cluster = this.openCluster();
+    if (!cluster) return 50;
+    return clamp(cluster.leftPct, 14, 86);
   });
 
-  readonly timeOffsetLabel = computed(() => {
-    if (this.playbackModeSignal() === 'live') {
-      return 'EN VIVO';
-    }
-    const nowMs = this.liveTickerClockSignal().getTime();
-    const pointerMs = this.currentTimeSignal().getTime();
-    const diffSec = Math.max(0, Math.round((nowMs - pointerMs) / 1000));
-
-    if (diffSec < 60) {
-      return `-${diffSec}s del En Vivo`;
-    }
-    if (diffSec < 3600) {
-      const m = Math.floor(diffSec / 60);
-      const s = diffSec % 60;
-      return s > 0 ? `-${m}m ${s}s del En Vivo` : `-${m}m del En Vivo`;
-    }
-    if (diffSec < 86400) {
-      const h = Math.floor(diffSec / 3600);
-      const m = Math.floor((diffSec % 3600) / 60);
-      return m > 0 ? `-${h}h ${m}m del En Vivo` : `-${h}h del En Vivo`;
-    }
-    const d = Math.floor(diffSec / 86400);
-    return `-${d}d del En Vivo`;
+  readonly calendarHeaderLabel = computed<string>(() => {
+    return `${MONTH_NAMES_FULL_ES[this.calendarViewMonth()]} ${this.calendarViewYear()}`;
   });
 
-  readonly timelineRuleMarks = computed(() => {
-    const range = this.timelineRange();
-    const startMs = range.start.getTime();
-    const endMs = range.end.getTime();
-    const durationMs = endMs - startMs;
-    const zoomSec = this.zoomRangeSecondsSignal();
+  readonly calendarDays = computed<TimelineCalendarCell[]>(() => {
+    const year = this.calendarViewYear();
+    const month = this.calendarViewMonth();
+    const now = this.effectiveNow();
+    const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const selected = this.selectedManualDate();
+    const selectedMid = selected
+      ? new Date(selected.getFullYear(), selected.getMonth(), selected.getDate()).getTime()
+      : null;
 
-    const marks: TimelineRuleMark[] = [];
-    const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-    const oneDayMs = 86400 * 1000;
+    const firstDay = new Date(year, month, 1);
+    // Monday-first grid: Mon=0 .. Sun=6
+    const offset = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: TimelineCalendarCell[] = [];
 
-    if (zoomSec >= 86400 * 2) {
-      let stepDays = 1;
-      if (zoomSec >= 86400 * 20) stepDays = 5;
-      else if (zoomSec >= 86400 * 10) stepDays = 3;
-      else if (zoomSec >= 86400 * 4) stepDays = 2;
-
-      const bufferStartMs = startMs - oneDayMs * stepDays * 2;
-      const bufferEndMs = endMs + oneDayMs * stepDays * 2;
-
-      const startDate = new Date(bufferStartMs);
-      const firstDay = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
-      let curr = firstDay.getTime();
-
-      while (curr <= bufferEndMs) {
-        const dayEpoch = Math.floor(curr / oneDayMs);
-        if (dayEpoch % stepDays === 0) {
-          const pct = ((curr - startMs) / durationMs) * 100;
-          if (pct >= 0 && pct <= 100) {
-            const d = new Date(curr);
-            marks.push({
-              id: `day-${dayEpoch}`,
-              timeLabel: `${d.getDate()} ${monthNames[d.getMonth()]}`,
-              leftPct: pct
-            });
-          }
-        }
-        curr += oneDayMs;
-      }
-    } else if (zoomSec >= 14400) {
-      const stepHours = zoomSec >= 86400 ? 6 : (zoomSec >= 43200 ? 3 : 2);
-      const stepMs = stepHours * 3600 * 1000;
-
-      const bufferStartMs = startMs - stepMs * 2;
-      const bufferEndMs = endMs + stepMs * 2;
-
-      const startDate = new Date(bufferStartMs);
-      const firstHourMs = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate(), Math.floor(startDate.getHours() / stepHours) * stepHours).getTime();
-
-      let curr = firstHourMs;
-      while (curr <= bufferEndMs) {
-        const hourEpoch = Math.floor(curr / stepMs);
-        const pct = ((curr - startMs) / durationMs) * 100;
-        if (pct >= 0 && pct <= 100) {
-          const d = new Date(curr);
-          let label = '';
-          if (d.getHours() === 0) {
-            label = `${d.getDate()} ${monthNames[d.getMonth()]}`;
-          } else {
-            label = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-          }
-          marks.push({
-            id: `hour-${hourEpoch}`,
-            timeLabel: label,
-            leftPct: pct
-          });
-        }
-        curr += stepMs;
-      }
-    } else {
-      const stepMinutes = zoomSec <= 600 ? 2 : (zoomSec <= 3600 ? 10 : 30);
-      const stepMs = stepMinutes * 60 * 1000;
-
-      const bufferStartMs = startMs - stepMs * 2;
-      const bufferEndMs = endMs + stepMs * 2;
-
-      const startDate = new Date(bufferStartMs);
-      const firstMinMs = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate(), startDate.getHours(), Math.floor(startDate.getMinutes() / stepMinutes) * stepMinutes).getTime();
-
-      let curr = firstMinMs;
-      while (curr <= bufferEndMs) {
-        const minEpoch = Math.floor(curr / stepMs);
-        const pct = ((curr - startMs) / durationMs) * 100;
-        if (pct >= 0 && pct <= 100) {
-          const d = new Date(curr);
-          const label = zoomSec <= 600
-            ? d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-            : d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-          marks.push({
-            id: `min-${minEpoch}`,
-            timeLabel: label,
-            leftPct: pct
-          });
-        }
-        curr += stepMs;
-      }
+    for (let i = 0; i < offset; i++) {
+      cells.push({ day: null, date: null, isToday: false, isSelected: false, isFuture: false });
     }
-
-    return marks;
-  });
-
-  readonly visibleTimelineFlags = computed<TimelineFlagCluster[]>(() => {
-    const range = this.timelineRange();
-    const startMs = range.start.getTime();
-    const endMs = range.end.getTime();
-    let events = this.eventsSignal();
-
-    if (this.selectedCameraNamesSignal().size > 0) {
-      const selectedNames = this.selectedCameraNamesSignal();
-      events = events.filter(e => selectedNames.has(e.nombreCamara));
-    }
-
-    const search = this.eventSearchQuerySignal().trim().toLowerCase();
-    if (search) {
-      events = events.filter(e => e.nombreCamara && e.nombreCamara.toLowerCase().includes(search));
-    }
-
-    const colorFn = this.getAnalyticColorFnSignal();
-    const rawFlags = events
-      .filter(e => {
-        const t = e.timestampMs || (e.timestampMs = new Date(e.timestamp).getTime());
-        return t >= startMs && t <= endMs;
-      })
-      .map(e => {
-        const t = e.timestampMs || (e.timestampMs = new Date(e.timestamp).getTime());
-        const pct = ((t - startMs) / (endMs - startMs)) * 100;
-        return {
-          event: e,
-          leftPct: pct,
-          color: colorFn(e.analitica)
-        };
-      })
-      .sort((a, b) => a.leftPct - b.leftPct);
-
-    if (rawFlags.length === 0) return [];
-
-    const zoomSec = this.zoomRangeSecondsSignal();
-    let clusterThresholdPct = 3.5;
-    if (zoomSec <= 300) {
-      clusterThresholdPct = 0.05;
-    } else if (zoomSec <= 1800) {
-      clusterThresholdPct = 0.5;
-    } else if (zoomSec <= 7200) {
-      clusterThresholdPct = 1.2;
-    } else if (zoomSec <= 21600) {
-      clusterThresholdPct = 2.2;
-    }
-
-    const clusters: TimelineFlagCluster[] = [];
-    let currentGroup: typeof rawFlags = [];
-
-    for (const flag of rawFlags) {
-      if (currentGroup.length === 0) {
-        currentGroup.push(flag);
-      } else {
-        const firstInGroup = currentGroup[0];
-        if (flag.leftPct - firstInGroup.leftPct <= clusterThresholdPct) {
-          currentGroup.push(flag);
-        } else {
-          const avgPct = currentGroup.reduce((sum, item) => sum + item.leftPct, 0) / currentGroup.length;
-          const mainEvent = currentGroup[currentGroup.length - 1].event;
-          clusters.push({
-            event: mainEvent,
-            leftPct: avgPct,
-            color: currentGroup[0].color,
-            count: currentGroup.length,
-            events: currentGroup.map(g => g.event)
-          });
-          currentGroup = [flag];
-        }
-      }
-    }
-
-    if (currentGroup.length > 0) {
-      const avgPct = currentGroup.reduce((sum, item) => sum + item.leftPct, 0) / currentGroup.length;
-      const mainEvent = currentGroup[currentGroup.length - 1].event;
-      clusters.push({
-        event: mainEvent,
-        leftPct: avgPct,
-        color: currentGroup[0].color,
-        count: currentGroup.length,
-        events: currentGroup.map(g => g.event)
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = new Date(year, month, day);
+      const mid = date.getTime();
+      cells.push({
+        day,
+        date,
+        isToday: mid === todayMid,
+        isSelected: selectedMid === mid,
+        isFuture: mid > todayMid
       });
     }
-
-    return clusters;
+    return cells;
   });
 
-  isFlagSelected(flag: TimelineFlagCluster): boolean {
-    const selId = this.selectedFlagIdSignal();
-    if (!selId) return false;
-    return flag.event.id === selId || flag.events.some(e => e.id === selId);
-  }
-
-  onFlagClicked(eventRecord: EventRecord, count: number, mouseEvent?: MouseEvent): void {
-    if (mouseEvent) {
-      mouseEvent.stopPropagation();
-      mouseEvent.preventDefault();
-    }
-    this.flagClick.emit({ event: eventRecord, count, nativeEvent: mouseEvent });
-  }
-
-  // --- Transport Controls ---
-  togglePlayPause(): void {
-    if (this.playbackModeSignal() === 'live') {
-      const now = new Date();
-      this.playbackWindowEndSignal.set(now);
-      this.playbackWindowEndChange.emit(now);
-      this.currentTimeSignal.set(now);
-      this.timeChange.emit(now);
-      this.playbackModeSignal.set('playback');
-      this.playbackModeChange.emit('playback');
-      this.pausedSignal.set(true);
-      this.pausedChange.emit(true);
-      this.toast.emit({ message: '⏸️ Modo Pausa activado', type: 'primary' });
-    } else {
-      this.setLiveMode();
-    }
-  }
-
-  setLiveMode(): void {
-    const now = new Date();
-    this.playbackModeSignal.set('live');
-    this.playbackModeChange.emit('live');
-    this.pausedSignal.set(false);
-    this.pausedChange.emit(false);
-    this.playbackWindowEndSignal.set(null);
-    this.playbackWindowEndChange.emit(null);
-    this.currentTimeSignal.set(now);
-    this.timeChange.emit(now);
-    this.syncTimeSegments(now);
-    this.toast.emit({ message: '⚡ Transmisión En Vivo reanudada', type: 'success' });
-  }
-
-  backwardEvent(): void {
-    let events = this.eventsSignal();
-    if (events.length === 0) return;
-
-    if (this.selectedCameraNamesSignal().size > 0) {
-      const selectedNames = this.selectedCameraNamesSignal();
-      events = events.filter(e => selectedNames.has(e.nombreCamara));
-      if (events.length === 0) return;
-    }
-
-    const sorted = [...events].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-    const currentFlagId = this.selectedFlagIdSignal();
-
-    let targetIdx = -1;
-    if (currentFlagId !== null) {
-      const currentIdx = sorted.findIndex(e => e.id === currentFlagId);
-      if (currentIdx > 0) targetIdx = currentIdx - 1;
-      else if (currentIdx === 0) targetIdx = 0;
-    } else {
-      const pointerMs = this.currentTimeSignal().getTime();
-      const prevEvents = sorted.filter(e => new Date(e.timestamp).getTime() <= pointerMs);
-      if (prevEvents.length > 0) {
-        targetIdx = sorted.findIndex(e => e.id === prevEvents[prevEvents.length - 1].id);
-      } else {
-        targetIdx = 0;
-      }
-    }
-
-    if (targetIdx >= 0 && targetIdx < sorted.length) {
-      this.onFlagClicked(sorted[targetIdx], 1);
-    }
-  }
-
-  forwardEvent(): void {
-    if (this.playbackModeSignal() === 'live') return;
-
-    let events = this.eventsSignal();
-    if (events.length === 0) {
-      this.setLiveMode();
+  // ── Pointer & Wheel Interaction on Single Track Surface ────────────────────
+  onTrackPointerDown(event: PointerEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.timeline-pin') || target?.closest('.timeline-cluster-popover')) {
       return;
     }
 
-    if (this.selectedCameraNamesSignal().size > 0) {
-      const selectedNames = this.selectedCameraNamesSignal();
-      events = events.filter(e => selectedNames.has(e.nombreCamara));
-      if (events.length === 0) {
-        this.setLiveMode();
-        return;
+    event.preventDefault();
+    this.closeAllPopovers();
+    this.updateTrackMetrics();
+
+    const viewport = this.trackViewportRef?.nativeElement;
+    if (viewport && typeof viewport.setPointerCapture === 'function') {
+      try {
+        viewport.setPointerCapture(event.pointerId);
+        this.activePointerId = event.pointerId;
+      } catch {
+        this.activePointerId = null;
       }
     }
 
-    const sorted = [...events].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-    const currentFlagId = this.selectedFlagIdSignal();
-
-    let targetIdx = -1;
-    if (currentFlagId !== null) {
-      const currentIdx = sorted.findIndex(e => e.id === currentFlagId);
-      if (currentIdx >= 0) targetIdx = currentIdx + 1;
-    } else {
-      const pointerMs = this.currentTimeSignal().getTime();
-      const nextEvents = sorted.filter(e => new Date(e.timestamp).getTime() > pointerMs);
-      if (nextEvents.length > 0) {
-        targetIdx = sorted.findIndex(e => e.id === nextEvents[0].id);
-      }
+    const isPanGesture = event.button === 2 || event.button === 1 || (event.button === 0 && event.shiftKey);
+    if (isPanGesture) {
+      this.interactionMode = 'pan';
+      this.isPanning.set(true);
+      this.panStartX = event.clientX;
+      this.panStartEndMs = this.visibleWindow().endMs;
+      document.body.classList.add('is-timeline-dragging');
+    } else if (event.button === 0) {
+      this.interactionMode = 'scrub';
+      this.isScrubbing.set(true);
+      document.body.classList.add('is-timeline-dragging');
+      this.scrubToClientX(event.clientX);
     }
-
-    if (targetIdx < 0 || targetIdx >= sorted.length) {
-      this.setLiveMode();
-      return;
-    }
-
-    this.onFlagClicked(sorted[targetIdx], 1);
   }
 
-  // --- Timeline Scrubbing and Mouse Interactions ---
-  onTimelineMouseDown(event: MouseEvent): void {
+  onTrackPointerMove(event: PointerEvent): void {
+    this.pendingMoveEvent = event;
+    if (this.rafPending) return;
+
+    this.rafPending = true;
+    const schedule = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame
+      : (fn: FrameRequestCallback) => setTimeout(() => fn(Date.now()), 0);
+
+    schedule(() => {
+      this.rafPending = false;
+      const ev = this.pendingMoveEvent;
+      if (!ev) return;
+
+      if (this.interactionMode === 'pan') {
+        this.panToClientX(ev.clientX);
+      } else if (this.interactionMode === 'scrub') {
+        this.scrubToClientX(ev.clientX);
+      }
+      this.updateHoverHud(ev.clientX);
+    });
+  }
+
+  onTrackPointerUp(event: PointerEvent): void {
+    if (this.interactionMode === 'none') return;
+    this.finishPointerInteraction(event.pointerId);
+  }
+
+  onTrackPointerLeave(): void {
+    if (this.interactionMode === 'none') {
+      this.hoverHud.update(h => (h.visible ? { ...h, visible: false } : h));
+    }
+  }
+
+  onTrackWheel(event: WheelEvent): void {
     event.preventDefault();
     event.stopPropagation();
 
-    const target = (event.currentTarget || event.target) as HTMLElement;
-    const wrapper = target ? (target.closest('.timeline-slider-wrapper') as HTMLElement) : null;
-    if (wrapper) {
-      const rect = wrapper.getBoundingClientRect();
-      if (rect.width > 0) {
-        this.dragTrackWidth = rect.width;
+    const direction: 1 | -1 = event.deltaY > 0 ? 1 : -1;
+    const rect = this.getTrackRect();
+    const ratio = rect && rect.width > 0
+      ? clamp((event.clientX - rect.left) / rect.width, 0, 1)
+      : this.playheadLeftPct() / 100;
+
+    this.applyZoomStep(direction, ratio);
+  }
+
+  private finishPointerInteraction(pointerId?: number): void {
+    const viewport = this.trackViewportRef?.nativeElement;
+    const targetId = pointerId ?? this.activePointerId;
+    if (viewport && targetId !== null && typeof viewport.releasePointerCapture === 'function') {
+      try {
+        if (typeof viewport.hasPointerCapture !== 'function' || viewport.hasPointerCapture(targetId)) {
+          viewport.releasePointerCapture(targetId);
+        }
+      } catch {
+        // Ignore if pointer already released
       }
     }
+    this.interactionMode = 'none';
+    this.activePointerId = null;
+    this.isPanning.set(false);
+    this.isScrubbing.set(false);
+    this.suppressedFlagDrag = false;
+    document.body.classList.remove('is-timeline-dragging');
+  }
 
-    if (event.button === 2 || event.button === 1) {
-      this.isDraggingTimeline.set(true);
-      document.body.classList.add('is-timeline-dragging');
-      this.dragStartX = event.clientX;
-      const range = this.timelineRange();
-      this.dragStartEndMs = range.end.getTime();
-
-      const suppressContextMenu = (e: Event) => { e.preventDefault(); };
-      document.addEventListener('contextmenu', suppressContextMenu, { capture: true, once: true });
-    } else if (event.button === 0) {
-      this.isSeekingNeedle.set(true);
-      document.body.classList.add('is-timeline-dragging');
-      this.seekNeedleToEvent(event);
+  private updateTrackMetrics(): void {
+    const el = this.trackViewportRef?.nativeElement;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0) {
+      this.cachedTrackRect = rect;
+      this.trackWidthPx.set(Math.round(rect.width));
     }
   }
 
-  @HostListener('window:mousemove', ['$event'])
-  onWindowMouseMove(event: MouseEvent): void {
-    if (!this.isDraggingTimeline() && !this.isSeekingNeedle()) return;
-    event.preventDefault();
-
-    this.pendingMouseMoveEvent = event;
-    if (!this.isRafMovePending) {
-      this.isRafMovePending = true;
-      requestAnimationFrame(() => {
-        this.isRafMovePending = false;
-        if (this.pendingMouseMoveEvent) {
-          this.processTimelineMouseMove(this.pendingMouseMoveEvent);
-        }
-      });
+  private getTrackRect(): DOMRect | null {
+    const el = this.trackViewportRef?.nativeElement;
+    if (!el) return null;
+    if (!this.cachedTrackRect || this.cachedTrackRect.width === 0) {
+      this.cachedTrackRect = el.getBoundingClientRect();
     }
+    return this.cachedTrackRect;
   }
 
-  private processTimelineMouseMove(event: MouseEvent): void {
-    if (this.isDraggingTimeline()) {
-      const deltaX = event.clientX - this.dragStartX;
-      const durationMs = Math.min(86400 * 1000, this.zoomRangeSecondsSignal() * 1000);
-      const width = this.dragTrackWidth > 0 ? this.dragTrackWidth : window.innerWidth;
-      const deltaMs = - (deltaX / width) * durationMs;
-
-      const bounds = this.activeDayBounds();
-      const minEndMs = bounds.start.getTime() + durationMs;
-      const maxEndMs = bounds.end.getTime();
-      const newEndMs = Math.max(minEndMs, Math.min(maxEndMs, this.dragStartEndMs + deltaMs));
-      const nextWindowEnd = new Date(newEndMs);
-
-      this.playbackWindowEndSignal.set(nextWindowEnd);
-      this.playbackWindowEndChange.emit(nextWindowEnd);
-    } else if (this.isSeekingNeedle()) {
-      this.seekNeedleToEvent(event);
-    }
-  }
-
-  @HostListener('window:mouseup')
-  onTimelineMouseUp(): void {
-    if (this.isDraggingTimeline()) {
-      this.isDraggingTimeline.set(false);
-      document.body.classList.remove('is-timeline-dragging');
-    }
-    if (this.isSeekingNeedle()) {
-      this.isSeekingNeedle.set(false);
-      document.body.classList.remove('is-timeline-dragging');
-    }
-  }
-
-  private seekNeedleToEvent(event: MouseEvent): void {
-    const durationMs = Math.min(86400 * 1000, this.zoomRangeSecondsSignal() * 1000);
-    const width = this.dragTrackWidth > 0 ? this.dragTrackWidth : window.innerWidth;
-
-    const trackElem = (document.querySelector('.timeline-ruler-track') || document.querySelector('.timeline-slider-wrapper')) as HTMLElement;
-    const rect = trackElem ? trackElem.getBoundingClientRect() : null;
+  private scrubToClientX(clientX: number): void {
+    const rect = this.getTrackRect();
+    const width = rect && rect.width > 0 ? rect.width : this.trackWidthPx();
     const left = rect ? rect.left : 0;
-    const trackWidth = rect ? rect.width : width;
+    const ratio = width > 0 ? clamp((clientX - left) / width, 0, 1) : 0;
 
-    const mouseX = Math.max(0, Math.min(event.clientX - left, trackWidth));
-    const pct = trackWidth > 0 ? mouseX / trackWidth : 0;
+    const win = this.visibleWindow();
+    const bounds = this.timelineBounds();
+    const nowMs = this.effectiveNow().getTime();
+    const maxAllowedMs = Math.min(bounds.endMs, nowMs);
+    const rawTargetMs = win.startMs + win.durationMs * ratio;
+    const targetMs = clamp(rawTargetMs, bounds.startMs, maxAllowedMs);
 
-    const range = this.timelineRange();
-    const bounds = this.activeDayBounds();
-    const now = new Date();
-    const nowMs = now.getTime();
-    const rawTargetMs = range.start.getTime() + durationMs * pct;
-
-    const targetMs = Math.max(bounds.start.getTime(), Math.min(nowMs, rawTargetMs));
-    const targetDate = new Date(targetMs);
-
-    if (nowMs - targetMs < 1000 && this.playbackModeSignal() === 'live') {
+    if (!bounds.isManual && nowMs - targetMs < 1000 && this.playbackMode() === 'live') {
       return;
     }
 
-    if (this.playbackModeSignal() === 'live') {
-      if (this.playbackWindowEndSignal() === null) {
-        this.playbackWindowEndSignal.set(new Date());
-        this.playbackWindowEndChange.emit(new Date());
-      }
-      this.playbackModeSignal.set('playback');
+    if (this.playbackMode() === 'live') {
+      const frozenWindowEnd = this.playbackWindowEnd() ?? new Date(win.endMs);
+      this.playbackWindowEndChange.emit(frozenWindowEnd);
       this.playbackModeChange.emit('playback');
-      this.pausedSignal.set(true);
       this.pausedChange.emit(true);
     }
 
-    this.isEditingTimeSegments = false;
-    this.isEditingDateSegments = false;
-    this.syncTimeSegments(targetDate);
-    this.syncDateSegments(targetDate);
-
-    this.currentTimeSignal.set(targetDate);
-    this.timeChange.emit(targetDate);
+    this.timeChange.emit(new Date(targetMs));
   }
 
-  onTimelineMouseMove(event: MouseEvent): void {
-    const trackElem = (document.querySelector('.timeline-ruler-track') || event.currentTarget) as HTMLElement;
-    if (!trackElem) return;
+  private panToClientX(clientX: number): void {
+    const win = this.visibleWindow();
+    const bounds = this.timelineBounds();
+    const width = Math.max(1, this.trackWidthPx());
+    const deltaX = clientX - this.panStartX;
+    const deltaMs = -(deltaX / width) * win.durationMs;
 
-    const rect = trackElem.getBoundingClientRect();
-    const mouseX = Math.max(0, Math.min(event.clientX - rect.left, rect.width));
-    const pct = rect.width > 0 ? (mouseX / rect.width) * 100 : 0;
+    const minEndMs = bounds.startMs + win.durationMs;
+    const nextEndMs = clamp(this.panStartEndMs + deltaMs, minEndMs, bounds.endMs);
+    const atLiveEdge = !bounds.isManual && Math.abs(bounds.endMs - nextEndMs) < 1000;
 
-    const range = this.timelineRange();
-    const startMs = range.start.getTime();
-    const endMs = range.end.getTime();
-    const targetMs = startMs + ((endMs - startMs) * (pct / 100));
+    this.playbackWindowEndChange.emit(atLiveEdge ? null : new Date(nextEndMs));
+  }
+
+  private updateHoverHud(clientX: number): void {
+    const rect = this.getTrackRect();
+    const width = rect && rect.width > 0 ? rect.width : this.trackWidthPx();
+    if (width <= 0) return;
+
+    const left = rect ? rect.left : 0;
+    const rawPct = clamp(((clientX - left) / width) * 100, 0, 100);
+    const win = this.visibleWindow();
+    const targetMs = win.startMs + win.durationMs * (rawPct / 100);
     const hoverDate = new Date(targetMs);
 
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    const timeLabel = `${pad(hoverDate.getHours())}:${pad(hoverDate.getMinutes())}:${pad(hoverDate.getSeconds())}`;
+    const halfWindowMs = Math.max(5000, win.durationMs * 0.015);
+    const nearby = findNearestEventsBinary(this.sortedFilteredEvents(), targetMs, halfWindowMs);
+    const getColor = this.getAnalyticColor();
+    const uniqueColors: string[] = [];
+    for (const ev of nearby) {
+      const c = getColor(ev.analitica);
+      if (!uniqueColors.includes(c)) {
+        uniqueColors.push(c);
+        if (uniqueColors.length >= 3) break;
+      }
+    }
 
-    // Count events near hover point
-    const thresholdMs = (this.zoomRangeSecondsSignal() * 1000) * 0.02;
-    const nearbyEvents = this.eventsSignal().filter(e => {
-      const t = e.timestampMs || (e.timestampMs = new Date(e.timestamp).getTime());
-      return Math.abs(t - targetMs) <= thresholdMs;
-    });
+    const startDay = new Date(win.startMs).getDate();
+    const endDay = new Date(win.endMs).getDate();
+    const dateLabel = startDay !== endDay || this.selectedManualDate() !== null
+      ? `${hoverDate.getDate()}/${hoverDate.getMonth() + 1}`
+      : '';
 
-    this.timelineHoverInfo.set({
+    this.hoverHud.set({
       visible: true,
-      leftPct: pct,
-      timeLabel,
-      eventCount: nearbyEvents.length
+      rawLeftPct: rawPct,
+      hudLeftPct: clamp(rawPct, 7, 93),
+      timeLabel: formatClockLabel(hoverDate, true),
+      dateLabel,
+      eventCount: nearby.length,
+      eventColors: uniqueColors
     });
   }
 
-  onTimelineMouseLeave(): void {
-    this.timelineHoverInfo.update(h => ({ ...h, visible: false }));
+  // ── Zoom Controls ──────────────────────────────────────────────────────────
+  stepZoom(direction: -1 | 1): void {
+    this.zoomMenuOpen.set(false);
+    const anchorRatio = this.playheadLeftPct() / 100;
+    this.applyZoomStep(direction, anchorRatio);
   }
 
-  onTimelineWheel(event: WheelEvent): void {
-    event.preventDefault();
-    const delta = event.deltaY > 0 ? 1 : -1;
-    const zoomSteps = [60, 300, 900, 1800, 3600, 7200, 14400, 28800, 43200, 86400];
-    const current = this.zoomRangeSecondsSignal();
-    let idx = zoomSteps.findIndex(s => s >= current);
-    if (idx === -1) idx = zoomSteps.length - 1;
+  selectZoomPreset(seconds: number): void {
+    this.zoomMenuOpen.set(false);
+    const anchorRatio = this.playheadLeftPct() / 100;
+    this.commitZoom(seconds, anchorRatio);
+  }
 
-    const nextIdx = Math.max(0, Math.min(zoomSteps.length - 1, idx + delta));
-    const nextSec = zoomSteps[nextIdx];
+  toggleZoomMenu(event: Event): void {
+    event.stopPropagation();
+    this.calendarOpen.set(false);
+    this.openCluster.set(null);
+    this.zoomMenuOpen.update(v => !v);
+  }
+
+  private applyZoomStep(direction: 1 | -1, anchorRatio: number): void {
+    const current = this.zoomRangeSeconds();
+    let idx = TIMELINE_ZOOM_STEPS.findIndex(s => s >= current);
+    if (idx === -1) idx = TIMELINE_ZOOM_STEPS.length - 1;
+
+    const nextIdx = clamp(idx + direction, 0, TIMELINE_ZOOM_STEPS.length - 1);
+    const nextSec = TIMELINE_ZOOM_STEPS[nextIdx];
     if (nextSec !== current) {
-      this.zoomRangeSecondsSignal.set(nextSec);
-      this.zoomChange.emit(nextSec);
+      this.commitZoom(nextSec, anchorRatio);
     }
   }
 
-  // --- Clock Segment Edit Handlers ---
-  onSegmentFocus(): void {
-    this.isEditingTimeSegments = true;
+  private commitZoom(nextZoomSeconds: number, anchorRatio: number): void {
+    const result = computeZoomedWindow(
+      this.visibleWindow(),
+      this.timelineBounds(),
+      nextZoomSeconds,
+      anchorRatio
+    );
+    this.zoomChange.emit(result.zoomSeconds);
+    this.playbackWindowEndChange.emit(result.windowEnd);
   }
 
-  onSegmentBlur(segment: 'h' | 'm' | 's'): void {
-    this.isEditingTimeSegments = false;
-    this.applyTimeSegments();
+  // ── Event Flags & Cluster Popover ──────────────────────────────────────────
+  isFlagSelected(cluster: TimelineFlagCluster): boolean {
+    const selId = this.selectedFlagId();
+    if (!selId) return false;
+    return cluster.event.id === selId || cluster.events.some(e => e.id === selId);
   }
 
-  onHoursSegmentInput(val: string, nextInput?: HTMLInputElement): void {
-    const clean = val.replace(/\D/g, '').slice(0, 2);
-    this.hoursSegmentStr.set(clean);
+  onFlagClicked(cluster: TimelineFlagCluster, event: MouseEvent): void {
+    event.stopPropagation();
+    event.preventDefault();
+    if (this.suppressedFlagDrag) return;
+
+    this.zoomMenuOpen.set(false);
+    this.calendarOpen.set(false);
+
+    if (cluster.count <= 1) {
+      this.openCluster.set(null);
+      this.flagClick.emit({ event: cluster.event, count: 1, nativeEvent: event });
+      return;
+    }
+
+    const autoZoom = computeClusterAutoZoom(
+      cluster,
+      this.timelineBounds(),
+      this.zoomRangeSeconds()
+    );
+    if (autoZoom) {
+      this.openCluster.set(null);
+      this.zoomChange.emit(autoZoom.zoomSeconds);
+      this.playbackWindowEndChange.emit(autoZoom.windowEnd);
+      this.flagClick.emit({ event: cluster.event, count: cluster.count, nativeEvent: event });
+      return;
+    }
+
+    // Max zoom / simultaneous alerts: toggle compact cluster list popover
+    const currentlyOpen = this.openCluster();
+    if (currentlyOpen && currentlyOpen.id === cluster.id) {
+      this.openCluster.set(null);
+    } else {
+      this.openCluster.set(cluster);
+    }
+  }
+
+  selectClusterEvent(ev: EventRecord, mouseEvent: MouseEvent): void {
+    mouseEvent.stopPropagation();
+    mouseEvent.preventDefault();
+    this.openCluster.set(null);
+    this.flagClick.emit({ event: ev, count: 1, nativeEvent: mouseEvent });
+  }
+
+  closeClusterPopover(event?: Event): void {
+    event?.stopPropagation();
+    this.openCluster.set(null);
+  }
+
+  // ── Event-Driven Transport Controls (3 buttons: Prev, Play/Pause, Next) ──
+  goToPreviousEvent(): void {
+    this.closeAllPopovers();
+    const target = findPreviousEvent(
+      this.sortedFilteredEvents(),
+      this.selectedFlagId(),
+      this.effectivePointerDate().getTime()
+    );
+    if (target) {
+      this.flagClick.emit({ event: target, count: 1 });
+    }
+  }
+
+  goToNextEvent(): void {
+    this.closeAllPopovers();
+    if (this.playbackMode() === 'live') return;
+
+    const target = findNextEvent(
+      this.sortedFilteredEvents(),
+      this.selectedFlagId(),
+      this.effectivePointerDate().getTime()
+    );
+    if (target) {
+      this.flagClick.emit({ event: target, count: 1 });
+    } else {
+      this.goLive();
+    }
+  }
+
+  togglePlayPause(): void {
+    this.closeAllPopovers();
+    if (this.playbackMode() === 'live') {
+      const now = this.effectiveNow();
+      this.playbackWindowEndChange.emit(now);
+      this.timeChange.emit(now);
+      this.playbackModeChange.emit('playback');
+      this.pausedChange.emit(true);
+    } else {
+      this.goLive();
+    }
+  }
+
+  goLive(): void {
+    this.closeAllPopovers();
+    const now = new Date();
+    this.playbackModeChange.emit('live');
+    this.pausedChange.emit(false);
+    this.playbackWindowEndChange.emit(null);
+    this.timeChange.emit(now);
+    this.returnToLive.emit();
+  }
+
+  // ── Clock Segment Editing (Commit on Enter or Blur only) ───────────────────
+  onTimeSegmentFocus(event: FocusEvent): void {
+    this.isEditingTime = true;
+    const input = event.target as HTMLInputElement | null;
+    input?.select();
+  }
+
+  onTimeSegmentInput(segment: 'h' | 'm' | 's', rawVal: string, nextInput?: HTMLInputElement): void {
+    const clean = rawVal.replace(/\D/g, '').slice(0, 2);
+    if (segment === 'h') this.hoursSegmentStr.set(clean);
+    else if (segment === 'm') this.minutesSegmentStr.set(clean);
+    else this.secondsSegmentStr.set(clean);
+
     if (clean.length === 2 && nextInput) {
       nextInput.focus();
       nextInput.select();
     }
-    if (clean.length === 2) {
-      this.applyTimeSegments();
-    }
   }
 
-  onMinutesSegmentInput(val: string, nextInput?: HTMLInputElement): void {
-    const clean = val.replace(/\D/g, '').slice(0, 2);
-    this.minutesSegmentStr.set(clean);
-    if (clean.length === 2 && nextInput) {
-      nextInput.focus();
-      nextInput.select();
+  onTimeSegmentKeydown(
+    event: KeyboardEvent,
+    prevInput?: HTMLInputElement,
+    nextInput?: HTMLInputElement
+  ): void {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      this.isEditingTime = false;
+      this.commitTimeSegments();
+      (event.target as HTMLInputElement | null)?.blur();
+      return;
     }
-    if (clean.length === 2) {
-      this.applyTimeSegments();
-    }
-  }
-
-  onSecondsSegmentInput(val: string): void {
-    const clean = val.replace(/\D/g, '').slice(0, 2);
-    this.secondsSegmentStr.set(clean);
-    if (clean.length === 2) {
-      this.applyTimeSegments();
-    }
-  }
-
-  onSegmentKeydown(event: KeyboardEvent, currentVal: string, prevInput?: HTMLInputElement, nextInput?: HTMLInputElement): void {
     if (event.key === 'ArrowRight' && nextInput) {
       event.preventDefault();
       nextInput.focus();
@@ -827,141 +732,164 @@ export class MonitoringTimelineComponent implements OnInit, OnDestroy, OnChanges
     }
   }
 
-  private applyTimeSegments(): void {
+  onTimeSegmentBlur(): void {
+    if (!this.isEditingTime) return;
+    this.isEditingTime = false;
+    this.commitTimeSegments();
+  }
+
+  private commitTimeSegments(): void {
     let h = parseInt(this.hoursSegmentStr(), 10);
     let m = parseInt(this.minutesSegmentStr(), 10);
     let s = parseInt(this.secondsSegmentStr(), 10);
 
-    if (isNaN(h) || h < 0) h = 0;
-    if (h > 23) h = 23;
-    if (isNaN(m) || m < 0) m = 0;
-    if (m > 59) m = 59;
-    if (isNaN(s) || s < 0) s = 0;
-    if (s > 59) s = 59;
+    h = Number.isFinite(h) ? clamp(h, 0, 23) : 0;
+    m = Number.isFinite(m) ? clamp(m, 0, 59) : 0;
+    s = Number.isFinite(s) ? clamp(s, 0, 59) : 0;
 
     const pad = (n: number) => n.toString().padStart(2, '0');
     this.hoursSegmentStr.set(pad(h));
     this.minutesSegmentStr.set(pad(m));
     this.secondsSegmentStr.set(pad(s));
 
-    const curr = this.currentTimeSignal();
-    const updated = new Date(curr.getFullYear(), curr.getMonth(), curr.getDate(), h, m, s);
-    const now = new Date();
+    const baseDate = this.selectedManualDate() ?? this.effectivePointerDate();
+    const updated = new Date(
+      baseDate.getFullYear(),
+      baseDate.getMonth(),
+      baseDate.getDate(),
+      h, m, s, 0
+    );
+    const now = this.effectiveNow();
 
-    if (updated.getTime() > now.getTime()) {
-      this.currentTimeSignal.set(now);
-      this.timeChange.emit(now);
-      this.setLiveMode();
+    if (updated.getTime() >= now.getTime()) {
+      this.goLive();
       return;
     }
 
-    if (this.playbackModeSignal() === 'live') {
-      this.playbackModeSignal.set('playback');
+    if (this.playbackMode() === 'live') {
+      this.playbackWindowEndChange.emit(new Date(this.timelineBounds().endMs));
       this.playbackModeChange.emit('playback');
-      this.pausedSignal.set(true);
       this.pausedChange.emit(true);
-      this.playbackWindowEndSignal.set(new Date());
-      this.playbackWindowEndChange.emit(new Date());
     }
-
-    this.currentTimeSignal.set(updated);
     this.timeChange.emit(updated);
   }
 
-  // --- Date Segment Edit Handlers ---
-  onDateSegmentFocus(): void {
-    this.isEditingDateSegments = true;
+  // ── Visual Calendar Popover ────────────────────────────────────────────────
+  toggleCalendar(event: Event): void {
+    event.stopPropagation();
+    this.zoomMenuOpen.set(false);
+    this.openCluster.set(null);
+    this.calendarOpen.update(v => {
+      const next = !v;
+      if (next) {
+        const ref = this.selectedManualDate() ?? this.effectiveNow();
+        this.calendarViewMonth.set(ref.getMonth());
+        this.calendarViewYear.set(ref.getFullYear());
+      }
+      return next;
+    });
   }
 
-  onDateSegmentBlur(segment: 'd' | 'm' | 'y'): void {
-    this.isEditingDateSegments = false;
-    this.applyDateSegments();
-  }
-
-  onDaySegmentInput(val: string, nextInput?: HTMLInputElement): void {
-    const clean = val.replace(/\D/g, '').slice(0, 2);
-    this.dateDayStr.set(clean);
-    if (clean.length === 2 && nextInput) {
-      nextInput.focus();
-      nextInput.select();
-    }
-    if (clean.length === 2) {
-      this.applyDateSegments();
-    }
-  }
-
-  onMonthSegmentInput(val: string, nextInput?: HTMLInputElement): void {
-    const clean = val.replace(/\D/g, '').slice(0, 2);
-    this.dateMonthStr.set(clean);
-    if (clean.length === 2 && nextInput) {
-      nextInput.focus();
-      nextInput.select();
-    }
-    if (clean.length === 2) {
-      this.applyDateSegments();
+  prevCalendarMonth(event: Event): void {
+    event.stopPropagation();
+    const m = this.calendarViewMonth();
+    if (m > 0) {
+      this.calendarViewMonth.set(m - 1);
+    } else {
+      this.calendarViewMonth.set(11);
+      this.calendarViewYear.update(y => y - 1);
     }
   }
 
-  onYearSegmentInput(val: string): void {
-    const clean = val.replace(/\D/g, '').slice(0, 4);
-    this.dateYearStr.set(clean);
-    if (clean.length === 4) {
-      this.applyDateSegments();
+  nextCalendarMonth(event: Event): void {
+    event.stopPropagation();
+    const m = this.calendarViewMonth();
+    if (m < 11) {
+      this.calendarViewMonth.set(m + 1);
+    } else {
+      this.calendarViewMonth.set(0);
+      this.calendarViewYear.update(y => y + 1);
     }
   }
 
-  onDateSegmentKeydown(event: KeyboardEvent, currentVal: string, prevInput?: HTMLInputElement, nextInput?: HTMLInputElement): void {
-    if (event.key === 'ArrowRight' && nextInput) {
-      event.preventDefault();
-      nextInput.focus();
-      nextInput.select();
-    } else if (event.key === 'ArrowLeft' && prevInput) {
-      event.preventDefault();
-      prevInput.focus();
-      prevInput.select();
+  selectCalendarDate(cell: TimelineCalendarCell, event: Event): void {
+    event.stopPropagation();
+    if (!cell.date || cell.isFuture) return;
+    this.calendarOpen.set(false);
+    this.dateChange.emit(new Date(cell.date.getFullYear(), cell.date.getMonth(), cell.date.getDate()));
+  }
+
+  selectRolling24h(event: Event): void {
+    event.stopPropagation();
+    this.calendarOpen.set(false);
+    this.zoomChange.emit(86400);
+    this.dateChange.emit(null);
+    this.returnToLive.emit();
+  }
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  formatEventTime(ts: Date): string {
+    return formatClockLabel(new Date(ts), true);
+  }
+
+  private closeAllPopovers(): void {
+    this.openCluster.set(null);
+    this.zoomMenuOpen.set(false);
+    this.calendarOpen.set(false);
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (!target || !this.hostRef.nativeElement.contains(target)) {
+      this.closeAllPopovers();
+    } else if (
+      !target.closest('.timeline-zoom-wrapper') &&
+      !target.closest('.timeline-date-wrapper') &&
+      !target.closest('.timeline-cluster-popover') &&
+      !target.closest('.timeline-pin')
+    ) {
+      this.closeAllPopovers();
     }
   }
 
-  private applyDateSegments(): void {
-    let d = parseInt(this.dateDayStr(), 10);
-    let m = parseInt(this.dateMonthStr(), 10);
-    let y = parseInt(this.dateYearStr(), 10);
-
-    if (isNaN(y) || y < 2000) y = new Date().getFullYear();
-    if (isNaN(m) || m < 1) m = 1;
-    if (m > 12) m = 12;
-
-    const daysInMonth = new Date(y, m, 0).getDate();
-    if (isNaN(d) || d < 1) d = 1;
-    if (d > daysInMonth) d = daysInMonth;
-
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    this.dateDayStr.set(pad(d));
-    this.dateMonthStr.set(pad(m));
-    this.dateYearStr.set(y.toString());
-
-    const curr = this.currentTimeSignal();
-    const updated = new Date(y, m - 1, d, curr.getHours(), curr.getMinutes(), curr.getSeconds());
-    const now = new Date();
-
-    if (updated.getTime() > now.getTime()) {
-      this.currentTimeSignal.set(now);
-      this.timeChange.emit(now);
-      this.setLiveMode();
+  @HostListener('document:keydown', ['$event'])
+  onDocumentKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      if (this.openCluster() || this.zoomMenuOpen() || this.calendarOpen()) {
+        this.closeAllPopovers();
+        event.stopPropagation();
+      }
       return;
     }
 
-    if (this.playbackModeSignal() === 'live') {
-      this.playbackModeSignal.set('playback');
-      this.playbackModeChange.emit('playback');
-      this.pausedSignal.set(true);
-      this.pausedChange.emit(true);
-      const dayEnd = new Date(y, m - 1, d, 23, 59, 59, 999);
-      this.playbackWindowEndSignal.set(dayEnd);
-      this.playbackWindowEndChange.emit(dayEnd);
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || !this.hostRef.nativeElement.contains(active)) {
+      return;
+    }
+    const tag = active.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || active.isContentEditable) {
+      return;
     }
 
-    this.currentTimeSignal.set(updated);
-    this.timeChange.emit(updated);
+    if (event.key === ' ' || event.code === 'Space') {
+      event.preventDefault();
+      this.togglePlayPause();
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.goToPreviousEvent();
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.goToNextEvent();
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault();
+      this.stepZoom(-1);
+    } else if (event.key === '-') {
+      event.preventDefault();
+      this.stepZoom(1);
+    } else if (event.key === 'l' || event.key === 'L') {
+      event.preventDefault();
+      this.goLive();
+    }
   }
 }

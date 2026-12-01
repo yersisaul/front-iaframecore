@@ -17,7 +17,7 @@
 
 .alert-modal-card {
   width: 100%;
-  max-width: 960px;
+  max-width: 1000px;
   max-height: 88vh;
   background-color: var(--bg-card, #ffffff);
   border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08)) !important;
@@ -76,6 +76,31 @@
   transform: translateY(-1px);
 }
 
+.badge-fp-copy-grid {
+  display: inline-grid;
+  align-items: center;
+}
+
+.badge-fp-main,
+.badge-fp-copied {
+  grid-area: 1 / 1;
+}
+
+.badge-fp-copied {
+  color: var(--copied-color, #059669);
+  animation: spec-pop-in 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.2) forwards;
+}
+
+.badge-fp-copy.copied-flash,
+.badge-fp-copy.copied-flash:hover,
+:host-context([data-bs-theme="dark"]) .badge-fp-copy.copied-flash,
+:host-context([data-bs-theme="dark"]) .badge-fp-copy.copied-flash:hover {
+  background-color: var(--copied-bg, rgba(16, 185, 129, 0.14)) !important;
+  border-color: var(--copied-border, rgba(16, 185, 129, 0.42)) !important;
+  color: var(--copied-color, #059669) !important;
+  transform: none;
+}
+
 .stat-dot {
   width: 6px;
   height: 6px;
@@ -114,6 +139,10 @@
 }
 
 .alert-filter-segmented {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
+  align-items: stretch;
   background-color: var(--bg-surface, #ffffff);
   padding: 3px;
   border-radius: 9999px;
@@ -122,12 +151,16 @@
 }
 
 .btn-segmented {
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none !important;
   background: transparent !important;
   border-radius: 9999px !important;
   font-size: 0.74rem !important;
   font-weight: 500 !important;
-  padding: 4px 12px !important;
+  padding: 0 12px !important;
   color: var(--text-secondary, #64748b) !important;
   transition: all 0.18s ease !important;
 }
@@ -185,14 +218,19 @@
 .badge-alert-severity {
   display: inline-flex;
   align-items: center;
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   font-weight: 650;
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 5px;
   line-height: 1.25;
   text-transform: uppercase;
   letter-spacing: 0.035em;
   flex-shrink: 0;
+}
+
+.alert-node-badge {
+  font-size: 0.64rem;
+  padding: 1px 6px;
 }
 
 .badge-alert-severity.sev-critical {
@@ -214,15 +252,23 @@
 }
 
 .alert-type-title {
-  font-size: 0.92rem;
+  font-size: 0.84rem;
   font-weight: 650;
   color: var(--text-primary, #0f172a);
   letter-spacing: -0.015em;
-  line-height: 1.35;
+  line-height: 1.25;
 }
 
 .alert-time-wrapper {
-  font-size: 0.76rem;
+  font-size: 0.72rem;
+}
+
+.alert-message-text {
+  font-size: 0.77rem;
+  font-weight: 400;
+  line-height: 1.38;
+  color: var(--text-secondary, #64748b);
+  opacity: 0.85;
 }
 
 .alert-date-unresolved {
@@ -235,6 +281,8 @@
 
 /* ── Tarjetas de Alerta con Borde Limpio y Estético ── */
 .alert-item-card {
+  padding: 0.7rem 1rem;
+  gap: 0.25rem;
   background-color: rgba(0, 0, 0, 0.02);
   border: 1px solid var(--border-color, rgba(0, 0, 0, 0.08)) !important;
   transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
@@ -297,6 +345,7 @@
 
 /* ── Skeletons ── */
 .alert-skeleton-card {
+  padding: 0.7rem 1rem;
   background-color: rgba(0, 0, 0, 0.02);
   border: 1px solid var(--border-color, rgba(0, 0, 0, 0.06)) !important;
 }
@@ -370,6 +419,11 @@
 
 :host-context([data-bs-theme="dark"]) .alert-date-resolved {
   color: #34d399 !important;
+}
+
+:host-context([data-bs-theme="dark"]) .alert-message-text {
+  color: var(--text-secondary, #94a3b8);
+  opacity: 0.82;
 }
 
 :host-context([data-bs-theme="dark"]) .badge-fp-copy {

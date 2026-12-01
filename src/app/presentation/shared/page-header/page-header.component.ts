@@ -7,7 +7,8 @@ import { SidebarService } from '../../../core/services/sidebar.service';
   standalone: true,
   imports: [CommonModule],
   templateUrl: './page-header.component.html',
-  styleUrl: './page-header.component.css'
+  styleUrl: './page-header.component.css',
+  host: { '[attr.title]': 'null' }
 })
 export class PageHeaderComponent {
   private sidebarService = inject(SidebarService);

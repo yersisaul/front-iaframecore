@@ -337,11 +337,35 @@
       </div>
       }
 
-      <div class="rule-field-group">
-        <label class="rule-field-label" [attr.for]="idPrefix + '-react-' + draft.index">Reactivación</label>
-        <app-metric-input unit="min" [min]="limits.reactivationMin" [max]="limits.reactivationMax" [step]="1" [inputId]="idPrefix + '-react-' + draft.index"
-          [value]="draft.editableReactivationMin" (valueChange)="updateDraftReactivation(draft.index, $event)">
-        </app-metric-input>
+      <div class="rule-params-pair">
+        <div class="rule-field-group">
+          <label class="rule-field-label" [attr.for]="idPrefix + '-react-' + draft.index">Reactivación</label>
+          <app-metric-input unit="min" [min]="limits.reactivationMin" [max]="limits.reactivationMax" [step]="1" [inputId]="idPrefix + '-react-' + draft.index"
+            [value]="draft.editableReactivationMin" (valueChange)="updateDraftReactivation(draft.index, $event)">
+          </app-metric-input>
+        </div>
+
+        <div class="rule-field-group"
+          title="Parámetro que determina si la regla debe realizar post-procesamiento de metadatos (si/no).">
+          <span class="rule-field-label">Metadatos</span>
+          <div class="media-toggle-pill-wrapper p-1 rounded-pill d-flex align-items-center gap-1 border shadow-xs"
+            role="group" aria-label="Post-procesamiento de metadatos">
+            <button type="button"
+              class="btn-media-toggle flex-fill d-flex align-items-center justify-content-center rounded-pill transition-all"
+              [class.active]="draft.editableMetadatos" [attr.aria-pressed]="draft.editableMetadatos"
+              (click)="$event.stopPropagation(); updateDraftMetadatos(draft.index, true)"
+              title="Activar post-procesamiento de metadatos (Sí)">
+              <span class="fw-bold">Sí</span>
+            </button>
+            <button type="button"
+              class="btn-media-toggle flex-fill d-flex align-items-center justify-content-center rounded-pill transition-all"
+              [class.active]="!draft.editableMetadatos" [attr.aria-pressed]="!draft.editableMetadatos"
+              (click)="$event.stopPropagation(); updateDraftMetadatos(draft.index, false)"
+              title="Desactivar post-procesamiento de metadatos (No)">
+              <span class="fw-bold">No</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="d-flex flex-wrap gap-1">
@@ -709,7 +733,7 @@
       </div>
     </div>
 
-    <!-- Modelo de detección (2/3) y Reactivación (1/3) comparten fila; el aviso del modelo ocupa la fila completa -->
+    <!-- Modelo de detección (ancho completo) y debajo Reactivación + Metadatos lado a lado -->
     <div class="rule-model-row">
       <div class="resolver-field">
         <div class="resolver-head">
@@ -735,13 +759,6 @@
         }
       </div>
 
-      <div class="rule-field-group">
-        <label class="rule-field-label" [attr.for]="ids + '-react'">Reactivación</label>
-        <app-metric-input unit="min" [inputId]="ids + '-react'" [min]="limits.reactivationMin" [max]="limits.reactivationMax" [step]="1"
-          [value]="editableReactivationMin()" (valueChange)="editableReactivationMin.set($event)">
-        </app-metric-input>
-      </div>
-
       @if (modelResolveError(); as resolveErr) {
       <div class="app-alert is-danger" role="alert" [title]="resolveErr"><span class="app-alert-text">{{ resolveErr }}</span></div>
       } @else if (!isResolvingModel() && lastModelResponse() && !selectedModelo()) {
@@ -749,6 +766,37 @@
         <span class="app-alert-text"><strong>Sin modelo compatible:</strong> {{ modelMotivo() }}</span>
       </div>
       }
+    </div>
+
+    <div class="rule-params-pair">
+      <div class="rule-field-group">
+        <label class="rule-field-label" [attr.for]="ids + '-react'">Reactivación</label>
+        <app-metric-input unit="min" [inputId]="ids + '-react'" [min]="limits.reactivationMin" [max]="limits.reactivationMax" [step]="1"
+          [value]="editableReactivationMin()" (valueChange)="editableReactivationMin.set($event)">
+        </app-metric-input>
+      </div>
+
+      <div class="rule-field-group"
+        title="Parámetro que determina si la regla debe realizar post-procesamiento de metadatos (si/no).">
+        <span class="rule-field-label">Metadatos</span>
+        <div class="media-toggle-pill-wrapper p-1 rounded-pill d-flex align-items-center gap-1 border shadow-xs"
+          role="group" aria-label="Post-procesamiento de metadatos">
+          <button type="button"
+            class="btn-media-toggle flex-fill d-flex align-items-center justify-content-center rounded-pill transition-all"
+            [class.active]="editableMetadatos()" [attr.aria-pressed]="editableMetadatos()"
+            (click)="editableMetadatos.set(true)"
+            title="Activar post-procesamiento de metadatos (Sí)">
+            <span class="fw-bold">Sí</span>
+          </button>
+          <button type="button"
+            class="btn-media-toggle flex-fill d-flex align-items-center justify-content-center rounded-pill transition-all"
+            [class.active]="!editableMetadatos()" [attr.aria-pressed]="!editableMetadatos()"
+            (click)="editableMetadatos.set(false)"
+            title="Desactivar post-procesamiento de metadatos (No)">
+            <span class="fw-bold">No</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     @if (variant === 'user' && deleteError(); as delErr) {

@@ -89,9 +89,12 @@
 .delete-modal-btn-cancel,
 .delete-modal-btn-confirm {
   flex: 1;
-  padding: 10px 20px;
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
+  padding: 0 16px;
   border-radius: 10px;
-  font-size: 0.875rem;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.18s ease;

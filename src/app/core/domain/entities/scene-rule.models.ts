@@ -237,11 +237,22 @@ export interface ResolveModelResponse {
   motivo: string;
 }
 
+export type SceneRuleMetadatosValue = 'si' | 'no';
+
+export function parseSceneRuleMetadatos(raw: unknown): boolean {
+  return raw === 'si' || raw === 'Si' || raw === 'SI' || raw === true || raw === 1 || raw === 'true';
+}
+
+export function toSceneRuleMetadatos(enabled: boolean): SceneRuleMetadatosValue {
+  return enabled ? 'si' : 'no';
+}
+
 export interface SceneRuleCreateRequest {
   camera_id: string;
   nombre: string;
   regla: SceneRuleDsl;
   tiempo_reactivacion_min?: number;
+  metadatos?: SceneRuleMetadatosValue;
   modelo?: string | null;
   modelo_accion?: string | null;
   acciones?: Record<string, any>;
@@ -433,6 +444,7 @@ export function validateSceneRuleBasics(nombre: string, reactivacion: number): s
 export interface SceneRuleUpdateChanges {
   nombre: string;
   reactivacion: number;
+  metadatos?: SceneRuleMetadatosValue;
   regla: SceneRuleDsl;
   modelo: string;
   modeloAccion: string | null;
@@ -460,6 +472,7 @@ export function buildSceneRuleUpdatePayload(
     ...(analytic.parameters || {}),
     nombre_regla: changes.nombre,
     tiempo_reactivacion: changes.reactivacion,
+    ...(changes.metadatos !== undefined ? { metadatos: changes.metadatos } : {}),
     regla: changes.regla,
     Modelo: changes.modelo
   };

@@ -6,7 +6,8 @@ import { CommonModule } from '@angular/common';
   standalone: true,
   imports: [CommonModule],
   templateUrl: './empty-state.component.html',
-  styleUrl: './empty-state.component.css'
+  styleUrl: './empty-state.component.css',
+  host: { '[attr.title]': 'null' }
 })
 export class EmptyStateComponent {
   @Input() title: string = 'No se encontraron resultados';

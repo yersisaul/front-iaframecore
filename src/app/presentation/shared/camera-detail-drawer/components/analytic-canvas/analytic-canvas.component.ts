@@ -557,9 +557,6 @@ export class AnalyticCanvasComponent implements SceneZonesCanvasController, OnCh
   // ── Toolbar: la misma API en los tres perfiles ──
 
   readonly shapesCount = computed(() => this.zones().length);
-  readonly canClear = computed(
-    () => this.isEditable() && (this.zones().length > 0 || this.calibrationPoints().length > 0)
-  );
 
   readonly status = computed<CanvasStatus>(() => {
     if (this.isCanvasLocked()) return 'locked';
@@ -1453,31 +1450,6 @@ export class AnalyticCanvasComponent implements SceneZonesCanvasController, OnCh
     } else {
       this.deleteZone(zoneIndex);
     }
-  }
-
-  /** Botón «Limpiar» de la toolbar: borra las figuras y la calibración. */
-  clear(): void {
-    if (!this.canClear()) return;
-    this.pushUndoSnapshot();
-    this.zones.set([]);
-    this.calibrationPoints.set([]);
-    this.localValidationErrors.set({});
-    this.localCalibrationError.set(null);
-    this.selectedZoneIndexes.set(new Set());
-    this.isCalibrationSelected.set(false);
-    this.hoveredZoneIndex.set(null);
-    this.isCalibrationHovered.set(false);
-    this.hoveredOverlapCount.set(0);
-    this.pendingCycleTarget = null;
-    this.dragStartPx = null;
-    this.activeDrag.set(null);
-    this.draggingGroupInfo.set(null);
-    this.draggingCalibrationBody.set(null);
-    this.hoverEdge.set(null);
-    this.isMagnetSnapped.set(false);
-    this.closeContextMenu();
-    this.lastClosedZoneId.set(null);
-    this.emitChange();
   }
 
   generateDefaultCalibrationQuad(): void {

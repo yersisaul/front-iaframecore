@@ -3,7 +3,9 @@ import { Analytic } from './analytic.models';
 import {
   buildSceneRuleUpdatePayload,
   clampSceneRuleReactivation,
+  parseSceneRuleMetadatos,
   parseSceneZonesValidationErrors,
+  toSceneRuleMetadatos,
   toSceneZoneMap,
   validateSceneZones
 } from './scene-rule.models';
@@ -66,12 +68,23 @@ describe('scene-rule.models', () => {
     it('propuesta recompilada con horario: guarda su origen, el modelo de acción y el horario', () => {
       const payload = buildSceneRuleUpdatePayload(
         analytic,
-        { ...changes, modeloAccion: 'stgcn.pth', origen: { prompt: 'nuevo' } },
+        { ...changes, modeloAccion: 'stgcn.pth', origen: { prompt: 'nuevo' }, metadatos: 'si' },
         { ...context, scheduleName: 'Diurno' }
       );
       expect(payload['parameters']['origen']).toEqual({ prompt: 'nuevo' });
       expect(payload['parameters']['modelo_accion']).toBe('stgcn.pth');
       expect(payload['parameters']['horario']).toBe('Diurno');
+      expect(payload['parameters']['metadatos']).toBe('si');
+    });
+
+    it('convierte y normaliza el atributo metadatos (si/no)', () => {
+      expect(parseSceneRuleMetadatos('si')).toBe(true);
+      expect(parseSceneRuleMetadatos('SI')).toBe(true);
+      expect(parseSceneRuleMetadatos(true)).toBe(true);
+      expect(parseSceneRuleMetadatos('no')).toBe(false);
+      expect(parseSceneRuleMetadatos(undefined)).toBe(false);
+      expect(toSceneRuleMetadatos(true)).toBe('si');
+      expect(toSceneRuleMetadatos(false)).toBe('no');
     });
   });
 

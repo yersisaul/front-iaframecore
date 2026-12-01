@@ -99,8 +99,17 @@
 
 /* ── Modo oscuro ─────────────────────────────────────────────────────────── */
 :host-context([data-bs-theme="dark"]) .metric-input {
-  background-color: rgba(255, 255, 255, 0.045);
-  border-color: rgba(255, 255, 255, 0.1);
+  background-color: var(--bg-input, #202020);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+:host-context([data-bs-theme="dark"]) .metric-input:hover:not(:focus-within):not(.is-disabled) {
+  background-color: #242424;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+:host-context([data-bs-theme="dark"]) .metric-input:focus-within {
+  background-color: var(--bg-input-focus, #262626);
 }
 
 :host-context([data-bs-theme="dark"]) .metric-input.is-invalid {

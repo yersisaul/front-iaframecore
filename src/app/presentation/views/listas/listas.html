@@ -501,15 +501,15 @@
                   </div>
                   <div class="identity-meta-body min-w-0">
                     <span class="identity-meta-label">ID Registro</span>
-                    @if (copiedRowId() === activeDetail.detail_id + '-id') {
-                    <span class="copied-badge text-success fw-bold font-monospace"
-                      style="font-size: 0.8rem;">¡Copiado!</span>
-                    } @else {
                     <div class="identity-meta-val-container">
+                      @if (copiedRowId() === activeDetail.detail_id + '-id') {
+                      <span
+                        class="copied-badge copied-badge--inline text-success fw-bold font-monospace">¡Copiado!</span>
+                      } @else {
                       <span class="identity-meta-value font-monospace" [title]="activeDetail.detail_id">{{
                         activeDetail.detail_id }}</span>
+                      }
                     </div>
-                    }
                   </div>
                 </div>
 

@@ -1,150 +1,303 @@
 <!-- =========================================================================
-     LÍNEA DE TIEMPO / TIMELINE CONTROLS (SHARED COMPONENT - DRY)
+     LÍNEA DE TIEMPO DE EVENTOS (V2 — ORIENTADA A EVENTOS E INSTANTÁNEAS)
      ========================================================================= -->
-<div class="timeline-player-card card border-0 position-relative" (contextmenu)="$event.preventDefault()">
-  <div class="d-flex flex-column gap-0.5">
+<div class="timeline-shell card border-0 position-relative" [class.is-loading]="isLoading()"
+  (contextmenu)="$event.preventDefault()">
 
-    <!-- Fila 1: Pista de Tiempo & Regla Scrolleable y Arrastrable con Ratón -->
-    <div class="timeline-slider-wrapper position-relative" [class.is-dragging]="isDraggingTimeline()"
-      [class.is-seeking]="isSeekingNeedle()" (mousedown)="onTimelineMouseDown($event)"
-      (wheel)="onTimelineWheel($event)" (mousemove)="onTimelineMouseMove($event)"
-      (mouseleave)="onTimelineMouseLeave()" (contextmenu)="$event.preventDefault()">
+  <!-- Barra sutil de carga histórica -->
+  @if (isLoading()) {
+  <div class="timeline-loading-bar" aria-hidden="true"></div>
+  }
 
-      <div class="timeline-ruler-track w-100 position-relative">
-        <!-- Línea horizontal de tiempo de fondo -->
-        <div class="timeline-axis-line"></div>
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       NIVEL 1: PISTA TEMPORAL DE PRECISIÓN + DENSIDAD + MARCADORES
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div class="timeline-track-stage position-relative">
 
-        <!-- Relleno de Progreso Transcurrido -->
-        <div class="timeline-progress-fill" [style.width.%]="playheadLeftPct()"></div>
-
-        <!-- Marcas horarias -->
-        @for (mark of timelineRuleMarks(); track mark.id) {
-        <div class="timeline-ruler-hash" [style.left.%]="mark.leftPct">
-          <span class="timeline-ruler-time small font-monospace text-muted"
-            [style.transform]="mark.leftPct < 5 ? 'translateX(0%)' : (mark.leftPct > 95 ? 'translateX(-100%)' : 'translateX(-50%)')">{{
-            mark.timeLabel }}</span>
-        </div>
+    <!-- HUD Flotante de Previsualización al pasar el cursor -->
+    @if (hoverHud().visible && !openCluster()) {
+    <div class="timeline-hover-hud" [style.left.%]="hoverHud().hudLeftPct" role="status" aria-live="off">
+      <span class="hud-time font-monospace">{{ hoverHud().timeLabel }}</span>
+      @if (hoverHud().dateLabel) {
+      <span class="hud-date font-monospace">{{ hoverHud().dateLabel }}</span>
+      }
+      @if (hoverHud().eventCount > 0) {
+      <span class="hud-divider"></span>
+      <span class="hud-dots" aria-hidden="true">
+        @for (c of hoverHud().eventColors; track $index) {
+        <span class="hud-dot" [style.background-color]="c"></span>
         }
+      </span>
+      <span class="hud-events-count">{{ hoverHud().eventCount }}</span>
+      }
+    </div>
+    }
 
-        <!-- Banderas / Eventos Registrados (Smart Agrupamiento / Clustering) -->
-        <div class="timeline-flags-container">
-          @for (flag of visibleTimelineFlags(); track flag.event.id) {
-          <div class="vms-flag-item" [style.left.%]="flag.leftPct" [style.--flag-color]="flag.color"
-            [style.background-color]="flag.color" [class.is-selected]="isFlagSelected(flag)"
-            [class.has-count]="flag.count > 1" (mousedown)="$event.stopPropagation()"
-            (click)="onFlagClicked(flag.event, flag.count, $event)"
-            [title]="flag.count > 1 ? flag.count + ' eventos en este punto (Clic para ampliar y activar)' : flag.event.nombreCamara + ' - ' + (flag.event.analitica || 'Evento')">
-            @if (flag.count > 1) {
-            <span class="vms-flag-count-label">{{ flag.count }}</span>
-            }
-          </div>
+    <!-- Popover Contextual de Cluster al Máximo Detalle -->
+    @if (openCluster(); as cluster) {
+    <div class="timeline-cluster-popover" [style.left.%]="clusterPopoverLeftPct()"
+      (click)="$event.stopPropagation()" (pointerdown)="$event.stopPropagation()" role="dialog"
+      aria-label="Eventos en este instante">
+      <div class="cluster-popover-header">
+        <span class="cluster-popover-title">{{ cluster.count }} eventos cercanos</span>
+        <button type="button" class="cluster-popover-close" (click)="closeClusterPopover($event)"
+          title="Cerrar listado" aria-label="Cerrar listado">
+          <span class="icon-svg icon-close-simple" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="cluster-popover-list">
+        @for (ev of cluster.events; track ev.id) {
+        <button type="button" class="cluster-popover-item" [class.is-active]="ev.id === selectedFlagId()"
+          (click)="selectClusterEvent(ev, $event)">
+          <span class="cluster-item-dot" [style.background-color]="getAnalyticColor()(ev.analitica)"></span>
+          <span class="cluster-item-time font-monospace">{{ formatEventTime(ev.timestamp) }}</span>
+          <span class="cluster-item-analytic text-truncate">{{ ev.analitica || 'Evento' }}</span>
+          <span class="cluster-item-cam text-truncate">{{ ev.nombreCamara }}</span>
+        </button>
+        }
+      </div>
+    </div>
+    }
+
+    <!-- Superficie Interactiva Única (Pointer Events + Wheel) -->
+    <div #trackViewport class="timeline-track-viewport" tabindex="0" role="slider"
+      aria-label="Línea de tiempo de eventos" aria-valuemin="0" aria-valuemax="100"
+      [attr.aria-valuenow]="playheadLeftPct() | number:'1.0-0'"
+      [class.is-scrubbing]="isScrubbing()" [class.is-panning]="isPanning()"
+      (pointerdown)="onTrackPointerDown($event)" (pointermove)="onTrackPointerMove($event)"
+      (pointerup)="onTrackPointerUp($event)" (pointercancel)="onTrackPointerUp($event)"
+      (pointerleave)="onTrackPointerLeave()" (wheel)="onTrackWheel($event)"
+      (contextmenu)="$event.preventDefault()">
+
+      <!-- Zona futura bloqueada cuando se consulta el día actual -->
+      @if (futureOverlayPct(); as futureLeftPct) {
+      <div class="timeline-future-zone" [style.left.%]="futureLeftPct" [style.width.%]="100 - futureLeftPct">
+        <span class="timeline-now-marker">Ahora</span>
+      </div>
+      }
+
+      <!-- Eje base + Progreso transcurrido -->
+      <div class="timeline-axis-rail"></div>
+      <div class="timeline-progress-rail" [style.width.%]="playheadLeftPct()"></div>
+
+      <!-- Banda compacta de densidad/ráfagas de eventos -->
+      <div class="timeline-density-strip" aria-hidden="true">
+        @for (bar of densityBars(); track bar.id) {
+        <span class="density-bar" [style.left.%]="bar.leftPct" [style.width.%]="bar.widthPct"
+          [style.background-color]="bar.color" [style.opacity]="bar.intensity"></span>
+        }
+      </div>
+
+      <!-- Regla Graduada Adaptativa (Ticks mayores y menores) -->
+      <div class="timeline-ruler-layer" aria-hidden="true">
+        @for (tick of rulerTicks(); track tick.id) {
+        <div class="timeline-tick" [class.is-major]="tick.isMajor" [class.is-day]="tick.isDayBoundary"
+          [style.left.%]="tick.leftPct">
+          @if (tick.isMajor) {
+          <span class="timeline-tick-label font-monospace"
+            [style.transform]="tick.leftPct < 5 ? 'translateX(0%)' : (tick.leftPct > 95 ? 'translateX(-100%)' : 'translateX(-50%)')">
+            {{ tick.label }}
+          </span>
           }
         </div>
-
-        <!-- Playhead / Aguja de Precisión Roja (Siempre Visible) -->
-        <div class="timeline-playhead" [style.left.%]="playheadLeftPct()">
-          <div class="playhead-line"></div>
-          <div class="playhead-handle"></div>
-        </div>
-
-        <!-- Pista interactiva de tiempo (Clic Izquierdo = Aguja, Clic Derecho / Rueda = Arrastrar/Desplazar) -->
-        <div class="timeline-interactive-track position-absolute w-100 h-100"
-          style="top: 0; left: 0; z-index: 20;" (mousedown)="onTimelineMouseDown($event)"
-          (wheel)="onTimelineWheel($event)" (mousemove)="onTimelineMouseMove($event)"
-          (mouseleave)="onTimelineMouseLeave()" (auxclick)="$event.preventDefault()"
-          (contextmenu)="$event.preventDefault()">
-        </div>
-      </div>
-
-      <!-- Lente / Tooltip de Previsualización Flotante al Pasar el Cursor (Al frente de todo) -->
-      @if (timelineHoverInfo().visible) {
-      <div class="timeline-hover-tooltip" [style.left.%]="timelineHoverInfo().leftPct">
-        <span class="tooltip-time font-monospace">{{ timelineHoverInfo().timeLabel }}</span>
-        @if (timelineHoverInfo().eventCount > 0) {
-        <span class="tooltip-events-badge">{{ timelineHoverInfo().eventCount }} alertas</span>
         }
       </div>
+
+      <!-- Línea guía fantasma del cursor -->
+      @if (hoverHud().visible) {
+      <div class="timeline-hover-line" [style.left.%]="hoverHud().rawLeftPct" aria-hidden="true"></div>
+      }
+
+      <!-- Marcadores de Eventos y Clusters -->
+      <div class="timeline-pins-layer">
+        @for (flag of visibleFlags(); track flag.id) {
+        <button type="button" class="timeline-pin" [class.is-cluster]="flag.count > 1"
+          [class.is-selected]="isFlagSelected(flag)" [class.is-mixed]="flag.isMixed"
+          [style.left.%]="flag.leftPct" [style.--pin-color]="flag.color"
+          (pointerdown)="$event.stopPropagation()" (click)="onFlagClicked(flag, $event)"
+          [title]="flag.count > 1
+            ? flag.count + ' eventos en este punto (Clic para ampliar o elegir)'
+            : (flag.event.nombreCamara + ' · ' + (flag.event.analitica || 'Evento'))">
+          @if (flag.count > 1) {
+          <span class="timeline-pin-count font-monospace">{{ flag.count > 99 ? '99+' : flag.count }}</span>
+          }
+          @if (flag.isMixed && flag.count > 1) {
+          <span class="timeline-pin-mixed-dot" [style.background-color]="flag.colors[1]"></span>
+          }
+        </button>
+        }
+      </div>
+
+      <!-- Aguja de Precisión (Playhead) -->
+      <div class="timeline-playhead" [style.left.%]="playheadLeftPct()" aria-hidden="true">
+        <span class="playhead-cap"></span>
+        <span class="playhead-beam"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       NIVEL 2: CONSOLA DE MANDOS (GRID SIMÉTRICO 1fr AUTO 1fr SIN SOLAPAMIENTO)
+       ═══════════════════════════════════════════════════════════════════════ -->
+  <div class="timeline-console-grid">
+
+    <!-- BLOQUE IZQUIERDO: Reloj Editable + Píldora Interactiva de Estado -->
+    <div class="console-left d-flex align-items-center gap-2 min-w-0">
+      <div class="timeline-pill-dock clock-dock" (click)="$event.stopPropagation()">
+        <span class="icon-svg icon-clock dock-icon" aria-hidden="true"></span>
+        <input #hourInput type="text" maxlength="2" inputmode="numeric" class="clock-segment"
+          [value]="hoursSegmentStr()"
+          (input)="onTimeSegmentInput('h', $any($event.target).value, minuteInput)"
+          (keydown)="onTimeSegmentKeydown($event, undefined, minuteInput)"
+          (focus)="onTimeSegmentFocus($event)" (blur)="onTimeSegmentBlur()"
+          placeholder="00" aria-label="Hora" title="Hora (00-23)" />
+        <span class="clock-sep" aria-hidden="true">:</span>
+        <input #minuteInput type="text" maxlength="2" inputmode="numeric" class="clock-segment"
+          [value]="minutesSegmentStr()"
+          (input)="onTimeSegmentInput('m', $any($event.target).value, secondInput)"
+          (keydown)="onTimeSegmentKeydown($event, hourInput, secondInput)"
+          (focus)="onTimeSegmentFocus($event)" (blur)="onTimeSegmentBlur()"
+          placeholder="00" aria-label="Minutos" title="Minuto (00-59)" />
+        <span class="clock-sep" aria-hidden="true">:</span>
+        <input #secondInput type="text" maxlength="2" inputmode="numeric" class="clock-segment"
+          [value]="secondsSegmentStr()"
+          (input)="onTimeSegmentInput('s', $any($event.target).value)"
+          (keydown)="onTimeSegmentKeydown($event, minuteInput, undefined)"
+          (focus)="onTimeSegmentFocus($event)" (blur)="onTimeSegmentBlur()"
+          placeholder="00" aria-label="Segundos" title="Segundo (00-59)" />
+      </div>
+
+      @if (playbackMode() === 'live') {
+      <div class="timeline-status-pill is-live" title="Mostrando el estado más reciente en tiempo real">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="status-label font-monospace">EN VIVO</span>
+      </div>
+      } @else {
+      <button type="button" class="timeline-status-pill is-playback" (click)="goLive()"
+        title="Volver inmediatamente a transmisión En Vivo">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="status-label font-monospace">{{ liveOffsetLabel() }}</span>
+        <span class="status-return-text">En Vivo</span>
+        <span class="icon-svg icon-refresh status-return-icon" aria-hidden="true"></span>
+      </button>
       }
     </div>
 
-    <!-- Fila 2: Consola de Mandos VMS Dinámica (Centro Fijado Absoluto) -->
-    <div
-      class="timeline-controls-row d-flex align-items-center justify-content-between position-relative pt-1.5 pb-1">
-      <!-- Bloque 1 (Izquierda): Horario (HH:MM:SS) + Badge EN VIVO a su Derecha -->
-      <div class="d-flex align-items-center gap-2">
-        <div class="vms-time-dock d-flex align-items-center">
-          <span class="icon-svg icon-clock vms-time-icon" title="Hora Actual"></span>
-          <input #hourInput type="text" maxlength="2" class="digital-clock-segment" [value]="hoursSegmentStr()"
-            (input)="onHoursSegmentInput($any($event.target).value, minuteInput)"
-            (keydown)="onSegmentKeydown($event, hoursSegmentStr(), undefined, minuteInput)"
-            (focus)="onSegmentFocus(); $any($event.target).select()" (blur)="onSegmentBlur('h')"
-            (keyup.enter)="$any($event.target).blur()" placeholder="00" title="Hora (00-23)">
-          <span class="digital-clock-colon">:</span>
-          <input #minuteInput type="text" maxlength="2" class="digital-clock-segment"
-            [value]="minutesSegmentStr()" (input)="onMinutesSegmentInput($any($event.target).value, secondInput)"
-            (keydown)="onSegmentKeydown($event, minutesSegmentStr(), hourInput, secondInput)"
-            (focus)="onSegmentFocus(); $any($event.target).select()" (blur)="onSegmentBlur('m')"
-            (keyup.enter)="$any($event.target).blur()" placeholder="00" title="Minuto (00-59)">
-          <span class="digital-clock-colon">:</span>
-          <input #secondInput type="text" maxlength="2" class="digital-clock-segment"
-            [value]="secondsSegmentStr()" (input)="onSecondsSegmentInput($any($event.target).value)"
-            (keydown)="onSegmentKeydown($event, secondsSegmentStr(), minuteInput, undefined)"
-            (focus)="onSegmentFocus(); $any($event.target).select()" (blur)="onSegmentBlur('s')"
-            (keyup.enter)="$any($event.target).blur()" placeholder="00" title="Segundo (00-59)">
-        </div>
-
-        <!-- Badge Indicador de Estado "En vivo" (Cápsula VMS Ultra-Premium) -->
-        <div class="vms-live-badge d-flex align-items-center gap-2" [class.is-live]="playbackMode === 'live'">
-          <span class="live-dot-pulse" [class.red]="playbackMode !== 'live'"></span>
-          <span class="fw-bold font-monospace">{{ timeOffsetLabel() }}</span>
-        </div>
-      </div>
-
-      <!-- Bloque 2 (Centro Fijado Absoluto): Cápsula de Transporte Unificada -->
-      <div class="vms-transport-dock d-flex align-items-center">
-        <button class="vms-transport-btn" (click)="backwardEvent()" title="Evento Anterior">
-          <span class="icon-svg icon-chevron-left vms-transport-icon"></span>
+    <!-- BLOQUE CENTRAL: Transporte Puro de Eventos (3 Botones) -->
+    <div class="console-center">
+      <div class="timeline-transport-dock" role="group" aria-label="Navegación entre eventos">
+        <button type="button" class="transport-btn" [disabled]="sortedFilteredEvents().length === 0"
+          (click)="goToPreviousEvent()" title="Evento anterior (←)" aria-label="Evento anterior">
+          <span class="icon-svg icon-chevron-left transport-icon" aria-hidden="true"></span>
         </button>
 
-        <button class="vms-transport-btn vms-transport-play-btn" (click)="togglePlayPause()"
-          [title]="paused ? 'Reanudar' : 'Pausar reproductor'">
-          @if (paused) {
-          <span class="icon-svg icon-play-simple vms-transport-icon"></span>
+        <button type="button" class="transport-btn transport-btn--primary" (click)="togglePlayPause()"
+          [title]="playbackMode() === 'live' ? 'Fijar instante para inspeccionar eventos (Espacio)' : 'Reanudar En Vivo (Espacio)'"
+          [attr.aria-label]="playbackMode() === 'live' ? 'Pausar línea de tiempo' : 'Reanudar En Vivo'">
+          @if (playbackMode() === 'live') {
+          <span class="icon-svg icon-pause-simple transport-icon" aria-hidden="true"></span>
           } @else {
-          <span class="icon-svg icon-pause-simple vms-transport-icon"></span>
+          <span class="icon-svg icon-play-simple transport-icon" aria-hidden="true"></span>
           }
         </button>
 
-        <button class="vms-transport-btn" [disabled]="playbackMode === 'live'" (click)="forwardEvent()"
-          title="Siguiente Evento">
-          <span class="icon-svg icon-chevron-right vms-transport-icon"></span>
+        <button type="button" class="transport-btn" [disabled]="playbackMode() === 'live'"
+          (click)="goToNextEvent()" title="Siguiente evento (→)" aria-label="Siguiente evento">
+          <span class="icon-svg icon-chevron-right transport-icon" aria-hidden="true"></span>
         </button>
       </div>
+    </div>
 
-      <!-- Bloque 3 (Derecha): Selector Exclusivo de Fecha Histórica (Cápsula VMS Ultra-Premium) -->
-      <div class="d-flex align-items-center ms-auto">
-        <div class="vms-date-dock d-flex align-items-center">
-          <span class="icon-svg icon-calendar vms-date-icon" title="Fecha de Búsqueda"></span>
-          <input #dayInput type="text" maxlength="2" class="digital-clock-segment" [value]="dateDayStr()"
-            (input)="onDaySegmentInput($any($event.target).value, monthInput)"
-            (keydown)="onDateSegmentKeydown($event, dateDayStr(), undefined, monthInput)"
-            (focus)="onDateSegmentFocus(); $any($event.target).select()" (blur)="onDateSegmentBlur('d')"
-            (keyup.enter)="$any($event.target).blur()" placeholder="DD" title="Día (01-31)">
-          <span class="digital-clock-colon">/</span>
-          <input #monthInput type="text" maxlength="2" class="digital-clock-segment" [value]="dateMonthStr()"
-            (input)="onMonthSegmentInput($any($event.target).value, yearInput)"
-            (keydown)="onDateSegmentKeydown($event, dateMonthStr(), dayInput, yearInput)"
-            (focus)="onDateSegmentFocus(); $any($event.target).select()" (blur)="onDateSegmentBlur('m')"
-            (keyup.enter)="$any($event.target).blur()" placeholder="MM" title="Mes (01-12)">
-          <span class="digital-clock-colon">/</span>
-          <input #yearInput type="text" maxlength="4" class="digital-clock-segment date-year-segment"
-            [value]="dateYearStr()" (input)="onYearSegmentInput($any($event.target).value)"
-            (keydown)="onDateSegmentKeydown($event, dateYearStr(), monthInput, undefined)"
-            (focus)="onDateSegmentFocus(); $any($event.target).select()" (blur)="onDateSegmentBlur('y')"
-            (keyup.enter)="$any($event.target).blur()" placeholder="AAAA" title="Año (AAAA)">
+    <!-- BLOQUE DERECHO: Control de Zoom Explícito + Calendario Histórico -->
+    <div class="console-right d-flex align-items-center justify-content-end gap-2">
+      <!-- Zoom Dock -->
+      <div class="timeline-zoom-wrapper position-relative">
+        <div class="timeline-pill-dock zoom-dock">
+          <button type="button" class="dock-step-btn" [disabled]="!canZoomOut()" (click)="stepZoom(1)"
+            title="Alejar escala (-)" aria-label="Alejar escala">
+            <span class="icon-svg icon-zoom-out dock-step-icon" aria-hidden="true"></span>
+          </button>
+
+          <button type="button" class="dock-scale-trigger font-monospace" (click)="toggleZoomMenu($event)"
+            [attr.aria-expanded]="zoomMenuOpen()" title="Seleccionar escala de tiempo">
+            <span>{{ zoomLabel() }}</span>
+          </button>
+
+          <button type="button" class="dock-step-btn" [disabled]="!canZoomIn()" (click)="stepZoom(-1)"
+            title="Acercar escala (+)" aria-label="Acercar escala">
+            <span class="icon-svg icon-zoom-in dock-step-icon" aria-hidden="true"></span>
+          </button>
         </div>
+
+        @if (zoomMenuOpen()) {
+        <div class="timeline-popover zoom-menu-popover" (click)="$event.stopPropagation()" role="menu"
+          aria-label="Escala temporal">
+          @for (preset of zoomPresets; track preset.seconds) {
+          <button type="button" class="zoom-preset-item font-monospace"
+            [class.is-active]="zoomRangeSeconds() === preset.seconds"
+            (click)="selectZoomPreset(preset.seconds)" role="menuitem">
+            <span>{{ preset.label }}</span>
+          </button>
+          }
+        </div>
+        }
       </div>
 
+      <!-- Date Picker Trigger & Visual Calendar Popover -->
+      <div class="timeline-date-wrapper position-relative">
+        <button type="button" class="timeline-pill-dock date-trigger-btn"
+          [class.is-historical]="selectedManualDate() !== null" (click)="toggleCalendar($event)"
+          [attr.aria-expanded]="calendarOpen()" title="Seleccionar fecha histórica">
+          <span class="icon-svg icon-calendar dock-icon" aria-hidden="true"></span>
+          <span class="date-btn-text font-monospace">{{ dateButtonLabel() }}</span>
+          <span class="icon-svg icon-chevron-down dock-chevron" [class.rotated]="calendarOpen()" aria-hidden="true"></span>
+        </button>
+
+        @if (calendarOpen()) {
+        <div class="timeline-popover calendar-popover" (click)="$event.stopPropagation()" role="dialog"
+          aria-label="Seleccionar día de eventos">
+          <div class="calendar-quick-actions">
+            <button type="button" class="calendar-quick-btn" [class.is-active]="selectedManualDate() === null"
+              (click)="selectRolling24h($event)">
+              Últimas 24 h
+            </button>
+          </div>
+
+          <div class="calendar-nav-header">
+            <button type="button" class="calendar-nav-btn" (click)="prevCalendarMonth($event)"
+              aria-label="Mes anterior">
+              <span class="icon-svg icon-chevron-left" aria-hidden="true"></span>
+            </button>
+            <span class="calendar-month-label">{{ calendarHeaderLabel() }}</span>
+            <button type="button" class="calendar-nav-btn" (click)="nextCalendarMonth($event)"
+              aria-label="Mes siguiente">
+              <span class="icon-svg icon-chevron-right" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <div class="calendar-weekdays" aria-hidden="true">
+            @for (w of weekdayLabels; track w) {
+            <span>{{ w }}</span>
+            }
+          </div>
+
+          <div class="calendar-days-grid">
+            @for (cell of calendarDays(); track $index) {
+            @if (cell.day === null) {
+            <span class="calendar-day-empty"></span>
+            } @else {
+            <button type="button" class="calendar-day-btn font-monospace" [disabled]="cell.isFuture"
+              [class.is-today]="cell.isToday" [class.is-selected]="cell.isSelected"
+              (click)="selectCalendarDate(cell, $event)">
+              {{ cell.day }}
+            </button>
+            }
+            }
+          </div>
+        </div>
+        }
+      </div>
     </div>
+
   </div>
 </div>

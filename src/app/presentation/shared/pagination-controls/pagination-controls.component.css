@@ -138,7 +138,7 @@ ul.pagination {
 }
 
 .jump-to-page-container .jump-input {
-    background-color: var(--bg-surface, #ffffff);
+    background-color: var(--bg-input, #ffffff);
     border: 1px solid var(--border-color, #e2e8f0);
     color: var(--text-primary, #0f172a);
     font-variant-numeric: tabular-nums;

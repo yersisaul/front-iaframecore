@@ -35,7 +35,9 @@ import {
   cloneJsonObject,
   buildSceneRuleUpdatePayload,
   SceneRuleUpdateContext,
-  formatSceneRuleModelName
+  formatSceneRuleModelName,
+  parseSceneRuleMetadatos,
+  toSceneRuleMetadatos
 } from '../../../../../core/domain/entities/scene-rule.models';
 import { AnalyticService } from '../../../../../core/services/analytic.service';
 import { PermissionsService } from '../../../../../core/services/permissions.service';
@@ -224,6 +226,7 @@ export class SceneRuleParamsFormComponent implements OnInit, OnDestroy {
   // ── «Parámetros y modelo» (Plantillas, JSON y la regla de trabajo al editar) ──────────────────
   readonly editableNombre = signal<string>('');
   readonly editableReactivationMin = signal<number>(5);
+  readonly editableMetadatos = signal<boolean>(false);
   private hasCustomNombre = false;
   readonly isSubmitting = signal<boolean>(false);
   readonly submitError = signal<string | null>(null);
@@ -665,6 +668,7 @@ export class SceneRuleParamsFormComponent implements OnInit, OnDestroy {
     const params = analytic.parameters || {};
     this.editableNombre.set(getSceneRuleTitle(analytic).slice(0, SCENE_RULE_LIMITS.nameMax));
     this.editableReactivationMin.set(clampSceneRuleReactivation(params['tiempo_reactivacion']));
+    this.editableMetadatos.set(parseSceneRuleMetadatos(params['metadatos']));
 
     const rawRegla = params['regla'] && typeof params['regla'] === 'object' ? params['regla'] : {};
     this.ruleJsonText.set(formatJson(rawRegla));
@@ -689,6 +693,7 @@ export class SceneRuleParamsFormComponent implements OnInit, OnDestroy {
   private resetRuleForm(): void {
     this.editableNombre.set('');
     this.editableReactivationMin.set(5);
+    this.editableMetadatos.set(false);
     this.hasCustomNombre = false;
     this.isSubmitting.set(false);
     this.submitError.set(null);
@@ -918,6 +923,7 @@ export class SceneRuleParamsFormComponent implements OnInit, OnDestroy {
       nombre: valid.nombre,
       regla,
       tiempo_reactivacion_min: valid.reactivacion,
+      metadatos: toSceneRuleMetadatos(this.editableMetadatos()),
       modelo: rState.selectedModelo!,
       modelo_accion: rState.modeloAccion ?? null,
       acciones: cloneJsonObject(this.sharedActions),
@@ -962,6 +968,7 @@ export class SceneRuleParamsFormComponent implements OnInit, OnDestroy {
       nombre: valid.nombre,
       regla: draft.reglaEditada ?? draft.proposal.regla,
       tiempo_reactivacion_min: valid.reactivacion,
+      metadatos: toSceneRuleMetadatos(draft.editableMetadatos),
       modelo: draft.proposal.modelo,
       modelo_accion: draft.proposal.modelo_accion ?? null,
       prompt: this.lastCompiledPrompt() || null,
@@ -1007,6 +1014,7 @@ export class SceneRuleParamsFormComponent implements OnInit, OnDestroy {
       {
         nombre: valid.nombre,
         reactivacion: valid.reactivacion,
+        metadatos: toSceneRuleMetadatos(this.editableMetadatos()),
         regla,
         modelo: rState.selectedModelo,
         modeloAccion: rState.modeloAccion ?? null,
@@ -1063,6 +1071,7 @@ export class SceneRuleParamsFormComponent implements OnInit, OnDestroy {
       {
         nombre: valid.nombre,
         reactivacion: valid.reactivacion,
+        metadatos: toSceneRuleMetadatos(draft.editableMetadatos),
         regla: draft.reglaEditada ?? draft.proposal.regla,
         modelo: draft.proposal.modelo,
         modeloAccion: draft.proposal.modelo_accion ?? null,
@@ -1246,7 +1255,12 @@ export class SceneRuleParamsFormComponent implements OnInit, OnDestroy {
       next: res => {
         this.finishCompile();
         this.compileResult.set(res);
-        const drafts = mapProposalsToDrafts(res?.propuestas, forEdit, this.editableNombre());
+        const drafts = mapProposalsToDrafts(
+          res?.propuestas,
+          forEdit,
+          this.editableNombre(),
+          forEdit ? this.editableMetadatos() : false
+        );
         this.proposalDrafts.set(drafts);
         this.selectedProposalIndex.set(drafts.length > 0 ? drafts[0].index : null);
       },
@@ -1307,6 +1321,11 @@ export class SceneRuleParamsFormComponent implements OnInit, OnDestroy {
   updateDraftReactivation(draftIndex: number, value: number): void {
     this.focusDraft(draftIndex);
     this.updateDraft(draftIndex, { editableReactivationMin: Number(value), submitError: null });
+  }
+
+  updateDraftMetadatos(draftIndex: number, value: boolean): void {
+    this.focusDraft(draftIndex);
+    this.updateDraft(draftIndex, { editableMetadatos: value, submitError: null });
   }
 
   discardProposal(draftIndex: number): void {

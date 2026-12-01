@@ -12,7 +12,7 @@
   left: 0;
   width: 100%;
   height: 100%;
-  background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+  background: radial-gradient(circle at center, #202020 0%, #171717 100%);
   z-index: var(--z-canvas-backdrop);
   padding: 2rem;
   pointer-events: none !important;
@@ -62,7 +62,7 @@
   overflow: hidden;
   border-radius: 0.75rem;
   border: 0.0625rem solid rgba(255, 255, 255, 0.12);
-  background: #0f172a;
+  background: #171717;
   cursor: crosshair;
   display: flex;
   align-items: center;
@@ -109,9 +109,9 @@
   inset: 0;
   z-index: var(--z-canvas-backdrop);
   padding: 2rem;
-  background-color: #0f172a;
+  background-color: #171717;
   background-image:
-    radial-gradient(circle at center, rgba(30, 41, 59, 0.78) 0%, rgba(15, 23, 42, 0.96) 100%),
+    radial-gradient(circle at center, rgba(32, 32, 32, 0.78) 0%, rgba(23, 23, 23, 0.96) 100%),
     linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
     linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
   background-size: 100% 100%, 32px 32px, 32px 32px;
@@ -217,7 +217,7 @@
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--zone-color, #06b6d4) 18%, rgba(15, 23, 42, 0.48));
+  background: color-mix(in srgb, var(--zone-color, #06b6d4) 18%, rgba(23, 23, 23, 0.55));
   backdrop-filter: blur(10px) saturate(1.45);
   -webkit-backdrop-filter: blur(10px) saturate(1.45);
   border: 1px solid color-mix(in srgb, var(--zone-color, #06b6d4) 55%, rgba(255, 255, 255, 0.28));
@@ -240,7 +240,7 @@
 }
 
 .zone-canvas-badge.is-selected {
-  background: color-mix(in srgb, var(--zone-color, #06b6d4) 26%, rgba(15, 23, 42, 0.56));
+  background: color-mix(in srgb, var(--zone-color, #06b6d4) 26%, rgba(23, 23, 23, 0.62));
   border-color: color-mix(in srgb, var(--zone-color, #06b6d4) 80%, rgba(255, 255, 255, 0.45));
   box-shadow: 0 3px 12px color-mix(in srgb, var(--zone-color, #06b6d4) 32%, rgba(0, 0, 0, 0.28));
 }
@@ -713,7 +713,7 @@
   flex-direction: column;
   min-width: 196px;
   max-width: 248px;
-  background: rgba(15, 23, 42, 0.94);
+  background: rgba(23, 23, 23, 0.94);
   backdrop-filter: blur(16px) saturate(1.6);
   -webkit-backdrop-filter: blur(16px) saturate(1.6);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -842,7 +842,7 @@
   align-items: center;
   gap: 0.25rem;
   padding: 0.25rem 0.55rem;
-  background: rgba(15, 23, 42, 0.92);
+  background: rgba(23, 23, 23, 0.92);
   backdrop-filter: blur(14px) saturate(1.6);
   -webkit-backdrop-filter: blur(14px) saturate(1.6);
   border: 1px solid rgba(56, 189, 248, 0.45);
@@ -909,7 +909,7 @@
   align-items: center;
   justify-content: center;
   padding: 2px 7px;
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(23, 23, 23, 0.78);
   backdrop-filter: blur(8px) saturate(1.4);
   -webkit-backdrop-filter: blur(8px) saturate(1.4);
   border: 1px solid rgba(250, 204, 21, 0.55);
@@ -940,7 +940,7 @@
   z-index: var(--z-canvas-floating);
   max-width: calc(100% - clamp(0.8rem, 4cqmin, 1.5rem));
   padding: clamp(0.2rem, 0.8cqmin, 0.35rem) clamp(0.4rem, 1.8cqmin, 0.75rem);
-  background: rgba(15, 23, 42, 0.88);
+  background: rgba(23, 23, 23, 0.9);
   backdrop-filter: blur(1rem) saturate(1.6);
   -webkit-backdrop-filter: blur(1rem) saturate(1.6);
   border: 0.0625rem solid rgba(255, 255, 255, 0.12);
@@ -1037,7 +1037,7 @@
   right: 0;
   bottom: 0;
   z-index: var(--z-canvas-overlay);
-  background: rgba(15, 23, 42, 0.65);
+  background: rgba(23, 23, 23, 0.7);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   pointer-events: none;

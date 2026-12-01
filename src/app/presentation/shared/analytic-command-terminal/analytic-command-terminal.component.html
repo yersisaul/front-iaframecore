@@ -129,7 +129,8 @@
               <dt>Correlation ID</dt>
               <dd class="cmd-corr">
                 <code [title]="cmd.correlationId">{{ cmd.correlationId }}</code>
-                <button type="button" class="cmd-mini" (click)="copyContent(cmd.correlationId, cmd.id + '-corr', $event)"
+                <button type="button" class="cmd-mini" [class.is-copied]="copiedId() === cmd.id + '-corr'"
+                  (click)="copyContent(cmd.correlationId, cmd.id + '-corr', $event)"
                   [title]="'Copiar Correlation ID: ' + cmd.correlationId">
                   {{ copiedId() === cmd.id + '-corr' ? 'Copiado ✓' : 'Copiar ID' }}
                 </button>

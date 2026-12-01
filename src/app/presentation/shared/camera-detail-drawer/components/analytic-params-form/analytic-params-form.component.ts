@@ -136,6 +136,7 @@ export class AnalyticParamsFormComponent implements OnChanges {
 
   private readonly listService = inject(ListService);
   private restoredInitialRef: any = null;
+  private hasAutoRestoredLists = false;
 
   @Input() availableModels: any = null;
   @Input() initialValues: any = null;
@@ -450,6 +451,34 @@ export class AnalyticParamsFormComponent implements OnChanges {
     return this.selectedListIds().includes(listId);
   }
 
+  toggleControlList(listId: string, event?: Event): void {
+    event?.stopPropagation();
+    this.toggleListSelection(listId);
+  }
+
+  getSelectedLists(): Array<{ list_id: string; name: string; description: string }> {
+    const allLists = this.watchlists();
+    const rawClasses = this.initialValues?.detection_classes || this.initialValues?.detectionClasses;
+    return this.selectedListIds().map(id => {
+      const found = allLists.find(l => l.list_id === id);
+      if (found) {
+        return {
+          list_id: found.list_id,
+          name: found.name,
+          description: found.description || ''
+        };
+      }
+      const matchingRaw = Array.isArray(rawClasses)
+        ? rawClasses.find((r: any) => (r?.list_id || r?.listId) === id)
+        : null;
+      return {
+        list_id: id,
+        name: matchingRaw?.class_name || id,
+        description: ''
+      };
+    });
+  }
+
   toggleListSelection(listId: string): void {
     this.selectedListIds.update(ids => {
       if (ids.includes(listId)) {
@@ -643,6 +672,21 @@ export class AnalyticParamsFormComponent implements OnChanges {
   readonly numericParamFields = computed<readonly NumericParamFieldDescriptor[]>(() => {
     return NUMERIC_PARAM_FIELDS_BY_TYPE[this.selectedType()] ?? [];
   });
+
+  /** Cantidad de controles en grilla de Parámetros Específicos (sin sliders ni selector de listas). */
+  readonly specificGridControlCount = computed<number>(() => {
+    const sel = this.selectedType();
+    let count = this.numericParamFields().length;
+    if (sel === 'persons_with_objects') count += 2;
+    if (sel === 'line_crossing' || sel === 'capacity_control') count += 1;
+    if (sel === 'object_in_area' || sel === 'line_crossing') count += 1;
+    if (sel === 'human_behavior') count += 1;
+    return count;
+  });
+
+  readonly specificGridColClass = computed<string>(() =>
+    this.specificGridControlCount() === 3 ? 'col-4' : 'col-6'
+  );
 
   /** Valor actual del parámetro numérico por clave. */
   paramValue(paramKey: string): number {
@@ -898,9 +942,9 @@ export class AnalyticParamsFormComponent implements OnChanges {
 
   readonly analyticTypeSelectOptions = computed<SelectOption[]>(() => {
     const groups: { geom: AnalyticGeometryType; label: string; color: string }[] = [
-      { geom: 'polygon', label: 'Área (Polígono)', color: '#3b82f6' },
-      { geom: 'speed_quad', label: 'Tramo (Cuadrilátero)', color: '#f59e0b' },
-      { geom: 'line', label: 'Línea (Cruce / Conteo)', color: '#10b981' }
+      { geom: 'polygon', label: 'Área', color: '#3b82f6' },
+      { geom: 'speed_quad', label: 'Tramo', color: '#f59e0b' },
+      { geom: 'line', label: 'Línea', color: '#10b981' }
     ];
     const options: SelectOption[] = [];
     for (const grp of groups) {
@@ -1068,6 +1112,14 @@ export class AnalyticParamsFormComponent implements OnChanges {
     this.isListsDropdownOpen.set(false);
   }
 
+  @HostListener('document:keydown.escape', ['$event'])
+  onEscapeKey(event: Event): void {
+    if (this.isClassesDropdownOpen() || this.isListsDropdownOpen()) {
+      this.closeDropdowns();
+      event.stopPropagation();
+    }
+  }
+
   isAnalyticTypeSupported(type: AnalyticTypeOption): boolean {
     // Analíticas con modelos fijos hardcodeados siempre se consideran instaladas/soportadas (no dependen del endpoint de detectores)
     if (type.id === 'human_behavior' || type.category === 'pose_estimation_models') {
@@ -1196,7 +1248,7 @@ export class AnalyticParamsFormComponent implements OnChanges {
       const currentListIds = this.selectedListIds();
       const selType = this.selectedType();
 
-      if (currentListIds.length === 0 && (selType === 'face_recognition' || selType === 'license_plate_recognition') && this.initialValues) {
+      if (!this.hasAutoRestoredLists && currentListIds.length === 0 && (selType === 'face_recognition' || selType === 'license_plate_recognition') && this.initialValues) {
         const rawClasses = this.initialValues.detection_classes || this.initialValues.detectionClasses;
         const restoredIds: string[] = [];
 
@@ -1219,6 +1271,7 @@ export class AnalyticParamsFormComponent implements OnChanges {
         }
 
         if (restoredIds.length > 0) {
+          this.hasAutoRestoredLists = true;
           this.selectedListIds.set(restoredIds);
         }
       }
@@ -1231,7 +1284,9 @@ export class AnalyticParamsFormComponent implements OnChanges {
     }
 
     if (changes['initialValues']) {
+      this.closeDropdowns();
       this.restoredInitialRef = null;
+      this.hasAutoRestoredLists = false;
       if (this.initialValues) {
         this.restoreInitialValues();
       } else {
@@ -1396,6 +1451,7 @@ export class AnalyticParamsFormComponent implements OnChanges {
         restoredListIds.push(String(params['list_id']));
       }
 
+      this.hasAutoRestoredLists = true;
       this.selectedListIds.set(restoredListIds);
     }
 
@@ -1464,9 +1520,14 @@ export class AnalyticParamsFormComponent implements OnChanges {
   }
 
   selectAnalyticType(typeId: string): void {
+    const typeChanged = typeId !== this.selectedType();
+    this.closeDropdowns();
     this.selectedType.set(typeId);
     this.applyParamDefaultsForType(typeId);
     this.selectedClassIndexes.set([]); // Deseleccionar todas las clases al cambiar de tipo de analítica para evitar despasamientos u homónimos obsoletos
+    if (typeChanged) {
+      this.selectedListIds.set([]);
+    }
 
     const typeObj = this.analyticTypes.find(t => t.id === typeId);
     if (typeObj) {

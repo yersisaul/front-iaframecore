@@ -9,22 +9,15 @@
     </div>
 
     <!-- Fila 1: Configuración Principal de Analítica & Modelo de IA -->
-    <div class="row g-3 mb-3 align-inputs-bottom">
+    <div class="row g-3 align-inputs-bottom">
       <!-- Columna 1: Tipo de Analítica de IA (Lado a lado col-6 si no es fija ni abajo, col-12 si es fija o modelo abajo) -->
       <div [class.col-12]="isFixedModelAnalytic() || isModelDropdownBelow()"
         [class.col-6]="!isFixedModelAnalytic() && !isModelDropdownBelow()" class="position-relative">
         <label class="form-label text-muted small font-semibold mb-1">Tipo de Analítica de IA</label>
-        <app-custom-select
-          variant="field"
-          [options]="analyticTypeSelectOptions()"
-          [value]="selectedType()"
-          [groupTabs]="true"
-          allTabLabel="Todas"
-          menuMinWidth="320px"
-          placeholder="Seleccionar analítica"
-          ariaLabel="Tipo de Analítica de IA"
-          (openChange)="$event && closeDropdowns()"
-          (valueChange)="selectAnalyticType($event)" />
+        <app-custom-select variant="field" [options]="analyticTypeSelectOptions()" [value]="selectedType()"
+          [groupTabs]="true" allTabLabel="Todas" menuContainerSelector=".form-section-card"
+          placeholder="Seleccionar analítica" ariaLabel="Tipo de Analítica de IA"
+          (openChange)="$event && closeDropdowns()" (valueChange)="selectAnalyticType($event)" />
       </div>
 
       <!-- Columna 2: Modelo de IA de Detección (Solo cuando NO es fija y NO está abajo, comparte fila lado a lado) -->
@@ -33,14 +26,9 @@
         <label class="form-label text-muted small font-semibold mb-1">
           Modelo de IA de Detección
         </label>
-        <app-custom-select
-          variant="field"
-          [options]="modelSelectOptions()"
-          [value]="selectedModelClean()"
-          menuMinWidth="280px"
-          placeholder="Seleccionar modelo"
-          ariaLabel="Modelo de IA de Detección"
-          (openChange)="$event && closeDropdowns()"
+        <app-custom-select variant="field" [options]="modelSelectOptions()" [value]="selectedModelClean()"
+          menuContainerSelector=".form-section-card" placeholder="Seleccionar modelo"
+          ariaLabel="Modelo de IA de Detección" (openChange)="$event && closeDropdowns()"
           (valueChange)="selectModel($event)" />
       </div>
       }
@@ -52,20 +40,15 @@
       <label class="form-label text-muted small font-semibold mb-1">
         {{ selectedType() === 'human_behavior' ? 'Modelo de Estimación de Pose' : 'Modelo de IA de Detección' }}
       </label>
-      <app-custom-select
-        variant="field"
-        [options]="modelSelectOptions()"
-        [value]="selectedModelClean()"
-        placeholder="Seleccionar modelo"
-        ariaLabel="Modelo de IA"
-        (openChange)="$event && closeDropdowns()"
-        (valueChange)="selectModel($event)" />
+      <app-custom-select variant="field" [options]="modelSelectOptions()" [value]="selectedModelClean()"
+        menuContainerSelector=".form-section-card" placeholder="Seleccionar modelo" ariaLabel="Modelo de IA"
+        (openChange)="$event && closeDropdowns()" (valueChange)="selectModel($event)" />
     </div>
     }
 
     <!-- MULTISELECCIONABLE DESPLEGABLE DE CLASES Y OBJETOS DETECTABLES (DISEÑO ULTRA-PREMIUM) -->
     @if (!isFixedModelAnalytic() && currentModelClasses().length > 0) {
-    <div class="classes-multiselect-container position-relative">
+    <div class="classes-multiselect-container position-relative mt-3">
       <!-- Título + acciones rápidas en la misma línea (enlaces compactos, sin fila propia) -->
       <div class="classes-label-row mb-2">
         <label class="form-label text-muted small font-semibold mb-0 d-flex align-items-center gap-1.5">
@@ -73,7 +56,8 @@
         </label>
         <div class="classes-quick-actions">
           @if (selectedType() !== 'object_proximity') {
-          <button type="button" class="btn-class-quick" [class.is-active]="selectedClassIndexes().length === currentModelClasses().length && currentModelClasses().length > 0"
+          <button type="button" class="btn-class-quick"
+            [class.is-active]="selectedClassIndexes().length === currentModelClasses().length && currentModelClasses().length > 0"
             title="Seleccionar todas las clases" (click)="selectAllClasses()">Todos</button>
           }
           <button type="button" class="btn-class-quick is-clear" [disabled]="selectedClassIndexes().length === 0"
@@ -86,23 +70,15 @@
         <!-- Botón Trigger Personalizado a Ancho Completo -->
         <div class="w-100">
           <button type="button"
-            class="btn btn-filter-dropdown multiselect-trigger-btn w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3.5 py-2 cursor-pointer"
-            [class.active]="isClassesDropdownOpen() || selectedClassIndexes().length > 0"
-            [class.is-open]="isClassesDropdownOpen()" [class.btn-proximity-warning]="!isClassSelectionValid()"
-            [class.btn-proximity-success]="isClassSelectionValid()"
-            [class.element-highlight-amber-pulse]="highlightError" (click)="toggleClassesDropdown($event)">
-            <div class="d-flex align-items-center gap-2 min-w-0 flex-fill me-2 overflow-hidden">
-              @if (!isClassSelectionValid()) {
-              <span class="icon-svg icon-warning flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              } @else {
-              <span class="icon-svg icon-check flex-shrink-0" style="width: 14px; height: 14px;"></span>
-              }
-              <span class="text-truncate font-semibold flex-fill text-start" style="font-size: 0.8125rem;">
+            class="multiselect-trigger-btn w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between gap-2 cursor-pointer"
+            [class.is-open]="isClassesDropdownOpen()" [class.element-highlight-amber-pulse]="highlightError"
+            (click)="toggleClassesDropdown($event)">
+            <div class="d-flex align-items-center gap-2 min-w-0 flex-fill overflow-hidden">
+              <span class="text-truncate flex-fill text-start"
+                [class.is-placeholder]="selectedClassIndexes().length === 0">
                 {{ getSelectedClassNames() }}
               </span>
-              <span class="badge option-id-badge font-monospace text-micro rounded-pill px-2 py-0.5 flex-shrink-0"
-                [class.bg-warning-subtle]="!isClassSelectionValid()" [class.text-warning]="!isClassSelectionValid()"
-                [class.bg-success-subtle]="isClassSelectionValid()" [class.text-success]="isClassSelectionValid()">
+              <span class="multiselect-count-badge font-monospace flex-shrink-0">
                 {{ getSelectedClassesSummary() }}
               </span>
             </div>
@@ -115,7 +91,7 @@
 
         <!-- Menú Desplegable Flotante Minimalista & Elegante -->
         @if (isClassesDropdownOpen()) {
-        <div class="filter-dropdown-menu classes-dropdown-menu shadow-xl p-3 rounded-4 position-absolute w-100 bg-surface border"
+        <div class="filter-dropdown-menu classes-dropdown-menu shadow-xl position-absolute w-100 bg-surface border"
           (click)="$event.stopPropagation()">
 
           <!-- Searchbar Interno de Alta Definición -->
@@ -202,17 +178,15 @@
         @for (classIdx of selectedClassIndexes(); track $index; let idx = $index) {
         @let classObj = getClassObj(classIdx);
         <div class="class-time-row d-flex align-items-center justify-content-between transition-all"
-          [attr.data-class-index]="idx"
-          [class.is-draggable]="selectedClassIndexes().length > 1"
-          [class.is-dragging]="draggedClassIndex() === idx"
-          [class.no-anim]="isClassTransitionDisabled()"
-          [style.transform]="getClassRowTransform(idx)"
-          (pointerdown)="startClassPointerDrag(idx, $event)">
+          [attr.data-class-index]="idx" [class.is-draggable]="selectedClassIndexes().length > 1"
+          [class.is-dragging]="draggedClassIndex() === idx" [class.no-anim]="isClassTransitionDisabled()"
+          [style.transform]="getClassRowTransform(idx)" (pointerdown)="startClassPointerDrag(idx, $event)">
 
           <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0 me-2">
             <!-- 1. SVG Reorder Icon a la extrema izquierda -->
             @if (selectedClassIndexes().length > 1) {
-            <span class="icon-svg icon-drag-reorder drag-grip-icon flex-shrink-0" style="width: 1.15rem; height: 1.15rem;"></span>
+            <span class="icon-svg icon-drag-reorder drag-grip-icon flex-shrink-0"
+              style="width: 1.15rem; height: 1.15rem;"></span>
             }
 
             <!-- 2. Badge de Posición #0, #1, #2... desde el primero hasta el último -->
@@ -227,14 +201,8 @@
           </div>
 
           <!-- Input de Tiempo en Segundos -->
-          <app-metric-input
-            unit="seg"
-            style="width: 7.5rem;"
-            [min]="1"
-            [step]="1"
-            [value]="getClassTime(idx)"
-            (valueChange)="updateClassTime(idx, $event)"
-            placeholder="1">
+          <app-metric-input unit="seg" style="width: 7.5rem;" [min]="1" [step]="1" [value]="getClassTime(idx)"
+            (valueChange)="updateClassTime(idx, $event)" placeholder="1">
           </app-metric-input>
         </div>
         }
@@ -255,47 +223,43 @@
     <div class="d-flex flex-column gap-3 pt-1">
       <!-- Fila de dos mitades: tracker (izquierda) y post-procesamiento de metadatos (derecha) -->
       <div class="slider-pair">
-      <!-- tipo_de_tracker -->
-      <div class="slider-field-group position-relative"
-        title="Algoritmos de tracking: 'Sort' es el más básico y requiere menos recursos, 'Oc-Sort' es un punto intermedio, mientras que 'Bot-Sort' es mejor para aplicaciones más complejas pero consume más recursos.">
-        <div class="d-flex justify-content-between align-items-center mb-1">
-          <span class="slider-field-label"
-            title="Algoritmos de tracking: 'Sort' es el más básico y requiere menos recursos, 'Oc-Sort' es un punto intermedio, mientras que 'Bot-Sort' es mejor para aplicaciones más complejas pero consume más recursos.">Algoritmo
-            de Rastreo (Tracker)</span>
+        <!-- tipo_de_tracker -->
+        <div class="slider-field-group position-relative"
+          title="Algoritmos de tracking: 'Sort' es el más básico y requiere menos recursos, 'Oc-Sort' es un punto intermedio, mientras que 'Bot-Sort' es mejor para aplicaciones más complejas pero consume más recursos.">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="slider-field-label"
+              title="Algoritmos de tracking: 'Sort' es el más básico y requiere menos recursos, 'Oc-Sort' es un punto intermedio, mientras que 'Bot-Sort' es mejor para aplicaciones más complejas pero consume más recursos.">Algoritmo
+              de Rastreo (Tracker)</span>
+          </div>
+          <app-custom-select variant="field" [options]="trackerSelectOptions" [value]="selectedTracker()"
+            menuContainerSelector=".form-section-card" placeholder="Seleccionar algoritmo"
+            ariaLabel="Algoritmo de Rastreo (Tracker)" (openChange)="$event && closeDropdowns()"
+            (valueChange)="selectTracker($event)" />
         </div>
-        <app-custom-select
-          variant="field"
-          [options]="trackerSelectOptions"
-          [value]="selectedTracker()"
-          placeholder="Seleccionar algoritmo"
-          ariaLabel="Algoritmo de Rastreo (Tracker)"
-          (openChange)="$event && closeDropdowns()"
-          (valueChange)="selectTracker($event)" />
-      </div>
 
-      <!-- metadatos (si / no) -->
-      <div class="slider-field-group"
-        title="Parámetro que determina si la analítica debe realizar post-procesamiento de metadatos (si/no).">
-        <div class="d-flex justify-content-between align-items-center mb-1">
-          <span class="slider-field-label"
-            title="Parámetro que determina si la analítica debe realizar post-procesamiento de metadatos (si/no).">Post-procesamiento
-            de Metadatos</span>
+        <!-- metadatos (si / no) -->
+        <div class="slider-field-group"
+          title="Parámetro que determina si la analítica debe realizar post-procesamiento de metadatos (si/no).">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="slider-field-label"
+              title="Parámetro que determina si la analítica debe realizar post-procesamiento de metadatos (si/no).">Post-procesamiento
+              de Metadatos</span>
+          </div>
+          <div class="media-toggle-pill-wrapper p-1 rounded-pill d-flex align-items-center gap-1 border shadow-xs">
+            <button type="button"
+              class="btn-media-toggle flex-fill d-flex align-items-center justify-content-center px-3 rounded-pill transition-all"
+              [class.active]="metadatos()" (click)="metadatos.set(true)"
+              title="Activar post-procesamiento de metadatos (Sí)">
+              <span class="fw-bold">Sí</span>
+            </button>
+            <button type="button"
+              class="btn-media-toggle flex-fill d-flex align-items-center justify-content-center px-3 rounded-pill transition-all"
+              [class.active]="!metadatos()" (click)="metadatos.set(false)"
+              title="Desactivar post-procesamiento de metadatos (No)">
+              <span class="fw-bold">No</span>
+            </button>
+          </div>
         </div>
-        <div class="media-toggle-pill-wrapper p-1 rounded-pill d-flex align-items-center gap-1 border shadow-xs">
-          <button type="button"
-            class="btn-media-toggle flex-fill d-flex align-items-center justify-content-center py-1 px-3 rounded-pill transition-all"
-            [class.active]="metadatos()" (click)="metadatos.set(true)"
-            title="Activar post-procesamiento de metadatos (Sí)">
-            <span class="fw-bold">Sí</span>
-          </button>
-          <button type="button"
-            class="btn-media-toggle flex-fill d-flex align-items-center justify-content-center py-1 px-3 rounded-pill transition-all"
-            [class.active]="!metadatos()" (click)="metadatos.set(false)"
-            title="Desactivar post-procesamiento de metadatos (No)">
-            <span class="fw-bold">No</span>
-          </button>
-        </div>
-      </div>
       </div>
       <!-- conf_thres (0.15 - 1.0) -->
       <div class="slider-field-group"
@@ -424,109 +388,120 @@
       </label>
     </div>
 
-    <div class="row g-3 align-inputs-bottom">
+    <div class="row align-inputs-bottom" [class.g-2]="specificGridControlCount() === 3"
+      [class.g-3]="specificGridControlCount() !== 3">
       <!-- Controles no numéricos previos a los campos numéricos -->
       @if (selectedType() === 'persons_with_objects') {
       <div class="col-6 position-relative">
         <label class="form-label text-muted small font-semibold mb-1"
           title="Seleccionar la parte del cuerpo donde se debe validar el objeto seleccionado (Cabeza, Rostro, Manos, Pies, Rodillas, Pecho/Espalda, Cintura).">Parte
           del Cuerpo a Validar</label>
-        <app-custom-select
-          variant="field"
-          [options]="parteCuerpoSelectOptions"
-          [value]="canonicalOptionValue(parteCuerpoOptions, parteDeCuerpo())"
-          placeholder="Seleccionar parte"
-          ariaLabel="Parte del cuerpo a validar"
-          (openChange)="$event && closeDropdowns()"
-          (valueChange)="selectParteCuerpo($event)" />
+        <app-custom-select variant="field" [options]="parteCuerpoSelectOptions"
+          [value]="canonicalOptionValue(parteCuerpoOptions, parteDeCuerpo())" menuContainerSelector=".form-section-card"
+          placeholder="Seleccionar parte" ariaLabel="Parte del cuerpo a validar"
+          (openChange)="$event && closeDropdowns()" (valueChange)="selectParteCuerpo($event)" />
       </div>
       <div class="col-6 position-relative">
         <label class="form-label text-muted small font-semibold mb-1"
           title="Seleccionar si la persona debe o no debe tener el objeto para generar un evento (Con objeto / Sin objeto).">Condición
           de Pertenencia</label>
-        <app-custom-select
-          variant="field"
-          [options]="pertenenciaSelectOptions"
+        <app-custom-select variant="field" [options]="pertenenciaSelectOptions"
           [value]="canonicalOptionValue(pertenenciaOptions, pertenenciaObjeto())"
-          placeholder="Seleccionar condición"
-          ariaLabel="Condición de pertenencia"
-          (openChange)="$event && closeDropdowns()"
+          menuContainerSelector=".form-section-card" placeholder="Seleccionar condición"
+          ariaLabel="Condición de pertenencia" (openChange)="$event && closeDropdowns()"
           (valueChange)="selectPertenencia($event)" />
       </div>
       }
 
       @if (selectedType() === 'face_recognition' || selectedType() === 'license_plate_recognition') {
       @let listKind = selectedType() === 'face_recognition' ? 'RF' : 'LPR';
+      @let selectedLists = getSelectedLists();
+      @let availableLists = getListsForType(listKind);
       <div class="col-12 position-relative">
         <label class="form-label text-muted small font-semibold mb-1"
           [title]="listKind === 'RF' ? 'Vincular una o más listas de control.' : 'Vincular una o más listas de patentes o vehículos autorizados/restringidos.'">
           {{ listKind === 'RF' ? 'Vincular Lista de Control' : 'Vincular Lista de Control LPR' }}
         </label>
 
-        <button type="button"
-          class="btn btn-filter-dropdown w-100 min-w-0 overflow-hidden d-flex align-items-center justify-content-between px-3 py-2 cursor-pointer"
-          [class.active]="isListsDropdownOpen()"
-          [class.is-open]="isListsDropdownOpen()"
-          [class.is-invalid]="isParamInvalid('list_id')"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === 'list_id'"
-          [title]="getSelectedListNames(listKind)"
-          (click)="toggleListsDropdown($event)">
-          <div class="d-flex align-items-center gap-2 min-w-0 flex-fill me-2 overflow-hidden">
-            <span class="icon-svg text-muted flex-shrink-0"
-              [class.icon-user]="listKind === 'RF'" [class.icon-car]="listKind === 'LPR'"
-              style="width: 14px; height: 14px;"></span>
-            <span class="text-truncate font-semibold text-start flex-fill" style="font-size: 0.8125rem;">
-              {{ getSelectedListNames(listKind) }}
+        <div class="control-list-add-wrapper">
+          <button type="button" class="btn-add-control-list-dashed" [class.has-selection]="selectedLists.length > 0"
+            [class.kind-lpr]="listKind === 'LPR'" [attr.aria-expanded]="isListsDropdownOpen()"
+            [class.is-invalid]="isParamInvalid('list_id')"
+            [class.element-highlight-amber-pulse]="highlightErrorTarget === 'list_id'"
+            [title]="selectedLists.length > 0 ? getSelectedListNames(listKind) : ''"
+            (click)="toggleListsDropdown($event)">
+            <span class="btn-add-control-list-icon" aria-hidden="true">
+              <span class="icon-svg" [class.icon-plus]="selectedLists.length === 0"
+                [class.icon-user]="selectedLists.length > 0 && listKind === 'RF'"
+                [class.icon-car]="selectedLists.length > 0 && listKind === 'LPR'"></span>
             </span>
-          </div>
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all flex-shrink-0 trigger-chevron"
-            [class.rotated]="isListsDropdownOpen()" [class.rotate-180]="isListsDropdownOpen()"
-            style="width: 0.8125rem; height: 0.8125rem;"></span>
-        </button>
+            <span class="btn-add-control-list-label text-truncate">
+              {{ selectedLists.length > 0 ? getSelectedListNames(listKind) : (listKind === 'RF' ? 'Añadir Listas de Control' : 'Añadir Listas de Control LPR') }}
+            </span>
+            @if (selectedLists.length > 0) {
+            <span class="control-list-selected-count">{{ selectedLists.length }}</span>
+            }
+            <span class="icon-svg icon-chevron-down btn-add-control-list-chevron" aria-hidden="true"></span>
+          </button>
 
-        @if (isListsDropdownOpen()) {
-        <div class="filter-dropdown-menu classes-dropdown-menu shadow-xl p-2 rounded-4 position-absolute w-100 bg-surface border"
-          (click)="$event.stopPropagation()">
-          <div class="multiselect-options-list pe-1" style="max-height: 16rem;">
-            @for (l of getListsForType(listKind); track l.list_id) {
-            @let isSelected = isListSelected(l.list_id);
-            <div
-              class="multiselect-option-item rounded-3 py-2 px-3 d-flex align-items-center justify-content-between text-paragraph-sm cursor-pointer w-100 min-w-0"
-              [class.is-selected]="isSelected"
-              [title]="l.description ? (l.name + ' — ' + l.description) : l.name"
-              (click)="toggleListSelection(l.list_id)">
-              <div class="d-flex align-items-center gap-2 min-w-0 flex-fill me-2 overflow-hidden">
-                <span class="icon-svg text-muted flex-shrink-0"
-                  [class.icon-user]="listKind === 'RF'" [class.icon-car]="listKind === 'LPR'"
-                  style="width: 15px; height: 15px;"></span>
-                <div class="min-w-0 flex-fill overflow-hidden list-meta-container">
-                  <div class="list-name-marquee-container min-w-0">
-                    <span class="option-name list-marquee-text font-semibold text-body d-block" [title]="l.name">{{ l.name }}</span>
-                  </div>
+          @if (isListsDropdownOpen()) {
+          <div class="control-list-dropdown-menu shadow" role="listbox" aria-multiselectable="true"
+            [attr.aria-label]="listKind === 'RF' ? 'Listas de control disponibles' : 'Listas LPR disponibles'"
+            (click)="$event.stopPropagation()">
+            <div class="list-picker-header-bar">
+              <div class="list-picker-header-title">
+                <span class="icon-svg" [class.icon-user]="listKind === 'RF'" [class.icon-car]="listKind === 'LPR'"
+                  aria-hidden="true"></span>
+                <span>{{ listKind === 'RF' ? 'Asociar Listas de Control' : 'Asociar Listas LPR' }}</span>
+              </div>
+              <span class="list-picker-header-count">{{ availableLists.length }}</span>
+            </div>
+
+            <div class="list-picker-items-list">
+              @for (l of availableLists; track l.list_id) {
+              @let isSelected = isListSelected(l.list_id);
+              <div class="list-picker-item" [class.kind-lpr]="listKind === 'LPR'" [class.is-selected]="isSelected"
+                role="option" [attr.aria-selected]="isSelected" tabindex="0"
+                [title]="l.description ? (l.name + ' — ' + l.description) : l.name"
+                (click)="toggleControlList(l.list_id, $event)" (keydown.enter)="toggleControlList(l.list_id, $event)"
+                (keydown.space)="$event.preventDefault(); toggleControlList(l.list_id, $event)">
+                <span class="list-picker-item-icon" aria-hidden="true">
+                  <span class="icon-svg" [class.icon-user]="listKind === 'RF'"
+                    [class.icon-car]="listKind === 'LPR'"></span>
+                </span>
+                <div class="list-picker-item-info">
+                  <span class="item-name" [title]="l.name">{{ l.name }}</span>
                   @if (l.description) {
-                  <div class="list-desc-marquee-container min-w-0">
-                    <span class="list-desc list-marquee-text text-muted text-micro d-block" [title]="l.description">{{ l.description }}</span>
-                  </div>
+                  <span class="item-meta" [title]="l.description">{{ l.description }}</span>
                   }
                 </div>
+                <span class="list-picker-item-kind">{{ listKind }}</span>
+                @if (isSelected) {
+                <span class="icon-svg icon-check list-picker-item-check" aria-hidden="true"></span>
+                }
               </div>
-              @if (isSelected) {
-              <span class="icon-svg icon-check text-primary flex-shrink-0 ms-auto" style="width: 14px; height: 14px;"></span>
+              } @empty {
+              <div class="list-picker-empty-state">
+                <span class="list-picker-empty-icon" aria-hidden="true">
+                  <span class="icon-svg" [class.icon-user]="listKind === 'RF'"
+                    [class.icon-car]="listKind === 'LPR'"></span>
+                </span>
+                <span class="list-picker-empty-title">
+                  {{ listKind === 'RF' ? 'Sin listas de control disponibles' : 'Sin listas de control LPR disponibles'
+                  }}
+                </span>
+                <span class="list-picker-empty-hint">Créalas desde la sección Listas en el menú lateral.</span>
+              </div>
               }
             </div>
-            }
-            @if (getListsForType(listKind).length === 0) {
-            <div class="p-3 text-center text-muted small">
-              {{ listKind === 'RF' ? 'No hay listas de control disponibles' : 'No hay listas de control LPR disponibles' }}
-            </div>
-            }
           </div>
+          }
         </div>
-        }
 
         @if (isParamInvalid('list_id') || selectedListIds().length === 0) {
         <div class="app-field-error" role="alert">
-          {{ listKind === 'RF' ? 'Debes seleccionar al menos una Lista de Control' : 'Debes seleccionar al menos una Lista de Control LPR' }}
+          {{ listKind === 'RF' ? 'Debes seleccionar al menos una Lista de Control' : 'Debes seleccionar al menos una
+          Lista de Control LPR' }}
         </div>
         } @else if (serverErrorFor('list_id'); as srvErr) {
         <div class="app-field-error" role="alert" [title]="srvErr">{{ srvErr }}</div>
@@ -546,11 +521,11 @@
             {{ confianzaRF() }}%
           </span>
         </div>
-        <input type="range" class="form-range custom-slider"
-          [min]="paramSpec('confianza_rf').min" [max]="paramSpec('confianza_rf').max" step="1"
+        <input type="range" class="form-range custom-slider" [min]="paramSpec('confianza_rf').min"
+          [max]="paramSpec('confianza_rf').max" step="1"
           [class.element-highlight-amber-pulse]="highlightErrorTarget === 'confianza_rf'"
-          [class.is-invalid]="isParamInvalid('confianza_rf')"
-          [ngModel]="confianzaRF()" (ngModelChange)="confianzaRF.set(+$event)"
+          [class.is-invalid]="isParamInvalid('confianza_rf')" [ngModel]="confianzaRF()"
+          (ngModelChange)="confianzaRF.set(+$event)"
           title="Umbral de similitud al comparar rostros con una lista de control (0% a 100% - escala interna 0.0 a 0.57; estándar: 86% ≈ 0.49)." />
         @if (isParamInvalid('confianza_rf')) {
         <div class="app-field-error" role="alert">
@@ -562,42 +537,33 @@
       </div>
       }
 
-      @if (selectedType() === 'line_crossing' || selectedType() === 'capacity_control' || selectedType() === 'traffic_analysis') {
-      <div [class]="selectedType() === 'traffic_analysis' ? 'col-12 position-relative' : 'col-6 position-relative'">
-        <label class="form-label text-muted small font-semibold mb-1"
-          [title]="selectedType() === 'line_crossing'
+      @if (selectedType() === 'line_crossing' || selectedType() === 'capacity_control' || selectedType() ===
+      'traffic_analysis') {
+      <div
+        [class]="selectedType() === 'traffic_analysis' ? 'col-12 position-relative' : specificGridColClass() + ' position-relative'">
+        <label class="form-label text-muted small font-semibold mb-1" [title]="selectedType() === 'line_crossing'
             ? 'Dirección del objeto al cruzar la línea de análisis (Bidireccional, De A a B, De B a A).'
             : (selectedType() === 'capacity_control'
               ? 'Dirección en la que se cuenta el ingreso o salida de personas.'
               : 'Dirección de flujo vehicular a monitorear.')">
           {{ selectedType() === 'capacity_control' ? 'Dirección de Conteo' : 'Dirección de Detección' }}
         </label>
-        <app-custom-select
-          variant="field"
-          [options]="directionSelectOptions"
-          [value]="canonicalOptionValue(directionOptions, strDirection())"
-          placeholder="Seleccionar dirección"
-          ariaLabel="Dirección"
-          (openChange)="$event && closeDropdowns()"
+        <app-custom-select variant="field" [options]="directionSelectOptions"
+          [value]="canonicalOptionValue(directionOptions, strDirection())" menuContainerSelector=".form-section-card"
+          placeholder="Seleccionar dirección" ariaLabel="Dirección" (openChange)="$event && closeDropdowns()"
           (valueChange)="selectDirection($event)" />
       </div>
       }
 
       <!-- Parámetros numéricos estándar de la analítica seleccionada -->
       @for (field of numericParamFields(); track field.key) {
-      <div class="col-6">
-        <label class="form-label text-muted small font-semibold mb-1"
-          [title]="paramHint(field.key)">{{ field.label }}</label>
-        <app-metric-input
-          [unit]="field.unit ?? null"
-          [step]="field.step ?? null"
-          [class.element-highlight-amber-pulse]="highlightErrorTarget === field.key"
-          [title]="paramHint(field.key)"
-          [min]="paramSpec(field.key).min"
-          [max]="paramSpec(field.key).max"
-          [invalid]="isParamInvalid(field.key)"
-          [value]="paramValue(field.key)"
-          (valueChange)="setParamValue(field.key, $event)">
+      <div [class]="specificGridColClass()">
+        <label class="form-label text-muted small font-semibold mb-1" [title]="paramHint(field.key)">{{ field.label
+          }}</label>
+        <app-metric-input [unit]="field.unit ?? null" [step]="field.step ?? null"
+          [class.element-highlight-amber-pulse]="highlightErrorTarget === field.key" [title]="paramHint(field.key)"
+          [min]="paramSpec(field.key).min" [max]="paramSpec(field.key).max" [invalid]="isParamInvalid(field.key)"
+          [value]="paramValue(field.key)" (valueChange)="setParamValue(field.key, $event)">
         </app-metric-input>
         @if (isParamInvalid(field.key)) {
         <div class="app-field-error" role="alert">
@@ -611,35 +577,27 @@
 
       <!-- Controles no numéricos posteriores a los campos numéricos -->
       @if (selectedType() === 'object_in_area' || selectedType() === 'line_crossing') {
-      <div class="col-6 position-relative">
-        <label class="form-label text-muted small font-semibold mb-1"
-          [title]="selectedType() === 'object_in_area'
+      <div [class]="specificGridColClass() + ' position-relative'">
+        <label class="form-label text-muted small font-semibold mb-1" [title]="selectedType() === 'object_in_area'
             ? 'Código o tono de color del objeto del que se quiera validar la presencia para generar eventos.'
             : 'Código RGB o tono de color del objeto del que se quiera validar el cruce para generar eventos.'">Filtro
           de Color</label>
-        <app-custom-select
-          variant="field"
-          [options]="colorFiltroSelectOptions"
-          [value]="canonicalOptionValue(colorFiltroOptions, colorFiltro())"
-          placeholder="Sin filtro de color"
-          ariaLabel="Filtro de Color"
-          (openChange)="$event && closeDropdowns()"
+        <app-custom-select variant="field" [options]="colorFiltroSelectOptions"
+          [value]="canonicalOptionValue(colorFiltroOptions, colorFiltro())" menuContainerSelector=".form-section-card"
+          placeholder="Sin filtro de color" ariaLabel="Filtro de Color" (openChange)="$event && closeDropdowns()"
           (valueChange)="selectColorFiltro($event)" />
       </div>
       }
 
       @if (selectedType() === 'human_behavior') {
-      <div class="col-6 position-relative">
+      <div [class]="specificGridColClass() + ' position-relative'">
         <label class="form-label text-muted small font-semibold mb-1"
           title="Parámetro que permite seleccionar la condición que dispara los eventos cuando se cumple o no la secuencia de los micromovimientos (Cumple / No cumple).">Condición
           de Disparo</label>
-        <app-custom-select
-          variant="field"
-          [options]="condicionSelectOptions"
+        <app-custom-select variant="field" [options]="condicionSelectOptions"
           [value]="canonicalOptionValue(condicionOptions, condicionEventoComportamiento())"
-          placeholder="Seleccionar condición"
-          ariaLabel="Condición de Disparo"
-          (openChange)="$event && closeDropdowns()"
+          menuContainerSelector=".form-section-card" placeholder="Seleccionar condición"
+          ariaLabel="Condición de Disparo" (openChange)="$event && closeDropdowns()"
           (valueChange)="selectCondicion($event)" />
       </div>
       }

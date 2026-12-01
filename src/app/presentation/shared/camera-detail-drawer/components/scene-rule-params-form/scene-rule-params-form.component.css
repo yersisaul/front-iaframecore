@@ -5,7 +5,6 @@
    ========================================================================= */
 
 :host {
-  --control-height: 2.125rem;
   /* El formulario es la columna derecha completa: secciones apiladas con el mismo espacio que el drawer */
   display: flex;
   flex-direction: column;
@@ -32,6 +31,11 @@
   box-shadow: 0 0.125rem 0.6rem rgba(0, 0, 0, 0.03);
 }
 
+.form-section-card:has(app-schedule-picker.is-open) {
+  position: relative;
+  z-index: 40;
+}
+
 .form-section-title {
   letter-spacing: 0.04em;
   font-size: 0.74rem;
@@ -54,11 +58,16 @@
 
 .rule-field-label {
   display: block;
-  font-size: 0.68rem;
-  font-weight: 650;
-  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary, #475569);
+  letter-spacing: -0.01em;
   margin-bottom: 0;
-  line-height: 1.15;
+  line-height: 1.25;
+}
+
+:host-context([data-bs-theme="dark"]) .rule-field-label {
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .rule-helper-caption {
@@ -232,26 +241,30 @@
   gap: 0.5rem 0.75rem;
 }
 
-/* Modelo de detección (izquierda, 2/3) y Reactivación (derecha, 1/3) en la misma fila.
-   `minmax(0, …)` permite que cada columna se encoja en lugar de desbordar. */
+/* Modelo de detección a ancho completo y avisos del resolver debajo. */
 .rule-model-row {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 0.5rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
-/* Orden explícito: modelo (1), Reactivación (2) y, al final y a todo el ancho, el aviso del resolver (3) */
-.rule-model-row > .rule-field-group {
-  order: 2;
+/* Reactivación y toggle de Metadatos en dos mitades alineadas a la misma altura */
+.rule-params-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.5rem 0.75rem;
 }
 
 /* ── Selector de modo (segmented control animado) ────────────────────────── */
 .flow-mode-tabs {
+  box-sizing: border-box;
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  padding: 0.25rem;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
+  padding: 3px;
   border-radius: 99px;
   background: rgba(15, 23, 42, 0.05);
   border: 1px solid rgba(15, 23, 42, 0.06);
@@ -260,10 +273,10 @@
 
 .flow-mode-indicator {
   position: absolute;
-  top: 0.25rem;
-  bottom: 0.25rem;
-  left: 0.25rem;
-  width: calc(50% - 0.25rem);
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
   border-radius: 99px;
   background: var(--bg-surface, #ffffff);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1), 0 4px 10px -4px rgba(var(--primary-rgb, 59, 130, 246), 0.35);
@@ -283,7 +296,7 @@
 }
 
 .flow-mode-tabs--3 .flow-mode-indicator {
-  width: calc((100% - 0.5rem) / 3);
+  width: calc((100% - 6px) / 3);
 }
 
 .flow-mode-tabs.flow-mode-tabs--3[data-active='prompt'] .flow-mode-indicator {
@@ -301,7 +314,7 @@
 .flow-mode-tab {
   position: relative;
   z-index: 1;
-  height: 2rem;
+  height: 100%;
   border: none;
   background: transparent;
   padding: 0 0.5rem;
@@ -881,4 +894,59 @@ details.proposal-loss-alert > summary {
 
 :host-context([data-bs-theme="dark"]) .compiler-disabled-banner {
   color: #fcd34d;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   TOGGLE DE METADATOS (HOMOLOGADO CON CREAR ANALÍTICA)
+   ═══════════════════════════════════════════════════════════ */
+.media-toggle-pill-wrapper {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  background-color: var(--bg-card, var(--bg-surface, #ffffff));
+  border-color: var(--border-color, #e2e8f0) !important;
+  border-radius: 99px !important;
+  padding: 3px !important;
+}
+
+.btn-media-toggle {
+  height: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text-muted, #64748b);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 99px !important;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.btn-media-toggle:hover:not(.active) {
+  color: var(--text-primary, #0f172a);
+  background-color: var(--border-color, rgba(0, 0, 0, 0.05));
+}
+
+.btn-media-toggle.active {
+  background-color: var(--primary, #3b82f6);
+  color: var(--text-on-primary-btn, #ffffff) !important;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(var(--primary-rgb, 59, 130, 246), 0.28);
+}
+
+:host-context([data-bs-theme="dark"]) .media-toggle-pill-wrapper {
+  background-color: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+:host-context([data-bs-theme="dark"]) .btn-media-toggle {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+:host-context([data-bs-theme="dark"]) .btn-media-toggle:hover:not(.active) {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+:host-context([data-bs-theme="dark"]) .btn-media-toggle.active {
+  background-color: var(--primary, #3b82f6);
+  color: #ffffff !important;
 }

@@ -103,16 +103,10 @@
                     <label class="premium-input-label">
                       Nodo Asignado (Host) <span class="text-danger">*</span>
                     </label>
-                    <app-custom-select
-                      variant="field"
-                      [options]="hostSelectOptions()"
-                      [value]="cameraForm.get('fingerprint_host')?.value || null"
-                      [searchable]="true"
-                      searchPlaceholder="Buscar por nombre o IP..."
-                      emptyText="No se encontraron nodos"
-                      triggerIcon="icon-nodos"
-                      placeholder="Seleccionar nodo..."
-                      ariaLabel="Nodo asignado"
+                    <app-custom-select variant="field" [options]="hostSelectOptions()"
+                      [value]="cameraForm.get('fingerprint_host')?.value || null" [searchable]="true"
+                      searchPlaceholder="Buscar por nombre o IP..." emptyText="No se encontraron nodos"
+                      triggerIcon="icon-nodos" placeholder="Seleccionar nodo..." ariaLabel="Nodo asignado"
                       [class.is-invalid-warning]="isFieldInvalid('fingerprint_host')"
                       (openChange)="onDropdownOpenChange('host', $event); $event && clearFieldAlert('fingerprint_host')"
                       (valueChange)="selectHost($event)" />
@@ -139,13 +133,9 @@
                   <div class="premium-input-group position-relative"
                     [class.has-open-dropdown]="activeDropdown() === 'streamType'">
                     <label class="premium-input-label">Tipo de Flujo de Video <span class="text-danger">*</span></label>
-                    <app-custom-select
-                      variant="field"
-                      [options]="streamTypeSelectOptions"
-                      [value]="currentStreamType || null"
-                      triggerIcon="icon-camara"
-                      placeholder="Seleccionar tipo de flujo..."
-                      ariaLabel="Tipo de flujo de video"
+                    <app-custom-select variant="field" [options]="streamTypeSelectOptions"
+                      [value]="currentStreamType || null" triggerIcon="icon-camara"
+                      placeholder="Seleccionar tipo de flujo..." ariaLabel="Tipo de flujo de video"
                       [class.is-invalid-warning]="isFieldInvalid('stream_type')"
                       (openChange)="onDropdownOpenChange('streamType', $event); $event && clearFieldAlert('stream_type')"
                       (valueChange)="selectStreamType($event)" />
@@ -158,17 +148,12 @@
                   <div class="premium-input-group position-relative"
                     [class.has-open-dropdown]="activeDropdown() === 'nxCamera'">
                     <label class="premium-input-label">Cámara en Nx Witness <span class="text-danger">*</span></label>
-                    <app-custom-select
-                      variant="field"
-                      [options]="nxCameraSelectOptions()"
+                    <app-custom-select variant="field" [options]="nxCameraSelectOptions()"
                       [value]="cleanNxId(cameraForm.get('nx_id')?.value) || null"
                       [disabled]="nxCamerasList().length === 0 && !cameraForm.get('nx_id')?.value"
-                      [searchable]="nxCamerasList().length > 3"
-                      searchPlaceholder="Filtrar por nombre o ID..."
-                      emptyText="No se encontraron cámaras"
-                      triggerIcon="icon-camara"
-                      [placeholder]="currentNxCameraLabel"
-                      ariaLabel="Cámara en Nx Witness"
+                      [searchable]="nxCamerasList().length > 3" searchPlaceholder="Filtrar por nombre o ID..."
+                      emptyText="No se encontraron cámaras" triggerIcon="icon-camara"
+                      [placeholder]="currentNxCameraLabel" ariaLabel="Cámara en Nx Witness"
                       [class.is-invalid-warning]="isFieldInvalid('nx_id')"
                       (openChange)="onDropdownOpenChange('nxCamera', $event); $event && clearFieldAlert('nx_id')"
                       (valueChange)="onNxCameraSelected($event)" />
@@ -410,14 +395,10 @@
                       [class.has-open-dropdown]="activeDropdown() === 'onvifProfile'">
                       <label class="premium-input-label">Perfil ONVIF (Stream) <span
                           class="text-danger">*</span></label>
-                      <app-custom-select
-                        variant="field"
-                        [options]="onvifProfileSelectOptions()"
+                      <app-custom-select variant="field" [options]="onvifProfileSelectOptions()"
                         [value]="(onvifTokens().length > 0 || cameraForm.get('selected_profile_token')?.value) ? (selectedOnvifIndex() ?? cameraForm.get('selected_stream')?.value ?? 0) : null"
                         [disabled]="onvifTokens().length === 0 && !cameraForm.get('selected_profile_token')?.value"
-                        triggerIcon="icon-camara"
-                        [placeholder]="currentOnvifProfileLabel"
-                        ariaLabel="Perfil ONVIF"
+                        triggerIcon="icon-camara" [placeholder]="currentOnvifProfileLabel" ariaLabel="Perfil ONVIF"
                         (openChange)="onDropdownOpenChange('onvifProfile', $event)"
                         (valueChange)="onOnvifProfileIndexSelected($event)" />
                     </div>
@@ -606,13 +587,9 @@
                   <div class="premium-input-group position-relative"
                     [class.has-open-dropdown]="activeDropdown() === 'resolution'">
                     <label class="premium-input-label">Resolución Forzada</label>
-                    <app-custom-select
-                      variant="field"
-                      [options]="resolutionSelectOptions()"
-                      [value]="cameraForm.get('forced_resolution')?.value || null"
-                      triggerIcon="icon-compact"
-                      placeholder="Seleccionar resolución..."
-                      ariaLabel="Resolución forzada"
+                    <app-custom-select variant="field" [options]="resolutionSelectOptions()"
+                      [value]="cameraForm.get('forced_resolution')?.value || null" triggerIcon="icon-compact"
+                      placeholder="Seleccionar resolución..." ariaLabel="Resolución forzada"
                       (openChange)="onDropdownOpenChange('resolution', $event)"
                       (valueChange)="selectResolution($event)" />
                     <span class="form-hint-text">Reescalado fijo del stream</span>
@@ -641,7 +618,7 @@
                 <!-- 3. Modo Compatibilidad (col-12 col-md-4) -->
                 <div class="col-12 col-md-4 ffmpeg-field-col ffmpeg-col-compat animate-fade-in">
                   <div class="premium-input-group">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
+                    <div class="d-flex justify-content-between align-items-center">
                       <label class="premium-input-label mb-0">
                         Modo Compatibilidad
                       </label>
@@ -680,14 +657,9 @@
                   <div class="premium-input-group position-relative"
                     [class.has-open-dropdown]="activeDropdown() === 'ptzMode'">
                     <label class="premium-input-label">Modo PTZ</label>
-                    <app-custom-select
-                      variant="field"
-                      [options]="ptzModeSelectOptions"
-                      [value]="cameraForm.get('ptz_mode')?.value"
-                      triggerIcon="icon-activity"
-                      placeholder="Automático"
-                      ariaLabel="Modo PTZ"
-                      (openChange)="onDropdownOpenChange('ptzMode', $event)"
+                    <app-custom-select variant="field" [options]="ptzModeSelectOptions"
+                      [value]="cameraForm.get('ptz_mode')?.value" triggerIcon="icon-activity" placeholder="Automático"
+                      ariaLabel="Modo PTZ" (openChange)="onDropdownOpenChange('ptzMode', $event)"
                       (valueChange)="selectPtzMode($event)" />
                     <span class="form-hint-text">Control de paneo, inclinación y zoom</span>
                   </div>

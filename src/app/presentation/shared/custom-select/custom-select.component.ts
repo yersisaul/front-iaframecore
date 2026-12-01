@@ -81,6 +81,8 @@ export class CustomSelectComponent implements ControlValueAccessor {
   readonly triggerIcon = input<string | null>(null);
   /** Ancho mínimo del menú desplegado (útil cuando el disparador es compacto pero el menú incluye búsqueda/hints). */
   readonly menuMinWidth = input<string | null>(null);
+  /** Selector del contenedor ancestro cuyo ancho interno útil adoptará el menú desplegable. */
+  readonly menuContainerSelector = input<string | null>(null);
 
   readonly valueChange = output<any>();
   /** El menú se abrió (`true`) o se cerró (`false`). */
@@ -98,6 +100,8 @@ export class CustomSelectComponent implements ControlValueAccessor {
   });
   readonly isOpen = signal<boolean>(false);
   readonly openUpward = signal<boolean>(false);
+  readonly menuLeftPx = signal<number | null>(null);
+  readonly menuWidthPx = signal<number | null>(null);
   readonly activeIndex = signal<number>(-1);
   /** Grupo seleccionado en las pestañas; null = "Todas". */
   readonly activeTab = signal<string | null>(null);
@@ -353,6 +357,27 @@ export class CustomSelectComponent implements ControlValueAccessor {
     const hostEl = this.elementRef.nativeElement as HTMLElement;
     const trigger = hostEl.querySelector<HTMLElement>('.custom-select-trigger') ?? hostEl;
     const rect = trigger.getBoundingClientRect();
+
+    const containerSelector = this.menuContainerSelector();
+    const anchor = containerSelector ? trigger.closest<HTMLElement>(containerSelector) : null;
+    const anchorRect = anchor?.getBoundingClientRect();
+    if (anchor && anchorRect && anchorRect.width > 0) {
+      const style = getComputedStyle(anchor);
+      const padLeft = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.borderLeftWidth) || 0);
+      const padRight = (parseFloat(style.paddingRight) || 0) + (parseFloat(style.borderRightWidth) || 0);
+      const contentWidth = Math.round(anchorRect.width - padLeft - padRight);
+      if (contentWidth > 0) {
+        this.menuLeftPx.set(Math.round(anchorRect.left + padLeft - rect.left));
+        this.menuWidthPx.set(contentWidth);
+      } else {
+        this.menuLeftPx.set(null);
+        this.menuWidthPx.set(null);
+      }
+    } else {
+      this.menuLeftPx.set(null);
+      this.menuWidthPx.set(null);
+    }
+
     const container = this.findScrollContainer(hostEl);
     const bounds = container ? container.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
     const baseHeight =

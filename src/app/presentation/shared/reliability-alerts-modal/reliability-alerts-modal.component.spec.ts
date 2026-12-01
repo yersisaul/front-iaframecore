@@ -121,4 +121,24 @@ describe('ReliabilityAlertsModalComponent (filtros dinámicos facetados)', () =>
     expect(component.alertTypeFilter()).toBe('all');
     expect(component.filteredAlerts().map(a => a.id)).toEqual(['a2', 'a4']);
   });
+
+  it('muestra el estado copiado verde sobre el mismo ancho de la insignia fingerprint sin desplazar la cabecera', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    activeHostFilterSig.set('fp-1');
+    fixture.detectChanges();
+
+    const badge = fixture.nativeElement.querySelector('.badge-fp-copy') as HTMLElement | null;
+    expect(badge).not.toBeNull();
+
+    badge!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(writeText).toHaveBeenCalledWith('fp-1');
+    expect(badge!.classList.contains('copied-flash')).toBe(true);
+    expect((badge!.querySelector('.badge-fp-main') as HTMLElement).style.visibility).toBe('hidden');
+    expect(badge!.querySelector('.badge-fp-copied')?.textContent?.trim()).toBe('¡Copiado!');
+  });
 });

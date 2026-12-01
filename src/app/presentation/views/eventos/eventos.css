@@ -664,10 +664,13 @@
 }
 
 .calendar-trigger-btn {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
   background: var(--bg-calendar-trigger);
   border: 1px solid var(--border-calendar-trigger);
   border-radius: 8px;
-  padding: 0.45rem 0.75rem;
+  padding: 0 0.75rem;
   font-size: 0.8rem;
   color: var(--text-calendar-trigger);
   text-align: left;
@@ -912,7 +915,7 @@
   gap: 6px;
   cursor: pointer;
   letter-spacing: 0.02em;
-  background-color: var(--bg-backdrop, rgba(15, 23, 42, 0.7));
+  background-color: var(--bg-backdrop, rgba(0, 0, 0, 0.7));
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   color: var(--text-on-primary-btn, #ffffff) !important;
@@ -983,7 +986,7 @@
   left: 0;
   width: 100vw;
   height: 100vh;
-  background-color: rgba(15, 23, 42, 0.75);
+  background-color: rgba(23, 23, 23, 0.8);
   backdrop-filter: blur(16px);
   z-index: 2000;
   animation: modalFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;

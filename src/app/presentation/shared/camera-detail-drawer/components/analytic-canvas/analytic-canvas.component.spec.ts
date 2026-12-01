@@ -401,7 +401,7 @@ describe('AnalyticCanvasComponent - caracterización de la analítica tradiciona
     expect(Array.from(host.querySelectorAll('.canvas-edge-badge')).map(b => b.textContent?.trim())).toEqual(['14 m', '60 m', '14 m', '60 m']);
     expect(Array.from(host.querySelectorAll('text.svg-point-text')).map(t => t.textContent?.trim())).toEqual(['A', 'B', 'C', 'D']);
 
-    component.clear();
+    component.deleteZone(0);
     click(100, 100);
     click(300, 100);
     click(300, 300);
@@ -430,7 +430,7 @@ describe('AnalyticCanvasComponent - caracterización de la analítica tradiciona
     expect(last().hasUserModified).toBe(true);
   });
 
-  it('deshacer/rehacer por teclado y botones, y limpiar el lienzo se puede deshacer', async () => {
+  it('deshacer/rehacer por teclado y botones, y borrar una figura se puede deshacer', async () => {
     await setup({ geometryType: 'polygon' });
     click(100, 100);
     click(300, 100);
@@ -444,7 +444,7 @@ describe('AnalyticCanvasComponent - caracterización de la analítica tradiciona
     expect(component.shapes()[0].isClosed).toBe(true);
     expect(component.canUndo()).toBe(true);
 
-    component.clear();
+    component.deleteZone(0);
     expect(component.shapes()).toEqual([]);
     component.undo();
     expect(component.shapes()).toHaveLength(1);

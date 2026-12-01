@@ -21,7 +21,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, timer } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 
 import { CameraService } from '../../../core/services/camera.service';
 import { ScheduleService } from '../../../core/services/schedule.service';
@@ -75,7 +74,6 @@ import {
 } from './helpers/camera-detail-drawer.facade';
 
 import { SchedulePickerComponent } from '../schedule-picker/schedule-picker.component';
-import { CustomSelectComponent, SelectOption } from '../custom-select/custom-select.component';
 import { getAnalyticTypeColor, getAnalyticTypeLabel } from '../../../core/utils/analytic-display.util';
 
 /** Tiempo que el campo con error queda resaltado y que dura la confirmación «Copiado» (ms). */
@@ -90,7 +88,6 @@ const COMMAND_REFRESH_DELAY_MS = 2000;
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
-    RouterLink,
     ConfirmDeleteModalComponent,
     CreateCameraModalComponent,
     AnalyticCanvasComponent,
@@ -99,8 +96,7 @@ const COMMAND_REFRESH_DELAY_MS = 2000;
     AnalyticCommandTerminalComponent,
     SceneZonesParamsFormComponent,
     SceneRuleParamsFormComponent,
-    SchedulePickerComponent,
-    CustomSelectComponent
+    SchedulePickerComponent
   ],
   providers: [CameraDetailDrawerFacade],
   templateUrl: './camera-detail-drawer.component.html',
@@ -609,14 +605,6 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     this.facade.refreshAfterSceneRuleUpdate(this.camera()?.id, this.hostFingerprint());
   }
 
-  onZonesSpecRowClick(event: Event): void {
-    if (!this.permissionsService.hasPermission('Cámaras', 'editar')) {
-      return;
-    }
-    event.stopPropagation();
-    this.openCameraZonesEditor();
-  }
-
   openCameraZonesEditor(): void {
     if (this.showAnalyticConfigDrawer()) {
       this.closeAnalyticConfigDrawer();
@@ -1020,6 +1008,9 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
       // Confirmar, minimizar la generación en curso o cerrar. Minimizada, Esc no la toca: solo se reabre
       // desde su ventana flotante
       this.handleSceneRuleEscape();
+    } else if (this.activeAddScheduleDropdown()) {
+      this.activeAddScheduleDropdown.set(null);
+      event?.stopPropagation();
     } else if (this.show()) {
       this.closeDrawer();
     }
@@ -1028,7 +1019,7 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
   private hasOpenNestedDialog(): boolean {
     return Boolean(
       this.hostEl.nativeElement.querySelector(
-        'app-analytic-actions-builder .modal-backdrop-custom, app-scene-rule-params-form .modal-backdrop-custom, dialog[open]'
+        'app-analytic-actions-builder .modal-backdrop-custom, app-scene-rule-params-form .modal-backdrop-custom, app-schedule-picker.is-open, dialog[open]'
       )
     );
   }
@@ -1221,6 +1212,12 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     return source.sceneZones?.zonas?.length ?? 0;
   }
 
+  getCameraZonesSummary(cam: Camera | null | undefined): string {
+    const count = this.getCameraZonesCount(cam);
+    if (count <= 0) return 'Sin zonas';
+    return `${count} ${count === 1 ? 'zona' : 'zonas'}`;
+  }
+
   isCameraHostOffline(): boolean {
     const targetFp = (this.hostFingerprint() || '').trim().toLowerCase();
     if (!targetFp) return false;
@@ -1317,24 +1314,10 @@ export class CameraDetailDrawerComponent implements OnChanges, OnDestroy, AfterV
     return this.schedules().filter(s => !s.analyticIds.includes(analyticId) && s.status === 'activo');
   }
 
-  getUnassociatedScheduleOptions(analyticId: string): SelectOption[] {
-    return this.getUnassociatedSchedules(analyticId).map(sched => ({
-      value: sched.id,
-      label: sched.name,
-      hint: `${formatScheduleTimeRange(sched)} · ${formatScheduleDateRange(sched)}`,
-      badge: sched.frequency || 'Programado',
-      badgeTone: 'neutral'
-    }));
-  }
-
-  onAddScheduleSelected(analyticId: string, scheduleId: string): void {
-    const sched = this.schedules().find(s => s.id === scheduleId);
-    if (!sched) return;
-    this.toggleScheduleAssociation(sched, analyticId, true);
-    this.activeAddScheduleDropdown.set(null);
-  }
-
   toggleAnalyticDetails(analyticId: string): void {
+    if (this.expandedAnalyticIds().has(analyticId) && this.activeAddScheduleDropdown() === analyticId) {
+      this.activeAddScheduleDropdown.set(null);
+    }
     this.expandedAnalyticIds.update(set => {
       const newSet = new Set(set);
       if (newSet.has(analyticId)) {

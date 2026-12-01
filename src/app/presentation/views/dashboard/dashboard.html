@@ -152,10 +152,7 @@
                 URL
               </span>
               @if (copiedDashboardId() === item.id) {
-              <div
-                class="position-absolute start-0 top-0 w-100 h-100 d-flex align-items-center justify-content-center pointer-events-none">
-                <span class="copied-badge text-success fw-bold">¡Copiado!</span>
-              </div>
+              <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
               } @else {
               <div class="spec-val-container min-w-0 flex-grow-1 text-start">
                 <span class="spec-val spec-val-scrollable font-monospace d-block" [title]="item.url">

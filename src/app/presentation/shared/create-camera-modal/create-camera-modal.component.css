@@ -9,7 +9,7 @@
   inset: 0;
   width: 100vw;
   height: 100vh;
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(0.5rem);
   -webkit-backdrop-filter: blur(0.5rem);
   display: flex;
@@ -83,8 +83,9 @@
 }
 
 .header-action-btn {
-  height: 2.375rem !important;
-  padding: 0.45rem 1.125rem !important;
+  height: var(--control-height, 2.125rem) !important;
+  min-height: var(--control-height, 2.125rem) !important;
+  padding: 0 1rem !important;
   border-radius: 0.5rem !important;
   font-size: 0.8125rem !important;
   font-weight: 600 !important;
@@ -354,13 +355,15 @@
 
 /* Controles de Input */
 .premium-input-control {
+  box-sizing: border-box;
   width: 100%;
-  height: 2.375rem;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
   background: #ffffff;
   border: 0.0625rem solid #cbd5e1;
   border-radius: 0.625rem;
   color: #0f172a;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   padding: 0 0.75rem;
   transition: all 0.2s ease;
   outline: none;
@@ -378,19 +381,19 @@
 }
 
 :host-context([data-bs-theme="dark"]) .premium-input-control {
-  background: rgba(0, 0, 0, 0.35);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: var(--bg-input, #202020);
+  border-color: rgba(255, 255, 255, 0.12);
   color: #ffffff;
   box-shadow: none;
 }
 
 :host-context([data-bs-theme="dark"]) .premium-input-control::placeholder {
-  color: rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.35);
 }
 
 :host-context([data-bs-theme="dark"]) .premium-input-control:focus {
   border-color: var(--primary);
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--bg-input-focus, #262626);
   box-shadow: 0 0 0 0.1875rem rgba(var(--primary-rgb), 0.18);
 }
 
@@ -688,18 +691,23 @@ input[type="number"] {
    MEDIA TOGGLE PILL WRAPPER & BTN (ESTILO HOMOLOGADO ANALYTIC-PARAMS)
    ══════════════════════════════════════════════════════════════ */
 .media-toggle-pill-wrapper {
+  box-sizing: border-box;
+  height: var(--control-height, 2.125rem);
+  min-height: var(--control-height, 2.125rem);
   background-color: var(--bg-card, var(--bg-surface, #ffffff));
   border: 1px solid var(--border-color, #e2e8f0) !important;
   border-radius: 99px !important;
-  padding: 4px !important;
+  padding: 3px !important;
 }
 
 .btn-media-toggle {
-  height: 32px;
+  height: 100%;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
   background: transparent;
   border: none;
   color: var(--text-muted, #64748b);
-  font-size: 0.8125rem;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
   border-radius: 99px !important;
@@ -761,11 +769,6 @@ input[type="number"] {
 
 .ffmpeg-col-fps.animate-fade-in {
   animation-delay: 0.05s;
-}
-
-/* El campo FPS (app-metric-input) toma la altura de los demás controles del modal */
-.ffmpeg-col-fps {
-  --control-height: 2.375rem;
 }
 
 .ffmpeg-col-compat.animate-fade-in {
@@ -869,7 +872,7 @@ input[type="number"] {
 
 :host-context([data-bs-theme="dark"]) .map-picker-wrapper {
   border-color: rgba(255, 255, 255, 0.1);
-  background-color: #0f172a;
+  background-color: #171717;
 }
 
 .camera-picker-map {
@@ -898,7 +901,7 @@ input[type="number"] {
   font-size: 0.75rem;
   font-weight: 500;
   border-radius: 9999px;
-  background: rgba(15, 23, 42, 0.88);
+  background: rgba(23, 23, 23, 0.9);
   color: #f8fafc;
   backdrop-filter: blur(0.5rem);
   -webkit-backdrop-filter: blur(0.5rem);

@@ -28,7 +28,10 @@
   <div class="filter-dropdown-menu custom-select-menu p-1 shadow-lg" role="listbox"
     [class.menu-upward]="openUpward()"
     [class.animation-popover-in]="!openUpward()"
-    [style.min-width]="menuMinWidth() || null"
+    [style.left.px]="menuLeftPx()"
+    [style.right]="menuWidthPx() !== null ? 'auto' : null"
+    [style.width.px]="menuWidthPx()"
+    [style.min-width]="menuWidthPx() !== null ? null : (menuMinWidth() || null)"
     (click)="$event.stopPropagation()">
     @if (searchable()) {
     <div class="custom-select-search">

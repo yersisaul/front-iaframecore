@@ -247,49 +247,51 @@
           </div>
         </div>
 
-        <!-- Filas de Detalles Técnicos en Lista (specs-list) -->
+        <!-- Filas de Detalles Técnicos en Lista (Homologado con src/styles.css) -->
         <div class="specs-list d-flex flex-column gap-1 mt-3">
           <!-- 1. Evento ID -->
-          <div class="spec-row d-flex justify-content-between align-items-center"
+          <div class="spec-row spec-row-camera-id d-flex justify-content-between align-items-center"
             [class.copied-flash]="copiedField() === 'eventId'"
             (click)="copyToClipboard(selectedEvent.id, 'eventId'); $event.stopPropagation()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-fingerprint me-2"
                 style="width: 14px; height: 14px; background-color: currentColor;"></span>
               Evento ID
             </span>
             @if (copiedField() === 'eventId') {
-            <span class="copied-badge text-success fw-bold ms-auto"
-              style="font-size: 0.72rem; letter-spacing: 0.05em;">¡Copiado!</span>
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
             } @else {
-            <span class="spec-val font-monospace text-truncate text-end" [title]="selectedEvent.id">
-              {{ selectedEvent.id }}
-            </span>
+            <div class="spec-val-container min-w-0 ms-auto text-end">
+              <span class="spec-val spec-val-scrollable font-monospace d-block" [title]="selectedEvent.id">
+                {{ selectedEvent.id }}
+              </span>
+            </div>
             }
           </div>
 
           <!-- 2. Camera ID -->
-          <div class="spec-row d-flex justify-content-between align-items-center"
+          <div class="spec-row spec-row-camera-id d-flex justify-content-between align-items-center"
             [class.copied-flash]="copiedField() === 'camId'"
             (click)="copyToClipboard(selectedEvent.idCamara, 'camId'); $event.stopPropagation()">
-            <span class="spec-lbl d-inline-flex align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-fingerprint me-2"
                 style="width: 14px; height: 14px; background-color: currentColor;"></span>
               Camera ID
             </span>
             @if (copiedField() === 'camId') {
-            <span class="copied-badge text-success fw-bold ms-auto"
-              style="font-size: 0.72rem; letter-spacing: 0.05em;">¡Copiado!</span>
+            <span class="copied-badge text-success fw-bold ms-auto flex-shrink-0">¡Copiado!</span>
             } @else {
-            <span class="spec-val font-monospace text-truncate text-end" [title]="selectedEvent.idCamara">
-              {{ selectedEvent.idCamara }}
-            </span>
+            <div class="spec-val-container min-w-0 ms-auto text-end">
+              <span class="spec-val spec-val-scrollable font-monospace d-block" [title]="selectedEvent.idCamara">
+                {{ selectedEvent.idCamara }}
+              </span>
+            </div>
             }
           </div>
 
-          <!-- 2. Sistema de IA -->
-          <div class="spec-row d-flex justify-content-between align-items-center">
-            <span class="spec-lbl d-inline-flex align-items-center">
+          <!-- 3. Sistema de IA -->
+          <div class="spec-row spec-row--static d-flex justify-content-between align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-activity me-2"
                 style="width: 14px; height: 14px; background-color: currentColor;"></span>
               Sistema de IA
@@ -300,9 +302,9 @@
             </span>
           </div>
 
-          <!-- 3. Fecha y Hora -->
-          <div class="spec-row d-flex justify-content-between align-items-center">
-            <span class="spec-lbl d-inline-flex align-items-center">
+          <!-- 4. Fecha y Hora -->
+          <div class="spec-row spec-row--static d-flex justify-content-between align-items-center">
+            <span class="spec-lbl d-inline-flex align-items-center flex-shrink-0">
               <span class="icon-svg icon-clock me-2"
                 style="width: 14px; height: 14px; background-color: currentColor;"></span>
               Fecha y Hora
@@ -312,8 +314,8 @@
             </span>
           </div>
 
-          <!-- 4. Localización -->
-          <div class="spec-row d-flex justify-content-between align-items-center">
+          <!-- 5. Localización -->
+          <div class="spec-row spec-row--static d-flex justify-content-between align-items-center">
             <span class="spec-lbl d-inline-flex align-items-center">
               <span class="icon-svg icon-location-pin me-2"
                 style="width: 14px; height: 14px; background-color: currentColor;"></span>

@@ -20,7 +20,6 @@ import { Camera } from '../../../core/domain/entities/camera.models';
 import { Host } from '../../../core/domain/entities/host.models';
 import { EventRecord, isExcludedEventAnalytic } from '../../../core/domain/entities/event.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
-import { copyToClipboard } from '../../../core/utils/clipboard.util';
 import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilterLabel } from '../../../core/utils/camera-status.utils';
 import { EventDetailModalComponent } from '../../shared/event-detail-modal/event-detail-modal.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
@@ -188,6 +187,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   onTimelinePlaybackModeChange(mode: 'live' | 'playback'): void {
     this.playbackMode.set(mode);
     if (mode === 'live') {
+      this.selectedManualDate.set(null);
       this.selectedFlagId.set(null);
       this.selectedCanvasSlotIds.set(new Set());
       this.highlightedCellCameraName.set(null);
@@ -208,6 +208,27 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
 
   onTimelineZoomChange(zoomSeconds: number): void {
     this.zoomRangeSeconds.set(zoomSeconds);
+  }
+
+  onTimelineDateChange(date: Date | null): void {
+    if (!date) {
+      this.zoomRangeSeconds.set(86400);
+      this.setLiveMode();
+      return;
+    }
+
+    const dayDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const dayEnd = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
+    const now = new Date();
+    const targetTime = dayEnd.getTime() > now.getTime() ? now : dayEnd;
+
+    this.selectedFlagId.set(null);
+    this.selectedManualDate.set(dayDate);
+    this.zoomRangeSeconds.set(86400);
+    this.playbackMode.set('playback');
+    this.paused.set(true);
+    this.playbackWindowEnd.set(dayEnd);
+    this.currentTimePointer.set(targetTime);
   }
 
 
@@ -489,7 +510,6 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   readonly zoomBgY = signal<number>(0);
   readonly zoomBgWidth = signal<number>(0);
   readonly zoomBgHeight = signal<number>(0);
-  readonly copiedField = signal<string | null>(null);
 
   onImageError(event: Event): void {
     const target = event.target as HTMLImageElement;
@@ -532,6 +552,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   readonly isSidebarCollapsed = this.sidebarService.isCollapsed;
 
   private wsSubscription?: Subscription;
+  private eventsHistorySub?: Subscription;
   private timelineTimer: any;
 
   constructor() {
@@ -586,6 +607,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     // Cargar eventos históricos SOLO cuando realmente se agregan nuevas cámaras al lienzo o cambia la fecha manual
     let lastCameraIdSet = new Set<string>();
     let lastEventsQueryKey = '';
+    let lastManualDateTime = 0;
 
     effect(() => {
       const activeCams = this.gridSlots()
@@ -600,10 +622,13 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
       const queryKey = `${key}_${manualDateTime}`;
 
       if (!key) {
+        this.eventsHistorySub?.unsubscribe();
         lastEventsQueryKey = '';
         lastCameraIdSet.clear();
+        lastManualDateTime = manualDateTime;
         this.eventsList.set([]);
         this.latestEventsMap.set({});
+        this.isLoadingEvents.set(false);
         return;
       }
 
@@ -646,10 +671,12 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
         return;
       }
 
+      const dateChanged = manualDateTime !== lastManualDateTime;
       lastEventsQueryKey = queryKey;
       lastCameraIdSet = currentIdSet;
+      lastManualDateTime = manualDateTime;
 
-      // CASO 2: Se agregaron cámaras nuevas o cambió la fecha manual -> Consultar sin borrar la lista previa si ya hay elementos
+      // CASO 2: Se agregaron cámaras nuevas o cambió la fecha manual -> Consultar cancelando petición previa si existe
       let start: Date;
       let end: Date;
       if (!manualDate) {
@@ -661,11 +688,12 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
       }
 
       const cameraNames = Array.from(new Set(activeCams.map(c => c.name)));
-      if (this.eventsList().length === 0) {
+      if (dateChanged || this.eventsList().length === 0) {
         this.isLoadingEvents.set(true);
       }
 
-      this.eventRepository.search({
+      this.eventsHistorySub?.unsubscribe();
+      this.eventsHistorySub = this.eventRepository.search({
         search: '',
         camaras: cameraNames,
         analiticas: [],
@@ -903,6 +931,9 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
 
     if (this.wsSubscription) {
       this.wsSubscription.unsubscribe();
+    }
+    if (this.eventsHistorySub) {
+      this.eventsHistorySub.unsubscribe();
     }
     if (this.timelineTimer) {
       clearInterval(this.timelineTimer);
@@ -3443,14 +3474,6 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     this.zoomBgY.set(Math.round(lensSize / 2 - y * zoomFactor));
     this.zoomBgWidth.set(Math.round(rect.width * zoomFactor));
     this.zoomBgHeight.set(Math.round(rect.height * zoomFactor));
-  }
-
-  copyToClipboard(text: string, field: string): void {
-    if (!text) return;
-    copyToClipboard(text).then(() => {
-      this.copiedField.set(field);
-      setTimeout(() => this.copiedField.set(null), 2000);
-    }).catch(err => this.logger.error('Error al copiar:', err));
   }
 
   hasMetrics(record: EventRecord): boolean {
