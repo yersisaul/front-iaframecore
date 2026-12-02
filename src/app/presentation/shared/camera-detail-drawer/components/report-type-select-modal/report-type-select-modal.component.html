@@ -257,43 +257,74 @@
             [disabled]="reportTypeService.isSaving()"></textarea>
         </div>
 
-        <!-- Clasificación: toggle de 2 opciones a todo el ancho; editable solo al crear -->
+        <!-- Clasificación: toggle de 2 opciones a todo el ancho; editable al crear y al editar -->
         <div>
           <label class="form-label text-muted small font-semibold mb-1 ps-2">
-            Clasificación @if (!isEditing()) {<span class="text-danger">*</span>}
+            Clasificación <span class="text-danger">*</span>
           </label>
           <div class="btn-group classification-segmented classification-segmented--block" role="group"
-            aria-label="Clasificación del tipo de reporte" [class.is-locked]="isEditing()">
+            aria-label="Clasificación del tipo de reporte">
             @for (option of classificationOptions; track option.value) {
             <button type="button" class="btn btn-segmented" [ngClass]="getFilterOptionClass(option.value)"
               [class.active]="formClassification() === option.value"
               [attr.aria-pressed]="formClassification() === option.value"
-              [disabled]="isEditing() || reportTypeService.isSaving()" (click)="setFormClassification(option.value)">
+              [disabled]="reportTypeService.isSaving()" (click)="setFormClassification(option.value)">
               <span class="segment-title">{{ option.label }}</span>
               <span class="segment-caption">{{ classificationCaptions[option.value] }}</span>
             </button>
             }
           </div>
-          @if (isEditing()) {
-          <span class="field-hint d-flex align-items-center gap-1 ps-2 mt-2">
-            <span class="icon-svg icon-lock flex-shrink-0" style="width: 11px; height: 11px; background-color: currentColor;"></span>
-            No se puede cambiar después de crear el tipo de reporte.
-          </span>
-          }
         </div>
 
-        <!-- Campos de Metadata (fijos, solo lectura) -->
+        <!-- Campos de Metadata (7 base obligatorios + campos adicionales editables) -->
         <div>
           <div class="d-flex align-items-center gap-2 mb-2 ps-2">
-            <span class="icon-svg icon-lock text-muted" style="width: 12px; height: 12px; background-color: currentColor;"></span>
             <span class="form-label text-muted small font-semibold mb-0">Campos de metadata</span>
           </div>
-          <div class="metadata-chips d-flex flex-wrap gap-2">
+          <div class="metadata-chips d-flex flex-wrap gap-2 align-items-center">
             @for (field of metadataFields; track field) {
-            <span class="metadata-chip font-monospace">{{ field }}</span>
+            <span class="metadata-chip is-fixed font-monospace d-inline-flex align-items-center gap-1"
+              title="Campo obligatorio de integración">
+              <span class="icon-svg icon-lock flex-shrink-0" style="width: 10px; height: 10px; background-color: currentColor; opacity: 0.65;"></span>
+              {{ field }}
+            </span>
+            }
+            @for (field of formExtraMetadata(); track $index; let idx = $index) {
+            @if (editingMetadataIndex() === idx) {
+            <span class="metadata-chip is-custom is-editing font-monospace d-inline-flex align-items-center">
+              <input type="text" [name]="'extraMetadata_' + idx" class="metadata-chip-input font-monospace"
+                [style.width]="(field.length > 11 ? field.length + 1 : 12) + 'ch'"
+                [ngModel]="field" (ngModelChange)="updateMetadataField(idx, $event)"
+                (blur)="commitMetadataField(idx)"
+                (keydown.enter)="$event.preventDefault(); commitMetadataField(idx)"
+                (keydown.escape)="$event.stopPropagation(); onMetadataEscape(idx)"
+                placeholder="nombre_campo" maxlength="100" autocomplete="off"
+                [disabled]="reportTypeService.isSaving()" aria-label="Nombre del campo de metadata" />
+              <button type="button" class="icon-svg icon-close-simple btn-remove-metadata" (mousedown)="$event.preventDefault()"
+                (click)="removeMetadataField(idx)" [disabled]="reportTypeService.isSaving()"
+                aria-label="Quitar campo" title="Quitar campo"></button>
+            </span>
+            } @else {
+            <span class="metadata-chip is-custom font-monospace d-inline-flex align-items-center">
+              <span class="metadata-chip-label" (click)="editMetadataField(idx)" title="Clic para editar">{{ field }}</span>
+              <button type="button" class="icon-svg icon-close-simple btn-remove-metadata" (click)="removeMetadataField(idx)"
+                [disabled]="reportTypeService.isSaving()" [attr.aria-label]="'Quitar campo ' + field" title="Quitar campo"></button>
+            </span>
+            }
+            }
+            @if (editingMetadataIndex() === null) {
+            <button type="button" class="metadata-chip btn-add-metadata-chip font-monospace d-inline-flex align-items-center gap-1"
+              (click)="startAddingMetadata()" [disabled]="reportTypeService.isSaving()"
+              aria-label="Agregar campo de metadata" title="Agregar campo de metadata">
+              <span class="icon-svg icon-plus" style="width: 9px; height: 9px; background-color: currentColor;"></span>
+              <span>Agregar</span>
+            </button>
             }
           </div>
-          <span class="field-hint d-block ps-2 mt-2">Se envían automáticamente y no son editables.</span>
+          @if (metadataFieldError()) {
+          <span class="field-error d-block ps-2 mt-1">{{ metadataFieldError() }}</span>
+          }
+          <span class="field-hint d-block ps-2 mt-2">Los campos base son obligatorios; puedes agregar campos adicionales.</span>
         </div>
 
         @if (formError()) {

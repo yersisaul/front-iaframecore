@@ -11,6 +11,7 @@ import {
   REPORT_TYPE_CLASSIFICATION_RECONOCIMIENTO_IA,
   REPORT_TYPE_METADATA_FIELDS,
   ReportType,
+  extractExtraMetadataFields,
   getReportTypeClassificationLabel
 } from '../../../../../core/domain/entities/report-type.models';
 import { SelectOption } from '../../../custom-select/custom-select.component';
@@ -64,11 +65,12 @@ export class ReportTypeSelectModalComponent implements OnChanges {
 
   // ── Formulario de creación / edición ──
   readonly editingId = signal<string | null>(null);
-  /** Clasificación original del registro en edición: no se puede cambiar y es la que se envía en el PATCH. */
-  readonly editingClassification = signal<string | null>(null);
   readonly formName = signal<string>('');
   readonly formDescription = signal<string>('');
   readonly formClassification = signal<string>(DEFAULT_REPORT_TYPE_CLASSIFICATION);
+  readonly formExtraMetadata = signal<string[]>([]);
+  readonly editingMetadataIndex = signal<number | null>(null);
+  readonly metadataFieldError = signal<string | null>(null);
   readonly formSubmitted = signal<boolean>(false);
   readonly formError = signal<string | null>(null);
 
@@ -169,9 +171,9 @@ export class ReportTypeSelectModalComponent implements OnChanges {
     this.classificationFilter.set(value);
   }
 
-  /** La clasificación solo se puede elegir al crear; al editar el toggle está bloqueado. */
+  /** Permite elegir o cambiar la clasificación tanto al crear como al editar. */
   setFormClassification(value: string): void {
-    if (this.isEditing() || this.reportTypeService.isSaving()) return;
+    if (this.reportTypeService.isSaving()) return;
     this.formClassification.set(value);
   }
 
@@ -213,11 +215,13 @@ export class ReportTypeSelectModalComponent implements OnChanges {
   openCreateForm(): void {
     const activeFilter = this.classificationFilter();
     this.editingId.set(null);
-    this.editingClassification.set(null);
     this.formName.set('');
     this.formDescription.set('');
     // Si el listado está filtrado por una clasificación, el nuevo tipo parte de esa
     this.formClassification.set(activeFilter !== 'all' ? activeFilter : DEFAULT_REPORT_TYPE_CLASSIFICATION);
+    this.formExtraMetadata.set([]);
+    this.editingMetadataIndex.set(null);
+    this.metadataFieldError.set(null);
     this.openForm();
   }
 
@@ -225,17 +229,85 @@ export class ReportTypeSelectModalComponent implements OnChanges {
     event.stopPropagation();
     const classification = reportType.classification || DEFAULT_REPORT_TYPE_CLASSIFICATION;
     this.editingId.set(reportType.id);
-    this.editingClassification.set(classification);
     this.formName.set(reportType.name);
     this.formDescription.set(reportType.description);
     this.formClassification.set(classification);
+    this.formExtraMetadata.set(extractExtraMetadataFields(reportType.configCreateMetadata));
+    this.editingMetadataIndex.set(null);
+    this.metadataFieldError.set(null);
     this.openForm();
+  }
+
+  startAddingMetadata(): void {
+    if (this.reportTypeService.isSaving() || this.editingMetadataIndex() !== null) return;
+    const nextIndex = this.formExtraMetadata().length;
+    this.formExtraMetadata.update(curr => [...curr, '']);
+    this.editingMetadataIndex.set(nextIndex);
+    this.metadataFieldError.set(null);
+    this.focusMetadataInput();
+  }
+
+  editMetadataField(index: number): void {
+    if (this.reportTypeService.isSaving()) return;
+    this.editingMetadataIndex.set(index);
+    this.metadataFieldError.set(null);
+    this.focusMetadataInput();
+  }
+
+  updateMetadataField(index: number, value: string): void {
+    this.formExtraMetadata.update(curr => curr.map((item, i) => (i === index ? value : item)));
+    const cleaned = value.trim().replace(/^metadata\./, '');
+    this.metadataFieldError.set(
+      cleaned && this.isDuplicateMetadata(cleaned, index) ? 'Ese campo de metadata ya existe.' : null
+    );
+  }
+
+  commitMetadataField(index: number): void {
+    const raw = this.formExtraMetadata()[index];
+    if (raw === undefined) {
+      this.editingMetadataIndex.set(null);
+      return;
+    }
+    const cleaned = raw.trim().replace(/^metadata\./, '');
+    if (!cleaned) {
+      this.removeMetadataField(index);
+      return;
+    }
+    if (this.isDuplicateMetadata(cleaned, index)) {
+      this.metadataFieldError.set('Ese campo de metadata ya existe.');
+      return;
+    }
+    this.formExtraMetadata.update(curr => curr.map((item, i) => (i === index ? cleaned : item)));
+    this.editingMetadataIndex.set(null);
+    this.metadataFieldError.set(null);
+  }
+
+  onMetadataEscape(index: number): void {
+    const raw = (this.formExtraMetadata()[index] || '').trim();
+    if (!raw) {
+      this.removeMetadataField(index);
+    } else {
+      this.commitMetadataField(index);
+    }
+  }
+
+  removeMetadataField(index: number): void {
+    if (this.reportTypeService.isSaving()) return;
+    this.formExtraMetadata.update(curr => curr.filter((_, i) => i !== index));
+    this.editingMetadataIndex.update(curr => {
+      if (curr === null) return null;
+      if (curr === index) return null;
+      return curr > index ? curr - 1 : curr;
+    });
+    this.metadataFieldError.set(null);
   }
 
   backToList(): void {
     if (this.reportTypeService.isSaving()) return;
     this.view.set('list');
+    this.editingMetadataIndex.set(null);
     this.formError.set(null);
+    this.metadataFieldError.set(null);
     this.formSubmitted.set(false);
   }
 
@@ -243,18 +315,23 @@ export class ReportTypeSelectModalComponent implements OnChanges {
     if (this.reportTypeService.isSaving()) return;
     this.formSubmitted.set(true);
     this.formError.set(null);
-    if (this.nameError()) return;
+    if (this.nameError() || this.metadataFieldError()) return;
 
     const domainKey = this.domainKey();
     if (!domainKey) return;
     const editingId = this.editingId();
+    const extraMetadata = Array.from(
+      new Set(
+        this.formExtraMetadata()
+          .map(f => f.trim().replace(/^metadata\./, ''))
+          .filter(f => !!f && !this.metadataFields.includes(f))
+      )
+    );
     const data = {
       name: this.formName(),
       description: this.formDescription(),
-      // Al actualizar, la clasificación siempre es la original del registro
-      classification: editingId
-        ? (this.editingClassification() ?? this.formClassification())
-        : this.formClassification()
+      classification: this.formClassification(),
+      ...(extraMetadata.length > 0 ? { extraMetadataFields: extraMetadata } : {})
     };
     const request$ = editingId
       ? this.reportTypeService.updateReportType(domainKey, editingId, data)
@@ -264,13 +341,13 @@ export class ReportTypeSelectModalComponent implements OnChanges {
       next: saved => {
         this.view.set('list');
         this.formSubmitted.set(false);
+        const activeFilter = this.classificationFilter();
+        if (activeFilter !== 'all' && saved.classification && activeFilter !== saved.classification) {
+          this.classificationFilter.set('all');
+        }
         if (!editingId && saved.id) {
           // El recién creado queda seleccionado y visible aunque hubiera filtros que lo ocultaran
           this.searchQuery.set('');
-          const activeFilter = this.classificationFilter();
-          if (activeFilter !== 'all' && activeFilter !== saved.classification) {
-            this.classificationFilter.set('all');
-          }
           this.tempSelectedId.set(saved.id);
         }
         const targetId = saved.id || editingId;
@@ -288,7 +365,12 @@ export class ReportTypeSelectModalComponent implements OnChanges {
   onEscape(): void {
     if (!this.show || this.reportTypeService.isSaving()) return;
     if (this.view() === 'form') {
-      this.backToList();
+      const activeIdx = this.editingMetadataIndex();
+      if (activeIdx !== null) {
+        this.onMetadataEscape(activeIdx);
+      } else {
+        this.backToList();
+      }
     } else {
       this.close();
     }
@@ -330,7 +412,9 @@ export class ReportTypeSelectModalComponent implements OnChanges {
     this.classificationFilter.set('all');
     this.tempSelectedId.set(this.selectedId || null);
     this.editingId.set(null);
-    this.editingClassification.set(null);
+    this.formExtraMetadata.set([]);
+    this.editingMetadataIndex.set(null);
+    this.metadataFieldError.set(null);
     this.formSubmitted.set(false);
     this.formError.set(null);
   }
@@ -340,6 +424,20 @@ export class ReportTypeSelectModalComponent implements OnChanges {
       const cards = this.elementRef.nativeElement.querySelectorAll('.report-type-card') as NodeListOf<HTMLElement>;
       const card = Array.from(cards).find(el => el.dataset['reportTypeId'] === id);
       card?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
+
+  private isDuplicateMetadata(cleaned: string, ignoreIndex: number): boolean {
+    if (this.metadataFields.includes(cleaned)) return true;
+    return this.formExtraMetadata().some((item, i) =>
+      i !== ignoreIndex && item.trim().replace(/^metadata\./, '') === cleaned
+    );
+  }
+
+  private focusMetadataInput(): void {
+    setTimeout(() => {
+      const input = this.elementRef.nativeElement.querySelector('.metadata-chip-input') as HTMLInputElement | null;
+      input?.focus();
     });
   }
 

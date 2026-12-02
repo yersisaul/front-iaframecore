@@ -1,6 +1,6 @@
 // Report Types provenientes del backend externo Azor Analytics (/others/report-types)
 
-/** Campos de metadata enviados siempre al crear/actualizar un Report Type (no editables desde el frontend). */
+/** Campos de metadata base enviados siempre al crear/actualizar un Report Type (obligatorios, no eliminables). */
 export const REPORT_TYPE_METADATA_FIELDS: readonly string[] = [
   'idNx',
   'Camara',
@@ -10,6 +10,16 @@ export const REPORT_TYPE_METADATA_FIELDS: readonly string[] = [
   'id_iaframe_camara',
   'timestamp_real'
 ];
+
+const BASE_METADATA_SET = new Set<string>(REPORT_TYPE_METADATA_FIELDS);
+
+/** Extrae los campos de metadata adicionales (distintos a los 7 base) configurados en el Report Type. */
+export function extractExtraMetadataFields(configCreateMetadata: Record<string, string> | null | undefined): string[] {
+  if (!configCreateMetadata || typeof configCreateMetadata !== 'object') return [];
+  return Object.keys(configCreateMetadata)
+    .map(key => key.trim().replace(/^metadata\./, ''))
+    .filter(key => !!key && !BASE_METADATA_SET.has(key));
+}
 
 export interface ReportTypeClassification {
   id: string;
@@ -82,11 +92,12 @@ export interface ReportTypeQueryParams {
   hasReports?: boolean;
 }
 
-/** Datos editables desde el frontend. metadataFields se agrega siempre en el repositorio; icon se omite. */
+/** Datos editables desde el frontend. metadataFields combina los campos base con los adicionales en el repositorio; icon se omite. */
 export interface ReportTypeFormData {
   name: string;
   description: string;
   classification: string;
+  extraMetadataFields?: string[];
 }
 
 export interface ReportTypePayload extends ReportTypeFormData {
@@ -113,11 +124,15 @@ export class ReportTypeMapper {
   }
 
   static toPayload(data: ReportTypeFormData): ReportTypePayload {
+    const extras = (data.extraMetadataFields || [])
+      .map(field => field.trim().replace(/^metadata\./, ''))
+      .filter(field => !!field && !BASE_METADATA_SET.has(field));
+
     return {
       name: data.name.trim(),
       description: (data.description || '').trim(),
       classification: data.classification || DEFAULT_REPORT_TYPE_CLASSIFICATION,
-      metadataFields: [...REPORT_TYPE_METADATA_FIELDS]
+      metadataFields: Array.from(new Set([...REPORT_TYPE_METADATA_FIELDS, ...extras]))
     };
   }
 }

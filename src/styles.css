@@ -3580,14 +3580,14 @@ textarea.action-ui.form-control {
   white-space: nowrap;
 }
 
-.action-ui.btn-target-selector-trigger:not(.is-selected):not(.is-locked) {
+.action-ui.btn-target-selector-trigger:not(.is-selected) {
   box-sizing: border-box;
   height: var(--act-control-h, var(--control-height, 2.125rem));
   min-height: var(--act-control-h, var(--control-height, 2.125rem));
   padding: 0 0.65rem 0 0.35rem !important;
 }
 
-.action-ui.btn-target-selector-trigger:not(.is-selected):not(.is-locked) .target-trigger-icon-box {
+.action-ui.btn-target-selector-trigger:not(.is-selected) .target-trigger-icon-box {
   width: 1.375rem;
   height: 1.375rem;
 }

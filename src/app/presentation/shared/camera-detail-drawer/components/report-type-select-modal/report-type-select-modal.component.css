@@ -22,8 +22,13 @@
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes modalScaleUp {
@@ -284,7 +289,9 @@
 }
 
 @keyframes spinIcon {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* =========================================================================
@@ -443,8 +450,13 @@
 }
 
 @keyframes skeletonShimmer {
-  0% { background-position: 100% 50%; }
-  100% { background-position: 0 50%; }
+  0% {
+    background-position: 100% 50%;
+  }
+
+  100% {
+    background-position: 0 50%;
+  }
 }
 
 .btn-empty-action {
@@ -508,13 +520,89 @@
 }
 
 .metadata-chip {
+  box-sizing: border-box;
+  height: 1.65rem;
   font-size: 0.72rem;
-  padding: 0.2rem 0.6rem;
+  line-height: 1;
+  padding: 0 0.6rem;
   border-radius: 0.8rem;
   background-color: var(--bg-surface);
   color: var(--text-secondary);
   border: 1px solid var(--border-color);
   user-select: all;
+}
+
+.metadata-chip.is-custom {
+  gap: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.metadata-chip-label {
+  cursor: text;
+}
+
+.metadata-chip.is-editing {
+  gap: 0.5rem;
+  padding: 0 0.5rem 0 0.6rem;
+  user-select: none;
+}
+
+.metadata-chip-input {
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  line-height: 1;
+  height: 100%;
+  min-width: 12ch;
+  max-width: 100%;
+  padding: 0;
+}
+
+.metadata-chip-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
+.btn-remove-metadata {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border: none;
+  padding: 0;
+  background-color: var(--text-secondary);
+  opacity: 0.65;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.btn-remove-metadata:hover:not(:disabled) {
+  opacity: 1;
+  background-color: var(--danger, #e7000b);
+  transform: scale(1.1);
+}
+
+.btn-remove-metadata:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.btn-add-metadata-chip {
+  cursor: pointer;
+  user-select: none;
+  border-style: dashed;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-add-metadata-chip:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.btn-add-metadata-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* =========================================================================
@@ -655,7 +743,7 @@
     flex-wrap: wrap;
   }
 
-  .report-type-card > div:last-child {
+  .report-type-card>div:last-child {
     margin-left: calc(22px + 1rem) !important;
   }
 }

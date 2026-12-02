@@ -182,8 +182,8 @@ describe('SendToApiActionComponent', () => {
     expect(component.domainState()).toBe('error');
     expect(feedback()).toContain('No se pudo conectar con el dominio');
     expect(trigger().disabled).toBe(true);
-    // Bloqueado y sin texto de instrucción; tampoco hay botón de reintentar
-    expect(trigger().textContent?.trim()).toBe('');
+    // Bloqueado con texto guía; sin botón de reintentar
+    expect(trigger().textContent?.trim()).toBe('Ingresar una URL panel valida');
     expect(el().querySelector('.btn-inline-retry')).toBeNull();
     expect(el().textContent).not.toContain('Reintentar');
     expect(component.getValidationStatus()).toBe('unreachable-domain');
@@ -213,7 +213,7 @@ describe('SendToApiActionComponent', () => {
     // Sin tipo de reporte registrado: bloqueado y vacío
     fixture.componentRef.setInput('reportTypeId', '');
     fixture.detectChanges();
-    expect(trigger().textContent?.trim()).toBe('');
+    expect(trigger().textContent?.trim()).toBe('Ingresar una URL panel valida');
   });
 
   it('should inform when the typed scheme does not respond and the other one is used', () => {

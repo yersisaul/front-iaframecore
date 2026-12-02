@@ -76,15 +76,17 @@
     <!-- Bloqueado hasta que el dominio responda -->
     <button type="button"
       class="action-ui btn-target-selector-trigger is-locked w-100 d-flex align-items-center justify-content-between px-3 py-2 rounded-3 border select-none"
+      [class.is-selected]="!!(reportType || reportTypeId)"
       disabled [attr.aria-label]="'Tipo de reporte' + (reportTypeId ? ': ' + reportTypeId : '')">
       <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1 overflow-hidden me-2">
         <div class="target-trigger-icon-box d-flex align-items-center justify-content-center rounded-2 flex-shrink-0">
           @if (state === 'checking' || state === 'typing') {
           <span class="domain-spinner" aria-hidden="true"></span>
           } @else {
-          <span class="icon-svg icon-lock" style="width: 13px; height: 13px;"></span>
+          <span class="icon-svg icon-lock" style="width: 12px; height: 12px;"></span>
           }
         </div>
+        @if (reportType || reportTypeId) {
         <div class="min-w-0 flex-grow-1 overflow-hidden">
           @if (reportType) {
           <span class="fw-bold text-body text-truncate d-block" style="font-size: 0.825rem; line-height: 1.25;">
@@ -98,6 +100,11 @@
           </span>
           }
         </div>
+        } @else {
+        <span class="target-trigger-placeholder font-medium text-truncate">
+          Ingresar una URL panel valida
+        </span>
+        }
       </div>
     </button>
     }

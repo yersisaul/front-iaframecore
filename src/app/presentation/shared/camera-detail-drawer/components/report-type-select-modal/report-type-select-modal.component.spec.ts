@@ -237,13 +237,74 @@ describe('ReportTypeSelectModalComponent', () => {
 
   // ── Metadata ──
 
-  it('should list timestamp_real among the fixed metadata fields of the form', () => {
+  it('should list the 7 base metadata fields, hide add button while editing, and restore it on commit/blur', () => {
     open();
     component.openCreateForm();
     fixture.detectChanges();
 
-    const chips = Array.from(el().querySelectorAll('.metadata-chip')).map(c => c.textContent?.trim());
-    expect(chips).toEqual(['idNx', 'Camara', 'Objeto', 'extra_info', 'id_match_detail', 'id_iaframe_camara', 'timestamp_real']);
+    const baseChips = Array.from(el().querySelectorAll('.metadata-chip.is-fixed')).map(c => c.textContent?.trim());
+    expect(baseChips).toEqual(['idNx', 'Camara', 'Objeto', 'extra_info', 'id_match_detail', 'id_iaframe_camara', 'timestamp_real']);
+    const addBtn = () => el().querySelector('.btn-add-metadata-chip') as HTMLButtonElement | null;
+    expect(addBtn()).not.toBeNull();
+
+    // Al pulsar Agregar se oculta el botón Agregar y aparece el badge editable
+    addBtn()!.click();
+    fixture.detectChanges();
+    expect(el().querySelector('.metadata-chip.is-editing .metadata-chip-input')).not.toBeNull();
+    expect(addBtn()).toBeNull();
+
+    // Al escribir se auto-guarda en el formulario y al finalizar (Enter/blur) reaparece "+ Agregar"
+    component.updateMetadataField(0, 'placa_extra');
+    expect(component.formExtraMetadata()).toEqual(['placa_extra']);
+    component.commitMetadataField(0);
+    fixture.detectChanges();
+    expect(el().querySelector('.metadata-chip.is-editing')).toBeNull();
+    expect(addBtn()).not.toBeNull();
+    expect(el().querySelector('.metadata-chips')?.lastElementChild?.classList.contains('btn-add-metadata-chip')).toBe(true);
+
+    // Si se abre otro y queda vacío al salir (blur), se elimina automáticamente y reaparece "+ Agregar"
+    addBtn()!.click();
+    fixture.detectChanges();
+    expect(addBtn()).toBeNull();
+    component.commitMetadataField(1);
+    fixture.detectChanges();
+    expect(component.formExtraMetadata()).toEqual(['placa_extra']);
+    expect(addBtn()).not.toBeNull();
+
+    // No permite duplicar un campo base
+    component.editMetadataField(0);
+    component.updateMetadataField(0, 'idNx');
+    expect(component.metadataFieldError()).toBe('Ese campo de metadata ya existe.');
+
+    component.removeMetadataField(0);
+    expect(component.formExtraMetadata()).toEqual([]);
+  });
+
+  it('should preserve existing extra metadata fields when editing and send them on save', () => {
+    const withExtra: ReportType = {
+      ...SEED[0],
+      configCreateMetadata: {
+        idNx: 'metadata.idNx',
+        zona: 'metadata.zona',
+        custom_tag: 'metadata.custom_tag'
+      }
+    };
+    open();
+    component.openEditForm(withExtra, new Event('click'));
+    fixture.detectChanges();
+
+    expect(component.formExtraMetadata()).toEqual(['zona', 'custom_tag']);
+
+    component.startAddingMetadata();
+    component.updateMetadataField(2, 'prioridad');
+    component.saveForm();
+
+    expect(repo.updateReportType).toHaveBeenCalledWith(HTTPS_BASE, 'b', {
+      name: 'Permanencia de objeto',
+      description: '',
+      classification: REPORT_TYPE_CLASSIFICATION_DETECCION_IA,
+      extraMetadataFields: ['zona', 'custom_tag', 'prioridad']
+    });
   });
 
   // ── Selección ──
@@ -329,10 +390,9 @@ describe('ReportTypeSelectModalComponent', () => {
 
   // ── Editar ──
 
-  it('should edit without flagging its own name as duplicate and keep the original classification', () => {
+  it('should edit without flagging its own name as duplicate and allow changing classification', () => {
     open();
     component.openEditForm(SEED[2], new Event('click'));
-    // Aunque el estado del formulario se alterara, el PATCH debe enviar la clasificación original
     component.formClassification.set(REPORT_TYPE_CLASSIFICATION_DETECCION_IA);
     component.formName.set('Reconocimiento de placas vehiculares');
     component.saveForm();
@@ -340,7 +400,7 @@ describe('ReportTypeSelectModalComponent', () => {
     expect(repo.updateReportType).toHaveBeenCalledWith(HTTPS_BASE, 'c', {
       name: 'Reconocimiento de placas vehiculares',
       description: '',
-      classification: REPORT_TYPE_CLASSIFICATION_RECONOCIMIENTO_IA
+      classification: REPORT_TYPE_CLASSIFICATION_DETECCION_IA
     });
     expect(component.view()).toBe('list');
   });
@@ -389,26 +449,27 @@ describe('ReportTypeSelectModalComponent', () => {
     );
   });
 
-  it('should lock the toggle when editing, keeping the original option selected', () => {
+  it('should allow changing the classification with the toggle when editing', () => {
     open();
     component.openEditForm(SEED[2], new Event('click'));
     fixture.detectChanges();
 
     const tabs = formTabs();
-    expect(tabs.every(t => t.disabled)).toBe(true);
+    expect(tabs.every(t => !t.disabled)).toBe(true);
     expect(tabs[1].classList.contains('active')).toBe(true);
-    expect(el().querySelector('.classification-segmented.is-locked')).not.toBeNull();
-    expect(el().querySelector('.report-type-form')?.textContent).toContain('No se puede cambiar');
-
-    // Aunque se intente cambiar por código, la clasificación no se altera
-    component.setFormClassification(REPORT_TYPE_CLASSIFICATION_DETECCION_IA);
-    expect(component.formClassification()).toBe(REPORT_TYPE_CLASSIFICATION_RECONOCIMIENTO_IA);
-
-    component.backToList();
-    component.openCreateForm();
-    fixture.detectChanges();
-    expect(formTabs().every(t => !t.disabled)).toBe(true);
     expect(el().querySelector('.classification-segmented.is-locked')).toBeNull();
+
+    tabs[0].click();
+    fixture.detectChanges();
+    expect(component.formClassification()).toBe(REPORT_TYPE_CLASSIFICATION_DETECCION_IA);
+    expect(tabs[0].classList.contains('active')).toBe(true);
+
+    component.saveForm();
+    expect(repo.updateReportType).toHaveBeenCalledWith(
+      HTTPS_BASE,
+      'c',
+      expect.objectContaining({ classification: REPORT_TYPE_CLASSIFICATION_DETECCION_IA })
+    );
   });
 
   // ── Vista de formulario: no debe parecer un modal anidado ──
