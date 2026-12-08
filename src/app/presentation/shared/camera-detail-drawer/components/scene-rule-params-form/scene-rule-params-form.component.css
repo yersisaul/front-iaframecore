@@ -36,6 +36,34 @@
   z-index: 40;
 }
 
+.section-accent-info {
+  --metric-accent: #06b6d4;
+  --metric-accent-dark: #22d3ee;
+  --metric-accent-ink: #0e7490;
+  --metric-accent-ink-dark: #67e8f9;
+  --slider-accent: #06b6d4;
+  --slider-accent-dark: #22d3ee;
+  --section-accent: #06b6d4;
+  --section-accent-dark: #22d3ee;
+  --section-accent-ink: #0e7490;
+  --section-accent-ink-dark: #67e8f9;
+  --toggle-active-bg: #0891b2;
+  --toggle-active-fg: #ffffff;
+  --toggle-active-bg-dark: #22d3ee;
+  --toggle-active-fg-dark: #083344;
+}
+
+.section-accent-purple {
+  --schedule-accent: #8b5cf6;
+  --schedule-accent-dark: #a78bfa;
+  --schedule-accent-ink: #7c3aed;
+  --schedule-accent-ink-dark: #c4b5fd;
+  --section-accent: #8b5cf6;
+  --section-accent-dark: #a78bfa;
+  --section-accent-ink: #7c3aed;
+  --section-accent-ink-dark: #c4b5fd;
+}
+
 .form-section-title {
   letter-spacing: 0.04em;
   font-size: 0.74rem;
@@ -713,7 +741,7 @@ details.proposal-loss-alert > summary {
   font-weight: 600;
   background: rgba(59, 130, 246, 0.1);
   border: 1px solid rgba(59, 130, 246, 0.25);
-  color: #1d4ed8;
+  color: #2563eb;
 }
 
 .readonly-model-pill.is-action {
@@ -926,10 +954,10 @@ details.proposal-loss-alert > summary {
 }
 
 .btn-media-toggle.active {
-  background-color: var(--primary, #3b82f6);
-  color: var(--text-on-primary-btn, #ffffff) !important;
+  background-color: var(--toggle-active-bg, var(--section-accent, var(--primary, #3b82f6)));
+  color: var(--toggle-active-fg, var(--text-on-primary-btn, #ffffff)) !important;
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(var(--primary-rgb, 59, 130, 246), 0.28);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--toggle-active-bg, var(--section-accent, var(--primary, #3b82f6))) 32%, transparent);
 }
 
 :host-context([data-bs-theme="dark"]) .media-toggle-pill-wrapper {
@@ -947,6 +975,7 @@ details.proposal-loss-alert > summary {
 }
 
 :host-context([data-bs-theme="dark"]) .btn-media-toggle.active {
-  background-color: var(--primary, #3b82f6);
-  color: #ffffff !important;
+  background-color: var(--toggle-active-bg-dark, var(--section-accent-dark, var(--primary, #3b82f6)));
+  color: var(--toggle-active-fg-dark, #ffffff) !important;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--toggle-active-bg-dark, var(--section-accent-dark, var(--primary, #3b82f6))) 28%, transparent);
 }

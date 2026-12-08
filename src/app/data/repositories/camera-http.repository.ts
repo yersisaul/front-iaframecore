@@ -11,6 +11,7 @@ import {
   CameraProbeResponse,
   CameraRegisterRequest,
   CameraUpdateRequest,
+  CameraVisualizationUpdateRequest,
   PtzPresetsResponse,
   DigitalOutputsResponse
 } from '../../core/domain/entities/camera.models';
@@ -73,6 +74,13 @@ export class CameraHttpRepository implements ICameraRepository {
     const encodedId = encodeURIComponent(cameraId);
     return this.http
       .patch<CameraDTO>(`${this.apiUrl}/${encodedId}/scene_zones`, { scene_zones: sceneZones } satisfies SceneZonesUpdateRequest)
+      .pipe(map(dto => CameraMapper.toDomain(dto)));
+  }
+
+  updateVisualization(cameraId: string, body: CameraVisualizationUpdateRequest): Observable<Camera> {
+    const encodedId = encodeURIComponent(cameraId);
+    return this.http
+      .patch<CameraDTO>(`${this.apiUrl}/${encodedId}/visualization`, body)
       .pipe(map(dto => CameraMapper.toDomain(dto)));
   }
 

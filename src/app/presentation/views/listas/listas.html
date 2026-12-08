@@ -121,9 +121,9 @@
               </p>
             </div>
 
-            <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-2">
+            <div class="d-flex align-items-center flex-wrap gap-2 flex-shrink-0 ms-2">
               @if (hasSelectedSubjects()) {
-              <button class="btn-deselect-all flex-shrink-0" (click)="clearSubjectSelection()"
+              <button class="btn-header-secondary flex-shrink-0" (click)="clearSubjectSelection()"
                 title="Deseleccionar todo">
                 <span class="icon-svg icon-close" style="width: 14px; height: 14px;"></span>
                 <span>Deseleccionar todo</span>
@@ -131,14 +131,14 @@
               }
 
               @if (filteredListDetails().length > 0 && !isAllSubjectsSelected()) {
-              <button class="btn-select-all flex-shrink-0" (click)="selectAllSubjects()" title="Seleccionar todo">
+              <button class="btn-header-secondary flex-shrink-0" (click)="selectAllSubjects()" title="Seleccionar todo">
                 <span class="icon-svg icon-check" style="width: 14px; height: 14px;"></span>
                 <span>Seleccionar todo</span>
               </button>
               }
 
               @if (hasSelectedSubjects() && permissionsService.hasPermission('Detalles Listas', 'eliminar')) {
-              <button class="btn-delete-selected flex-shrink-0" (click)="openDeleteSelectedSubjectsModal()"
+              <button class="btn-header-danger flex-shrink-0" (click)="openDeleteSelectedSubjectsModal()"
                 title="Eliminar registros seleccionados">
                 <span class="icon-svg icon-trash" style="width: 14px; height: 14px;"></span>
                 <span>Eliminar ({{ selectedSubjectDetailIds().size }})</span>
@@ -157,14 +157,10 @@
           <!-- Fila 2: Búsqueda y Botón de Filtro (Izquierda) | Selector de Registros por página (Derecha) -->
           <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-3 pb-3">
             <!-- Barra de Búsqueda Unificada y Botón de Filtros Agrupados -->
-            <div class="search-filter-group d-flex align-items-center shadow-sm rounded-pill border ps-3 pe-1 py-1">
-              <div class="search-input-wrapper position-relative d-flex align-items-center">
-                <span class="icon-svg icon-search search-icon-prefix text-muted"
-                  style="width: 18px; height: 18px; opacity: 0.5;"></span>
-                <input type="text" [formControl]="searchControl"
-                  [placeholder]="listType() === 'plate_recognition' ? 'Buscar placa...' : 'Buscar sujeto...'"
-                  class="search-input-control border-0 ms-2" style="font-size: 0.82rem; outline: none; width: 180px;" />
-              </div>
+            <div class="search-filter-group d-flex align-items-center rounded-pill border">
+              <app-search-input [control]="searchControl"
+                [placeholder]="listType() === 'plate_recognition' ? 'Buscar placa...' : 'Buscar sujeto...'"
+                inputWidth="180px"></app-search-input>
 
               <button class="btn-ghost filter-toggle-btn d-flex align-items-center justify-content-center ms-2"
                 (click)="toggleFiltersVisibility()" [class.active]="hasActiveFilters()" [class.open]="showFilters()"
@@ -177,12 +173,11 @@
             </div>
 
             <!-- Selector Registros por página -->
-            <div class="d-flex align-items-center gap-1.5 flex-shrink-0 ms-auto">
-              <label for="list-limit-select" class="text-muted small fw-medium mb-0 text-nowrap pe-2"
-                style="font-size: 0.78rem;">
-                {{ listType() === 'plate_recognition' ? 'Placas' : 'Sujetos' }} por página:
-              </label>
-              <app-custom-select [options]="limitOptions()" [value]="limit()" size="sm"
+            <div class="d-flex align-items-center flex-shrink-0 ms-auto"
+              [title]="(listType() === 'plate_recognition' ? 'Placas' : 'Sujetos') + ' por página'">
+              <app-custom-select inputId="list-limit-select"
+                [ariaLabel]="(listType() === 'plate_recognition' ? 'Placas' : 'Sujetos') + ' por página'"
+                [options]="limitOptions()" [value]="limit()" size="sm" labelSuffix=" / pág"
                 (valueChange)="onLimitValueChange($event)">
               </app-custom-select>
             </div>
@@ -920,8 +915,8 @@
       style="max-width: 680px;" (click)="$event.stopPropagation()">
 
       <!-- Modal Header Dynamic per Step -->
-      <div class="d-flex justify-content-between align-items-start mb-4">
-        <div class="d-flex align-items-start gap-3">
+      <div class="d-flex justify-content-between align-items-start gap-3 mb-4">
+        <div class="d-flex align-items-start gap-3 min-w-0">
           <div
             class="header-icon-wrapper d-flex align-items-center justify-content-center rounded-3 bg-primary-light text-primary"
             style="width: 40px; height: 40px; flex-shrink: 0; padding: 10px;">
@@ -933,7 +928,7 @@
             <span class="icon-svg icon-check" style="width: 20px; height: 20px;"></span>
             }
           </div>
-          <div>
+          <div class="min-w-0">
             <h4 class="fw-bold mb-1 text-body fs-5" style="letter-spacing: -0.02em;">
               @if (faceImportStep() === 'prepare') {
               Importar Fotos de Sujetos a Lista de Control
@@ -954,6 +949,18 @@
             </p>
           </div>
         </div>
+        @if (faceImportStep() === 'prepare') {
+        <div class="app-modal-header-actions">
+          <button type="button" class="app-modal-btn-cancel" (click)="closeAddFaceSubjectModal()">
+            Cancelar
+          </button>
+          <button type="button" class="app-modal-btn-primary" (click)="saveFaceSubjects()"
+            [disabled]="faceImportDrafts().length === 0">
+            <span class="icon-svg icon-save" style="width: 14px; height: 14px;"></span>
+            <span>Importar ({{ faceImportDrafts().length }})</span>
+          </button>
+        </div>
+        }
       </div>
 
       <!-- PASO 1: PREPARACIÓN -->
@@ -1080,19 +1087,6 @@
           </div>
         </div>
         }
-      </div>
-
-      <div class="d-flex gap-3 mt-2">
-        <button class="btn btn-outline-secondary flex-fill py-2 fw-semibold border-radius-8 fs-btn-cancel"
-          (click)="closeAddFaceSubjectModal()">
-          Cancelar
-        </button>
-        <button
-          class="btn btn-primary flex-fill py-2 fw-semibold d-flex align-items-center justify-content-center gap-2 border-radius-8 fs-btn-save"
-          (click)="saveFaceSubjects()" [disabled]="faceImportDrafts().length === 0">
-          <span class="icon-svg icon-save" style="width: 14px; height: 14px;"></span>
-          <span>Importar ({{ faceImportDrafts().length }})</span>
-        </button>
       </div>
       }
 
@@ -1258,38 +1252,54 @@
   @if (showAddPlateSubjectModal()) {
   <div class="modal-backdrop-custom glass-overlay d-flex align-items-center justify-content-center"
     (mousedown)="onBackdropMouseDown($event)" (mouseup)="onBackdropMouseUp($event, 'addPlate')">
-    <div class="modal-card-custom modal-card-premium p-4 shadow-lg border" (click)="$event.stopPropagation()">
+    <div class="modal-card-custom modal-card-premium p-4 shadow-lg border" style="max-width: 640px;"
+      (click)="$event.stopPropagation()">
       <!-- Modal Header -->
-      <div class="d-flex justify-content-between align-items-start mb-4">
-        <div class="d-flex align-items-start gap-3">
+      <div class="d-flex justify-content-between align-items-start gap-3 mb-4">
+        <div class="d-flex align-items-start gap-3 min-w-0">
           <div
             class="header-icon-wrapper d-flex align-items-center justify-content-center rounded-3 bg-primary-light text-primary"
             style="width: 40px; height: 40px; flex-shrink: 0; padding: 10px;">
             <span class="icon-svg icon-box" style="width: 20px; height: 20px; background-color: currentColor;"></span>
           </div>
-          <div>
+          <div class="min-w-0">
             <h4 class="fw-bold mb-1 text-body fs-5" style="letter-spacing: -0.02em;">Agregar Placas a Lista de Control
             </h4>
             <p class="text-muted extra-small mb-0">Registra una placa de forma manual o importa múltiples placas usando
               un archivo CSV.</p>
           </div>
         </div>
+        <div class="app-modal-header-actions">
+          <button type="button" class="app-modal-btn-cancel" (click)="closeAddPlateSubjectModal()"
+            [disabled]="isSavingSubject()">
+            Cancelar
+          </button>
+          <button type="button" class="app-modal-btn-primary"
+            (click)="activePlateTab() === 'individual' ? savePlateSubject() : savePlateSubjectsBulk()"
+            [disabled]="isSavingSubject() || (activePlateTab() === 'individual' ? !subjectName().trim() : parsedCsvRows().length === 0)">
+            @if (isSavingSubject()) {
+            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+            <span>{{ activePlateTab() === 'individual' ? 'Guardando...' : 'Importando...' }}</span>
+            } @else {
+            <span class="icon-svg icon-save" style="width: 14px; height: 14px;"></span>
+            <span>{{ activePlateTab() === 'individual' ? 'Guardar Registro' : 'Importar' }}</span>
+            }
+          </button>
+        </div>
       </div>
 
       <!-- Modal Body -->
       <div class="modal-body-custom">
         <!-- Control de Pestañas Segmentadas -->
-        <div class="premium-tab-nav d-flex p-1 rounded-3 mb-4 bg-light-translucent">
-          <button
-            class="tab-nav-btn flex-fill py-2 text-center border-0 rounded-2 fw-semibold extra-small transition-all cursor-pointer"
-            [class.active]="activePlateTab() === 'individual'" [disabled]="isSavingSubject()"
-            (click)="activePlateTab.set('individual')">
+        <div class="modal-tabs-pill mb-4">
+          <button type="button" class="btn-premium-tab" [class.active]="activePlateTab() === 'individual'"
+            [disabled]="isSavingSubject()" (click)="activePlateTab.set('individual')">
+            <span class="icon-svg icon-edit me-2" style="width: 14px; height: 14px;"></span>
             Registro Individual
           </button>
-          <button
-            class="tab-nav-btn flex-fill py-2 text-center border-0 rounded-2 fw-semibold extra-small transition-all cursor-pointer"
-            [class.active]="activePlateTab() === 'masivo'" [disabled]="isSavingSubject()"
-            (click)="activePlateTab.set('masivo')">
+          <button type="button" class="btn-premium-tab" [class.active]="activePlateTab() === 'masivo'"
+            [disabled]="isSavingSubject()" (click)="activePlateTab.set('masivo')">
+            <span class="icon-svg icon-upload me-2" style="width: 14px; height: 14px;"></span>
             Importación Masiva (CSV)
           </button>
         </div>
@@ -1446,31 +1456,11 @@
       </div>
 
       @if (plateModalError(); as modalErr) {
-      <div class="app-alert is-danger mb-3" role="alert">
+      <div class="app-alert is-danger mb-0" role="alert">
         <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
         <span class="app-alert-text" [title]="modalErr">{{ modalErr }}</span>
       </div>
       }
-
-      <!-- Modal Footer -->
-      <div class="d-flex gap-3 mt-2">
-        <button class="btn btn-outline-secondary flex-fill py-2 fw-semibold border-radius-8 fs-btn-cancel"
-          (click)="closeAddPlateSubjectModal()" [disabled]="isSavingSubject()">
-          Cancelar
-        </button>
-        <button
-          class="btn btn-primary flex-fill py-2 fw-semibold d-flex align-items-center justify-content-center gap-2 border-radius-8 fs-btn-save"
-          (click)="activePlateTab() === 'individual' ? savePlateSubject() : savePlateSubjectsBulk()"
-          [disabled]="isSavingSubject() || (activePlateTab() === 'individual' ? !subjectName().trim() : parsedCsvRows().length === 0)">
-          @if (isSavingSubject()) {
-          <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-          <span>{{ activePlateTab() === 'individual' ? 'Guardando...' : 'Importando...' }}</span>
-          } @else {
-          <span class="icon-svg icon-save" style="width: 14px; height: 14px; background-color: currentColor;"></span>
-          <span>{{ activePlateTab() === 'individual' ? 'Guardar Registro' : 'Importar' }}</span>
-          }
-        </button>
-      </div>
     </div>
   </div>
   }
@@ -1509,18 +1499,17 @@
       </div>
 
       <!-- Modal Footer -->
-      <div class="modal-footer-custom d-flex gap-3">
-        <button class="btn btn-outline-secondary flex-fill py-2 fw-semibold border-radius-8" (click)="closeListModal()"
-          [disabled]="isSavingList()">
+      <div class="app-modal-footer-actions">
+        <button type="button" class="app-modal-btn-cancel" (click)="closeListModal()" [disabled]="isSavingList()">
           Cancelar
         </button>
-        <button class="btn btn-primary flex-fill py-2 fw-semibold border-radius-8" (click)="saveWatchlist()"
+        <button type="button" class="app-modal-btn-primary" (click)="saveWatchlist()"
           [disabled]="!listModalName().trim() || isSavingList()">
           @if (isSavingList()) {
-          <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+          <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
           <span>Guardando...</span>
           } @else {
-          {{ listModalMode() === 'create' ? 'Crear Lista' : 'Guardar Cambios' }}
+          <span>{{ listModalMode() === 'create' ? 'Crear Lista' : 'Guardar Cambios' }}</span>
           }
         </button>
       </div>
@@ -1622,14 +1611,13 @@
       }
 
       <!-- Modal Footer -->
-      <div class="d-flex gap-3 mt-2">
-        <button class="btn btn-outline-secondary flex-fill py-2 fw-semibold border-radius-8 fs-btn-cancel"
-          (click)="closeEditFaceSubjectModal()" [disabled]="isUpdatingSubject()">
+      <div class="app-modal-footer-actions">
+        <button type="button" class="app-modal-btn-cancel" (click)="closeEditFaceSubjectModal()"
+          [disabled]="isUpdatingSubject()">
           Cancelar
         </button>
-        <button
-          class="btn btn-primary flex-fill py-2 fw-semibold d-flex align-items-center justify-content-center gap-2 border-radius-8 fs-btn-save"
-          (click)="saveEditFaceSubject()" [disabled]="isUpdatingSubject() || !editFaceSubjectName().trim()">
+        <button type="button" class="app-modal-btn-primary" (click)="saveEditFaceSubject()"
+          [disabled]="isUpdatingSubject() || !editFaceSubjectName().trim()">
           @if (isUpdatingSubject()) {
           <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
           <span>Guardando...</span>
@@ -1731,14 +1719,13 @@
       }
 
       <!-- Modal Footer -->
-      <div class="d-flex gap-3 mt-2">
-        <button class="btn btn-outline-secondary flex-fill py-2 fw-semibold border-radius-8 fs-btn-cancel"
-          (click)="closeEditPlateSubjectModal()" [disabled]="isUpdatingSubject()">
+      <div class="app-modal-footer-actions">
+        <button type="button" class="app-modal-btn-cancel" (click)="closeEditPlateSubjectModal()"
+          [disabled]="isUpdatingSubject()">
           Cancelar
         </button>
-        <button
-          class="btn btn-primary flex-fill py-2 fw-semibold d-flex align-items-center justify-content-center gap-2 border-radius-8 fs-btn-save"
-          (click)="saveEditPlateSubject()" [disabled]="isUpdatingSubject() || !editPlateSubjectPlate().trim()">
+        <button type="button" class="app-modal-btn-primary" (click)="saveEditPlateSubject()"
+          [disabled]="isUpdatingSubject() || !editPlateSubjectPlate().trim()">
           @if (isUpdatingSubject()) {
           <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
           <span>Guardando...</span>

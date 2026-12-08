@@ -7,7 +7,12 @@
     (mouseenter)="openPopover('cameras')"
     (mouseleave)="closePopover()">
     
-    <span class="stat-highlight" [class.active]="activePopover() === 'cameras'">
+    <span class="stat-highlight" role="button" tabindex="0"
+      [class.active]="activePopover() === 'cameras'"
+      [attr.aria-expanded]="activePopover() === 'cameras'"
+      (click)="togglePopover('cameras', $event)"
+      (keydown.enter)="togglePopover('cameras', $event)"
+      (keydown.space)="togglePopover('cameras', $event); $event.preventDefault()">
       <span class="stat-num">{{ totalCamerasCount() }}</span>
       <span class="stat-word">{{ totalCamerasCount() === 1 ? 'cámara' : 'cámaras' }}</span>
     </span>
@@ -65,7 +70,12 @@
     (mouseenter)="openPopover('analytics')"
     (mouseleave)="closePopover()">
     
-    <span class="stat-highlight" [class.active]="activePopover() === 'analytics'">
+    <span class="stat-highlight" role="button" tabindex="0"
+      [class.active]="activePopover() === 'analytics'"
+      [attr.aria-expanded]="activePopover() === 'analytics'"
+      (click)="togglePopover('analytics', $event)"
+      (keydown.enter)="togglePopover('analytics', $event)"
+      (keydown.space)="togglePopover('analytics', $event); $event.preventDefault()">
       <span class="stat-num">{{ totalAnalyticsCount() }}</span>
       <span class="stat-word">{{ totalAnalyticsCount() === 1 ? 'analítica' : 'analíticas' }}</span>
     </span>

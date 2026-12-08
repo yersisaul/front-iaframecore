@@ -4,7 +4,7 @@ import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
-import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, finalize } from 'rxjs/operators';
 
 import { CameraService } from '../../../core/services/camera.service';
 import { CameraDetailDrawerService } from '../../../core/services/camera-detail-drawer.service';
@@ -16,7 +16,14 @@ import { PermissionsService } from '../../../core/services/permissions.service';
 import { WebsocketService } from '../../../core/services/websocket.service';
 import { IEventRepository } from '../../../core/domain/repositories/event.repository';
 
-import { Camera } from '../../../core/domain/entities/camera.models';
+import {
+  Camera,
+  CameraVisualizationKey,
+  PtzPreset,
+  buildCameraVisualizationPatch,
+  resolveCameraVisualization
+} from '../../../core/domain/entities/camera.models';
+import { PtzResultBody, createPtzRequestId } from '../../../core/domain/entities/ptz.models';
 import { Host } from '../../../core/domain/entities/host.models';
 import { EventRecord, isExcludedEventAnalytic } from '../../../core/domain/entities/event.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
@@ -28,10 +35,16 @@ import { CameraGridCanvasComponent } from '../../shared/camera-grid-canvas/camer
 import { CameraSelectionModalComponent } from '../../shared/camera-selection-modal/camera-selection-modal.component';
 import { MonitoringTimelineComponent } from '../../shared/monitoring-timeline/monitoring-timeline.component';
 import { MonitoringEventsSidebarComponent } from '../../shared/monitoring-events-sidebar/monitoring-events-sidebar.component';
+import { PtzPresetsPopoverComponent, PtzPopoverFeedback } from '../../shared/ptz-presets-popover/ptz-presets-popover.component';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 import { MonitoringStateService, GridSlot, CanvasStateSnapshot } from '../../../core/services/monitoring-state.service';
 import { MonitoringStreamService } from '../../../core/services/monitoring-stream.service';
+import {
+  PtzControlKey,
+  createPtzKeyboardController,
+  mapKeyboardEventToPtzKey
+} from './helpers/monitoreo-ptz.util';
 import {
   computeBadgeCompensatedScale,
   computeCanvasLodMode,
@@ -57,7 +70,7 @@ export type { GridSlot, CanvasStateSnapshot };
 @Component({
   selector: 'app-monitoreo',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, EventDetailModalComponent, PageHeaderComponent, SearchInputComponent, CameraGridCanvasComponent, CameraSelectionModalComponent, MonitoringTimelineComponent, MonitoringEventsSidebarComponent, MediaUrlPipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, EventDetailModalComponent, PageHeaderComponent, SearchInputComponent, CameraGridCanvasComponent, CameraSelectionModalComponent, MonitoringTimelineComponent, MonitoringEventsSidebarComponent, PtzPresetsPopoverComponent, MediaUrlPipe],
   templateUrl: './monitoreo.html',
   styleUrl: './monitoreo.css'
 })
@@ -77,6 +90,9 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   private eventRepository = inject(IEventRepository);
   public permissionsService = inject(PermissionsService);
   private cdr = inject(ChangeDetectorRef);
+
+  readonly canEditCameraVisualization = computed(() => this.permissionsService.hasPermission('Cámaras', 'editar'));
+  readonly pendingVisualizationCameraIds = signal<ReadonlySet<string>>(new Set());
 
   // Panel de detalle de cámara: es el panel global del layout (CameraDetailDrawerService)
   readonly showCameraConfigDrawer = this.cameraDrawer.isOpen;
@@ -104,7 +120,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   // Custom Drag & Resize Signals
   readonly draggingSlotId = signal<string | null>(null);
   readonly isGroupDragging = signal<boolean>(false);
-  readonly draggingDropTargets = signal<{ col: number; row: number; spanX: number; spanY: number; isValid: boolean }[]>([]);
+  readonly draggingDropTargets = signal<{ col: number; row: number; spanX: number; spanY: number; isValid: boolean; isSwap?: boolean }[]>([]);
   readonly resizingSlotId = signal<string | null>(null);
   readonly swapPulseSlotId = signal<string | null>(null);
   readonly activeHoveredExpander = signal<'column' | 'row' | 'both' | null>(null);
@@ -120,6 +136,13 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   private canvasAnimationTimeout: any = null;
   private marqueeZoomRaf: number | null = null;
   readonly isCanvasMode = computed(() => this.gridSlots().some(s => s.camera !== null));
+  private readonly slotCameraSignature = computed(() =>
+    this.gridSlots()
+      .filter(s => s.camera !== null)
+      .map(s => `${s.id}:${s.camera!.id}`)
+      .sort()
+      .join('|')
+  );
 
   readonly uiCompensatedScale = computed<number>(() =>
     computeUiCompensatedScale(this.isCanvasMode(), this.canvasZoom())
@@ -171,6 +194,66 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   // Camera Fullscreen Overlay Signal & Origin Animation
   readonly fullscreenSlot = signal<GridSlot | null>(null);
   readonly fullscreenTransformOrigin = signal<string>('center center');
+
+  // --- Control PTZ por Teclado (WASD + Z/X) y Popover de Presets ---
+  readonly activePtzCamera = computed<Camera | null>(() => {
+    const allCams = this.cameraService.cameras();
+    const fsSlot = this.fullscreenSlot();
+    if (fsSlot?.camera) {
+      return allCams.find(c => c.id === fsSlot.camera!.id) ?? fsSlot.camera;
+    }
+    const selectedIds = this.selectedCanvasSlotIds();
+    if (selectedIds.size !== 1) return null;
+    const [slotId] = Array.from(selectedIds);
+    const slot = this.gridSlots().find(s => s.id === slotId && s.camera !== null);
+    if (!slot?.camera) return null;
+    return allCams.find(c => c.id === slot.camera!.id) ?? slot.camera;
+  });
+
+  readonly isPtzKeyboardEnabled = computed<boolean>(() => {
+    const cam = this.activePtzCamera();
+    return !!cam && cam.ptzMode !== 'desactivado';
+  });
+
+  readonly activePtzKeys = signal<Set<PtzControlKey>>(new Set());
+  readonly ptzHudFeedback = signal<{ text: string; type: 'success' | 'danger' | 'info' } | null>(null);
+
+  readonly ptzPresetsMenu = signal<{ camera: Camera; x: number; y: number } | null>(null);
+  readonly ptzPresetsList = signal<PtzPreset[]>([]);
+  readonly ptzPresetsClase = signal<string | null>(null);
+  readonly ptzPresetsLoading = signal<boolean>(false);
+  readonly ptzPresetsError = signal<string | null>(null);
+  readonly ptzSendingPresetToken = signal<string | null>(null);
+  readonly ptzPopoverFeedback = signal<PtzPopoverFeedback | null>(null);
+
+  private readonly ptzPresetsCache = new Map<string, { presets: PtzPreset[]; clasePtz: string | null; fetchedAt: number }>();
+  private readonly ptzPendingRequestMeta = new Map<string, { comando: string; cameraId: string; presetName?: string; presetToken?: string }>();
+  private ptzResultSub: Subscription | null = null;
+  private ptzPresetsReqSub: Subscription | null = null;
+  private ptzHudFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+  private ptzPopoverFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
+  private suppressNextContextMenu = false;
+  private contextMenuSuppressTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private readonly ptzKeyboardController = createPtzKeyboardController({
+    onMove: (cameraId, vector, modo) => {
+      const requestId = createPtzRequestId('ptz');
+      this.ptzPendingRequestMeta.set(requestId, { comando: 'ptz_move', cameraId });
+      const sent = this.websocketService.sendPtzMove(cameraId, vector, { modo, requestId });
+      if (!sent) {
+        this.ptzPendingRequestMeta.delete(requestId);
+        this.showPtzHudFeedback('Sin conexión WebSocket para enviar comando PTZ', 'danger');
+      }
+    },
+    onStop: (cameraId) => {
+      const requestId = createPtzRequestId('stop');
+      this.ptzPendingRequestMeta.set(requestId, { comando: 'ptz_stop', cameraId });
+      this.websocketService.sendPtzStop(cameraId, requestId);
+    },
+    onActiveKeysChange: (keys) => {
+      this.activePtzKeys.set(keys);
+    }
+  });
 
   // --- Bridge Methods para CameraGridCanvasComponent ---
   readonly getCameraAnalyticsBound = (camera: Camera) => this.getCameraAnalytics(camera);
@@ -370,7 +453,9 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
 
   @HostListener('document:keydown.escape')
   handleEscapeKey(): void {
-    if (this.fullscreenSlot()) {
+    if (this.ptzPresetsMenu()) {
+      this.closePtzPresetsMenu();
+    } else if (this.fullscreenSlot()) {
       this.closeFullscreen();
     } else if (this.showCanvasMenuDropdown()) {
       this.showCanvasMenuDropdown.set(false);
@@ -733,18 +818,34 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     }, { allowSignalWrites: true });
 
     // Sincronizar conexiones de WebRTC con las celdas ocupadas, tras pintar la vista (los <video> ya existen). Solo
-    // reacciona a los slots, al arrastre / redimensión y a la pausa; no a los cambios de estado de cada conexión.
+    // reacciona a asignaciones (slot, camera.id), arrastre/redimensión y pausa; no a cambios locales como lock/unlock o visualizacion.
     afterRenderEffect(() => {
-      const slots = this.gridSlots();
+      this.slotCameraSignature();
       const isDragging = this.draggingSlotId() !== null;
       const isResizing = this.resizingSlotId() !== null;
       this.monitoringStateService.isMonitoringPaused();
-      untracked(() => this.streamService.syncWebRtcConnections(slots, isDragging, isResizing));
+      untracked(() => {
+        const slots = this.gridSlots();
+        this.streamService.syncWebRtcConnections(slots, isDragging, isResizing);
+      });
     });
 
     // Sincronizar eventos WebSocket (webrtc_start y webrtc_stop) cuando cambian las cámaras del lienzo
     effect(() => {
       this.streamService.syncWebSocketCameras(this.gridSlots());
+    }, { allowSignalWrites: true });
+
+    // Detener movimiento PTZ continuo si cambia o se pierde la selección única de cámara
+    effect(() => {
+      const camId = this.activePtzCamera()?.id ?? null;
+      const enabled = this.isPtzKeyboardEnabled();
+      untracked(() => {
+        if (!camId || !enabled) {
+          this.ptzKeyboardController.stopAndReset();
+        } else {
+          this.ptzKeyboardController.stopAndReset();
+        }
+      });
     }, { allowSignalWrites: true });
   }
 
@@ -787,6 +888,10 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
         this.currentTimePointer.set(new Date());
       }
       this.pruneEventsOlderThan24h();
+    });
+
+    this.ptzResultSub = this.websocketService.ptzResult$.subscribe(result => {
+      this.handlePtzResult(result);
     });
 
     // Reloj digital y pulso reactivo en tiempo real
@@ -932,6 +1037,22 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     if (this.wsSubscription) {
       this.wsSubscription.unsubscribe();
     }
+    if (this.ptzResultSub) {
+      this.ptzResultSub.unsubscribe();
+    }
+    if (this.ptzPresetsReqSub) {
+      this.ptzPresetsReqSub.unsubscribe();
+    }
+    if (this.ptzHudFeedbackTimer) {
+      clearTimeout(this.ptzHudFeedbackTimer);
+    }
+    if (this.ptzPopoverFeedbackTimer) {
+      clearTimeout(this.ptzPopoverFeedbackTimer);
+    }
+    if (this.contextMenuSuppressTimer) {
+      clearTimeout(this.contextMenuSuppressTimer);
+    }
+    this.ptzKeyboardController.destroy();
     if (this.eventsHistorySub) {
       this.eventsHistorySub.unsubscribe();
     }
@@ -1380,8 +1501,9 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
 
-    // Ignorar atajos de monitoreo si el drawer de detalle/analítica de cámara está abierto
-    if (this.showCameraConfigDrawer()) {
+    // Ignorar atajos de monitoreo si hay drawer o modal abierto
+    if (this.showCameraConfigDrawer() || this.showModal() || this.selectedModalEvent()) {
+      this.ptzKeyboardController.stopAndReset();
       return;
     }
 
@@ -1399,6 +1521,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
       if (this.canUndo()) {
         this.undo();
       }
+      return;
     }
 
     // Ctrl + Y o Ctrl + Shift + Z -> Rehacer (Redo)
@@ -1407,6 +1530,46 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
       if (this.canRedo()) {
         this.redo();
       }
+      return;
+    }
+
+    // Control PTZ por teclado (WASD + Z/X) con exactamente 1 cámara seleccionada y sin modificadores
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+      const ptzKey = mapKeyboardEventToPtzKey(event);
+      const ptzCam = this.activePtzCamera();
+      if (ptzKey && ptzCam && this.isPtzKeyboardEnabled()) {
+        if (event.repeat) {
+          event.preventDefault();
+          return;
+        }
+        const handled = this.ptzKeyboardController.handleKeyDown(ptzCam.id, ptzKey, ptzCam.ptzMode);
+        if (handled) {
+          event.preventDefault();
+        }
+      }
+    }
+  }
+
+  @HostListener('window:keyup', ['$event'])
+  onGlobalKeyUp(event: KeyboardEvent): void {
+    const ptzKey = mapKeyboardEventToPtzKey(event);
+    if (ptzKey) {
+      this.ptzKeyboardController.handleKeyUp(ptzKey);
+    }
+  }
+
+  @HostListener('window:blur')
+  onWindowBlur(): void {
+    this.ptzKeyboardController.stopAndReset();
+  }
+
+  @HostListener('document:mousedown', ['$event'])
+  onDocumentMouseDownForPtz(event: MouseEvent): void {
+    if (!this.ptzPresetsMenu()) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.ptz-presets-popover')) return;
+    if (event.button === 0) {
+      this.closePtzPresetsMenu();
     }
   }
 
@@ -1430,31 +1593,75 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
+  toggleCameraVisualization(slot: GridSlot, key: CameraVisualizationKey): void {
+    const cam = slot.camera;
+    if (!cam?.id || !this.canEditCameraVisualization()) return;
+    if (this.pendingVisualizationCameraIds().has(cam.id)) return;
+
+    const liveCam = this.cameraService.cameras().find(c => c.id === cam.id);
+    const current = resolveCameraVisualization(liveCam?.visualizacion ?? cam.visualizacion);
+    const payload = buildCameraVisualizationPatch(current, key);
+    if (!payload) return;
+
+    this.pendingVisualizationCameraIds.update(set => {
+      const next = new Set(set);
+      next.add(cam.id);
+      return next;
+    });
+
+    this.cameraService
+      .updateCameraVisualization(cam.id, payload)
+      .pipe(
+        finalize(() => {
+          this.pendingVisualizationCameraIds.update(set => {
+            const next = new Set(set);
+            next.delete(cam.id);
+            return next;
+          });
+        })
+      )
+      .subscribe({
+        error: err => {
+          this.logger.error('Error updating camera visualization:', err);
+          this.showToast('No se pudo actualizar la visualización de la cámara', 'danger');
+        }
+      });
+  }
+
   onCanvasMouseDown(event: MouseEvent): void {
     if (!this.isCanvasMode()) return;
 
-    // ── Clic Derecho (button === 2) o Clic Central de Scroll (button === 1): Paneo del Lienzo con Agarre (Bloqueado si está FIJADO) ───
+    // ── Clic Derecho (button === 2 con umbral de arrastre > 5px) o Clic Central (button === 1): Paneo del Lienzo ───
     if (event.button === 2 || event.button === 1) {
       if (this.isCanvasPinned()) return;
-      event.preventDefault();
+      if (event.button === 1) {
+        event.preventDefault();
+      }
 
       const startX = event.clientX;
       const startY = event.clientY;
       const startPanX = this.canvasPanX();
       const startPanY = this.canvasPanY();
       const zoom = this.canvasZoom();
+      let didPan = event.button === 1;
 
-      document.body.classList.add('is-panning-canvas');
-
-      const suppressContextMenu = (e: Event) => {
-        e.preventDefault();
-        e.stopPropagation();
-      };
-      window.addEventListener('contextmenu', suppressContextMenu, { capture: true, once: true });
+      if (didPan) {
+        document.body.classList.add('is-panning-canvas');
+        this.closePtzPresetsMenu();
+      }
 
       const onMouseMove = (moveEvent: MouseEvent) => {
         const dx = moveEvent.clientX - startX;
         const dy = moveEvent.clientY - startY;
+
+        if (!didPan) {
+          if (Math.hypot(dx, dy) <= 5) return;
+          didPan = true;
+          this.suppressNextContextMenu = true;
+          this.closePtzPresetsMenu();
+          document.body.classList.add('is-panning-canvas');
+        }
+
         const targetPanX = startPanX + dx;
         const targetPanY = startPanY + dy;
 
@@ -1468,6 +1675,16 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
         window.removeEventListener('blur', onMouseUp);
+
+        if (didPan && event.button === 2) {
+          if (this.contextMenuSuppressTimer) {
+            clearTimeout(this.contextMenuSuppressTimer);
+          }
+          this.contextMenuSuppressTimer = setTimeout(() => {
+            this.suppressNextContextMenu = false;
+            this.contextMenuSuppressTimer = null;
+          }, 80);
+        }
       };
 
       document.addEventListener('mousemove', onMouseMove);
@@ -1486,7 +1703,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
       const target = event.target as HTMLElement;
 
       // No iniciar recuadro si se hace clic en un elemento interactivo o sobre una celda del grid
-      if (target.closest('button, input, select, .feed-actions-vertical-dock, .feed-resize-handle, .canvas-control-dock, .canvas-minimap-container, .grid-cell-placeholder-vertical, .grid-cell-placeholder-wide, .grid-slot-cell')) {
+      if (target.closest('button, input, select, .feed-actions-dock, .feed-resize-handle, .canvas-control-dock, .canvas-minimap-container, .grid-cell-placeholder-vertical, .grid-cell-placeholder-wide, .grid-slot-cell')) {
         return;
       }
 
@@ -1625,6 +1842,156 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
       event.preventDefault();
       event.stopPropagation();
     }
+    this.closePtzPresetsMenu();
+  }
+
+  onSharedSlotContextMenu(data: { slot: GridSlot; event: MouseEvent }): void {
+    data.event.preventDefault();
+    data.event.stopPropagation();
+    if (this.suppressNextContextMenu) return;
+    if (!data.slot.camera) return;
+
+    this.selectedCanvasSlotIds.set(new Set([data.slot.id]));
+    this.openPtzPresetsMenu(data.slot.camera, data.event.clientX, data.event.clientY);
+  }
+
+  onFullscreenContextMenu(slot: GridSlot, event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!slot.camera) return;
+    this.openPtzPresetsMenu(slot.camera, event.clientX, event.clientY);
+  }
+
+  openPtzPresetsMenu(camera: Camera, x: number, y: number, forceRefresh = false): void {
+    this.ptzPresetsReqSub?.unsubscribe();
+    this.ptzPopoverFeedback.set(null);
+    this.ptzSendingPresetToken.set(null);
+    this.ptzPresetsError.set(null);
+    this.ptzPresetsMenu.set({ camera, x, y });
+
+    const cached = this.ptzPresetsCache.get(camera.id);
+    if (!forceRefresh && cached && Date.now() - cached.fetchedAt < 60_000) {
+      this.ptzPresetsList.set(cached.presets);
+      this.ptzPresetsClase.set(cached.clasePtz);
+      this.ptzPresetsLoading.set(false);
+      return;
+    }
+
+    this.ptzPresetsList.set([]);
+    this.ptzPresetsClase.set(camera.ptzMode ?? null);
+    this.ptzPresetsLoading.set(true);
+
+    this.ptzPresetsReqSub = this.cameraService
+      .getPtzPresets(camera.id)
+      .pipe(finalize(() => this.ptzPresetsLoading.set(false)))
+      .subscribe({
+        next: (res) => {
+          const presets = Array.isArray(res?.presets) ? res.presets : [];
+          const clasePtz = res?.clase_ptz ?? camera.ptzMode ?? null;
+          this.ptzPresetsCache.set(camera.id, { presets, clasePtz, fetchedAt: Date.now() });
+          if (this.ptzPresetsMenu()?.camera.id === camera.id) {
+            this.ptzPresetsList.set(presets);
+            this.ptzPresetsClase.set(clasePtz);
+          }
+        },
+        error: (err) => {
+          this.logger.error('[Monitoreo] Error al obtener presets PTZ:', err);
+          if (this.ptzPresetsMenu()?.camera.id === camera.id) {
+            this.ptzPresetsError.set(err?.error?.detail || err?.message || 'No se pudieron obtener los presets PTZ.');
+          }
+        }
+      });
+  }
+
+  refreshPtzPresetsMenu(): void {
+    const current = this.ptzPresetsMenu();
+    if (!current) return;
+    this.openPtzPresetsMenu(current.camera, current.x, current.y, true);
+  }
+
+  closePtzPresetsMenu(): void {
+    this.ptzPresetsReqSub?.unsubscribe();
+    this.ptzPresetsMenu.set(null);
+    this.ptzPresetsLoading.set(false);
+    this.ptzPresetsError.set(null);
+    this.ptzSendingPresetToken.set(null);
+    this.ptzPopoverFeedback.set(null);
+  }
+
+  onSelectPtzPreset(preset: PtzPreset): void {
+    const current = this.ptzPresetsMenu();
+    if (!current || !preset?.token) return;
+
+    const requestId = createPtzRequestId('preset');
+    this.ptzSendingPresetToken.set(preset.token);
+    this.ptzPopoverFeedback.set(null);
+    this.ptzPendingRequestMeta.set(requestId, {
+      comando: 'ptz_goto_preset',
+      cameraId: current.camera.id,
+      presetName: preset.name,
+      presetToken: preset.token
+    });
+
+    const sent = this.websocketService.sendPtzGotoPreset(current.camera.id, preset.token, requestId);
+    if (!sent) {
+      this.ptzPendingRequestMeta.delete(requestId);
+      this.ptzSendingPresetToken.set(null);
+      this.showPtzPopoverFeedback('Sin conexión WebSocket para enviar el preset.', 'danger');
+      this.showPtzHudFeedback('Sin conexión WebSocket para enviar el preset', 'danger');
+    }
+  }
+
+  private handlePtzResult(result: PtzResultBody): void {
+    const pendingMeta = result.request_id ? this.ptzPendingRequestMeta.get(result.request_id) : undefined;
+    if (result.request_id) {
+      this.ptzPendingRequestMeta.delete(result.request_id);
+    }
+
+    const menuCamId = this.ptzPresetsMenu()?.camera.id;
+    const isForOpenPopover = !!menuCamId && menuCamId === result.camera_id;
+
+    if (!result.ok) {
+      const msg = result.error || result.codigo || 'Error ejecutando comando PTZ';
+      if (result.comando === 'ptz_goto_preset') {
+        this.ptzSendingPresetToken.set(null);
+        if (isForOpenPopover) {
+          this.showPtzPopoverFeedback(msg, 'danger');
+        }
+      }
+      this.showPtzHudFeedback(msg, 'danger');
+      return;
+    }
+
+    if (result.comando === 'ptz_goto_preset') {
+      this.ptzSendingPresetToken.set(null);
+      const label = pendingMeta?.presetName || (pendingMeta?.presetToken ? `#${pendingMeta.presetToken}` : 'preset');
+      this.showPtzHudFeedback(`Preset "${label}" aplicado`, 'success');
+      if (isForOpenPopover) {
+        this.closePtzPresetsMenu();
+      }
+    }
+  }
+
+  private showPtzHudFeedback(text: string, type: 'success' | 'danger' | 'info'): void {
+    if (this.ptzHudFeedbackTimer) {
+      clearTimeout(this.ptzHudFeedbackTimer);
+    }
+    this.ptzHudFeedback.set({ text, type });
+    this.ptzHudFeedbackTimer = setTimeout(() => {
+      this.ptzHudFeedback.set(null);
+      this.ptzHudFeedbackTimer = null;
+    }, 3500);
+  }
+
+  private showPtzPopoverFeedback(text: string, type: 'success' | 'danger'): void {
+    if (this.ptzPopoverFeedbackTimer) {
+      clearTimeout(this.ptzPopoverFeedbackTimer);
+    }
+    this.ptzPopoverFeedback.set({ text, type });
+    this.ptzPopoverFeedbackTimer = setTimeout(() => {
+      this.ptzPopoverFeedback.set(null);
+      this.ptzPopoverFeedbackTimer = null;
+    }, 3500);
   }
 
   onMinimapMouseDown(event: MouseEvent): void {
@@ -2046,7 +2413,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     event.stopPropagation();
 
     const targetEl = event.target as HTMLElement;
-    if (targetEl.closest('.feed-actions-vertical-dock') || targetEl.closest('.feed-resize-handle') || targetEl.closest('button') || targetEl.closest('input')) {
+    if (targetEl.closest('.feed-actions-dock') || targetEl.closest('.feed-resize-handle') || targetEl.closest('button') || targetEl.closest('input')) {
       return;
     }
 
@@ -2109,7 +2476,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
     const targetEl = event.target as HTMLElement;
-    if (targetEl.closest('.feed-actions-vertical-dock') || targetEl.closest('.feed-resize-handle') || targetEl.closest('button') || targetEl.closest('input')) {
+    if (targetEl.closest('.feed-actions-dock') || targetEl.closest('.feed-resize-handle') || targetEl.closest('button') || targetEl.closest('input')) {
       return;
     }
 
@@ -2126,10 +2493,6 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     const cellEl = targetEl.closest('.grid-slot-cell') as HTMLElement;
     if (!cellEl) return;
 
-    const rect = cellEl.getBoundingClientRect();
-    const offsetX = startX - rect.left;
-    const offsetY = startY - rect.top;
-
     // GUARDAR ESTADO ORIGINAL PARA PREVIEWS TEMPORALES
     const backupSlots = this.gridSlots().map(s => ({ ...s }));
     const originalCols = this.cols();
@@ -2144,8 +2507,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     const isGroup = groupSlots.length > 1;
     this.isGroupDragging.set(isGroup);
 
-    // Contenedor maestro de clones Ghost para mover todo el grupo visualmente
-    const anchorRect = cellEl.getBoundingClientRect();
+    // Contenedor maestro de clones Ghost acelerado por GPU (translate3d) para seguimiento 1:1 del cursor
     const ghostContainer = document.createElement('div');
     ghostContainer.className = 'ghost-multi-drag-container';
     ghostContainer.style.position = 'fixed';
@@ -2155,8 +2517,8 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     ghostContainer.style.height = '0px';
     ghostContainer.style.pointerEvents = 'none';
     ghostContainer.style.zIndex = '99999';
-
-    const ghostItems: { element: HTMLElement; relX: number; relY: number }[] = [];
+    ghostContainer.style.willChange = 'transform';
+    ghostContainer.style.transform = 'translate3d(0px, 0px, 0px)';
 
     groupSlots.forEach(gSlot => {
       const gCellEl = document.querySelector(`.grid-slot-cell[data-id="${gSlot.id}"]`) as HTMLElement;
@@ -2164,24 +2526,21 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
         const gRect = gCellEl.getBoundingClientRect();
         const clone = gCellEl.cloneNode(true) as HTMLElement;
         clone.classList.add('ghost-drag-card');
-        clone.style.position = 'fixed';
+        clone.style.position = 'absolute';
         clone.style.width = `${gRect.width}px`;
         clone.style.height = `${gRect.height}px`;
         clone.style.left = `${gRect.left}px`;
         clone.style.top = `${gRect.top}px`;
+        clone.style.margin = '0px';
+        clone.style.transition = 'none';
+        clone.style.willChange = 'transform';
         clone.style.pointerEvents = 'none';
-        clone.style.zIndex = '99999';
         clone.style.opacity = '0.88';
         clone.style.boxShadow = '0 20px 40px rgba(0, 0, 0, 0.6)';
         clone.style.border = '2px solid var(--primary)';
-        clone.style.borderRadius = '10px';
+        clone.style.borderRadius = '0.6rem';
+        clone.querySelectorAll('.feed-actions-dock, .feed-resize-handle').forEach(el => el.remove());
         ghostContainer.appendChild(clone);
-
-        ghostItems.push({
-          element: clone,
-          relX: gRect.left - anchorRect.left,
-          relY: gRect.top - anchorRect.top
-        });
       }
     });
 
@@ -2206,14 +2565,11 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     let lastHoverTargetRow = 1;
 
     const onMouseMove = (moveEvent: MouseEvent) => {
-      const anchorX = moveEvent.clientX - offsetX;
-      const anchorY = moveEvent.clientY - offsetY;
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
 
-      // Actualizar posición de todos los clones flotantes del grupo
-      ghostItems.forEach(item => {
-        item.element.style.left = `${anchorX + item.relX}px`;
-        item.element.style.top = `${anchorY + item.relY}px`;
-      });
+      // Actualizar posición fluida por GPU sin reflows ni transiciones CSS en cada frame
+      ghostContainer.style.transform = `translate3d(${dx}px, ${dy}px, 0px)`;
 
       const wrapperEl = document.querySelector('.monitoring-grid-canvas-wrapper') as HTMLElement;
       if (!wrapperEl) return;
@@ -2342,6 +2698,14 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
             const dragSlot = tempSlots.find(s => s.id === slot.id);
             if (!dragSlot) return;
 
+            let dropTargetRect = {
+              col: anchorCol,
+              row: anchorRow,
+              spanX: slot.spanX,
+              spanY: slot.spanY,
+              isSwap: false
+            };
+
             const overlapsLocked = backupSlots.some(s =>
               s.isLocked && s.id !== slot.id &&
               anchorCol < s.col + s.spanX && anchorCol + slot.spanX > s.col &&
@@ -2367,6 +2731,13 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
 
                   this.resolveOverlapConflictsForArray(dragSlot, tempSlots);
                   validHover = true;
+                  dropTargetRect = {
+                    col: targetSlotInBackup.col,
+                    row: targetSlotInBackup.row,
+                    spanX: targetSlotInBackup.spanX,
+                    spanY: targetSlotInBackup.spanY,
+                    isSwap: true
+                  };
                 }
               } else {
                 dragSlot.col = anchorCol;
@@ -2380,10 +2751,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
               finalSlots = tempSlots;
               hoverSuccess = true;
               this.draggingDropTargets.set([{
-                col: anchorCol,
-                row: anchorRow,
-                spanX: slot.spanX,
-                spanY: slot.spanY,
+                ...dropTargetRect,
                 isValid: true
               }]);
             } else {

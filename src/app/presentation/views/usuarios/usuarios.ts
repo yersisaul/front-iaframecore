@@ -96,7 +96,8 @@ export class Usuarios implements OnInit, OnDestroy {
     'analytics': 'Gestión de Analíticas',
     'schedules': 'Gestión de Horarios',
     'lists': 'Listas de Control',
-    'list_details': 'Sujetos en Listas de Control'
+    'list_details': 'Sujetos en Listas de Control',
+    'system_parameters': 'Parámetros del Sistema'
   };
 
   readonly groupedPermissions = computed(() => {
@@ -140,7 +141,7 @@ export class Usuarios implements OnInit, OnDestroy {
         others: group.others
       };
     }).sort((a, b) => {
-      const resourceOrder = ['dashboard', 'hosts', 'cameras', 'analytics', 'schedules', 'lists', 'list_details', 'users', 'roles'];
+      const resourceOrder = ['dashboard', 'hosts', 'cameras', 'analytics', 'schedules', 'lists', 'list_details', 'users', 'roles', 'system_parameters'];
       const idxA = resourceOrder.indexOf(a.resource);
       const idxB = resourceOrder.indexOf(b.resource);
       return idxA - idxB;
@@ -261,6 +262,11 @@ export class Usuarios implements OnInit, OnDestroy {
 
   @HostListener('document:click')
   closeDropdowns(): void {
+    this.activeDropdown.set(null);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKeyDown(): void {
     this.activeDropdown.set(null);
   }
 
@@ -1039,7 +1045,8 @@ export class Usuarios implements OnInit, OnDestroy {
       'analytics': 'icon-camara',
       'schedules': 'icon-horarios',
       'lists': 'icon-listas',
-      'list_details': 'icon-listas'
+      'list_details': 'icon-listas',
+      'system_parameters': 'icon-settings'
     };
     return icons[resource] || 'icon-usuarios';
   }
@@ -1047,14 +1054,15 @@ export class Usuarios implements OnInit, OnDestroy {
   getResourceColor(resource: string): string {
     const colors: Record<string, string> = {
       'dashboard': '#0ea5e9',
-      'users': '#0d6efd',
+      'users': '#3b82f6',
       'roles': '#4f46e5',
       'hosts': '#10b981',
       'cameras': '#8b5cf6',
       'analytics': '#d946ef',
       'schedules': '#f59e0b',
       'lists': '#ec4899',
-      'list_details': '#f43f5e'
+      'list_details': '#f43f5e',
+      'system_parameters': '#6366f1'
     };
     return colors[resource] || '#64748b';
   }

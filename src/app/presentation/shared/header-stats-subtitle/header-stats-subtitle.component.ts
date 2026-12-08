@@ -199,4 +199,9 @@ export class HeaderStatsSubtitleComponent {
   onDocumentClick(): void {
     this.activePopover.set(null);
   }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.activePopover.set(null);
+  }
 }

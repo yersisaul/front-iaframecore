@@ -39,6 +39,10 @@ import { IReportTypeRepository } from './core/domain/repositories/report-type.re
 import { ReportTypeHttpRepository } from './data/repositories/report-type-http.repository';
 import { ISceneRuleRepository } from './core/domain/repositories/scene-rule.repository';
 import { SceneRuleHttpRepository } from './data/repositories/scene-rule-http.repository';
+import { ISystemParametersRepository } from './core/domain/repositories/system-parameters.repository';
+import { SystemParametersHttpRepository } from './data/repositories/system-parameters-http.repository';
+import { IHostEnrollmentRepository } from './core/domain/repositories/host-enrollment.repository';
+import { HostEnrollmentHttpRepository } from './data/repositories/host-enrollment-http.repository';
 
 export function initializeApp(authService: AuthService) {
   return () => authService.checkSession();
@@ -81,7 +85,9 @@ export const appConfig: ApplicationConfig = {
     { provide: IReliabilityAlertRepository, useClass: ReliabilityAlertHttpRepository },
     { provide: IReliabilityCommandRepository, useClass: ReliabilityCommandHttpRepository },
     { provide: IReportTypeRepository, useClass: ReportTypeHttpRepository },
-    { provide: ISceneRuleRepository, useClass: SceneRuleHttpRepository }
+    { provide: ISceneRuleRepository, useClass: SceneRuleHttpRepository },
+    { provide: ISystemParametersRepository, useClass: SystemParametersHttpRepository },
+    { provide: IHostEnrollmentRepository, useClass: HostEnrollmentHttpRepository }
   ]
 };
 

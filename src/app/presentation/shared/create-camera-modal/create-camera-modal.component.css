@@ -42,7 +42,7 @@
 }
 
 :host-context([data-bs-theme="dark"]) .modal-premium-card.create-camera-card {
-  background: var(--card, #13171f);
+  background: var(--card, var(--surface-1, #171717));
   border-color: rgba(255, 255, 255, 0.09);
   box-shadow: 0 1.5rem 3.75rem -0.9375rem rgba(0, 0, 0, 0.75), 0 0 0 0.0625rem rgba(255, 255, 255, 0.05);
   color: #ffffff;
@@ -603,23 +603,23 @@ input[type="number"] {
 
 /* Botón Confirmar / Crear Cámara del Modal */
 .btn-modal-confirm {
-  background: var(--primary, #2b7fff) !important;
-  border: 0.0625rem solid var(--primary, #2b7fff) !important;
+  background: var(--primary, #3b82f6) !important;
+  border: 0.0625rem solid var(--primary, #3b82f6) !important;
   color: #ffffff !important;
-  box-shadow: 0 0.25rem 0.875rem rgba(var(--primary-rgb, 43, 127, 255), 0.28) !important;
+  box-shadow: 0 0.25rem 0.875rem rgba(var(--primary-rgb, 59, 130, 246), 0.28) !important;
 }
 
 .btn-modal-confirm:hover:not(:disabled) {
-  background: var(--primary-hover, #155dfc) !important;
-  border-color: var(--primary-hover, #155dfc) !important;
+  background: var(--primary-hover, #2563eb) !important;
+  border-color: var(--primary-hover, #2563eb) !important;
   color: #ffffff !important;
-  box-shadow: 0 0.375rem 1.25rem rgba(var(--primary-rgb, 43, 127, 255), 0.4) !important;
+  box-shadow: 0 0.375rem 1.25rem rgba(var(--primary-rgb, 59, 130, 246), 0.4) !important;
   transform: translateY(-0.0625rem);
 }
 
 .btn-modal-confirm:active:not(:disabled) {
   transform: translateY(0);
-  box-shadow: 0 0.125rem 0.5rem rgba(var(--primary-rgb, 43, 127, 255), 0.25) !important;
+  box-shadow: 0 0.125rem 0.5rem rgba(var(--primary-rgb, 59, 130, 246), 0.25) !important;
 }
 
 .btn-modal-confirm:disabled {

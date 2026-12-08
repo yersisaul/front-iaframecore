@@ -241,7 +241,7 @@
   <ng-container [ngTemplateOutlet]="paramsCard" [ngTemplateOutletContext]="{ $implicit: 'edit' }"></ng-container>
   } @else if (compileResult(); as res) {
   @if (res.estado === 'ok' || (res.estado === 'aclaracion' && res.propuestas.length > 0)) {
-  <div class="form-section-card card p-3 border shadow-sm d-flex flex-column gap-3">
+  <div class="form-section-card section-accent-info card p-3 border shadow-sm d-flex flex-column gap-3">
     <div class="d-flex align-items-center justify-content-between gap-2">
       <div class="d-flex align-items-center gap-2 min-w-0">
         <span class="section-badge-dot bg-info"></span>
@@ -611,10 +611,10 @@
 
 <!-- SECCIONES COMPARTIDAS: HORARIOS PROGRAMADOS Y ACCIONES PROGRAMADAS (ocultas al editar una plantilla guardada) -->
 <div class="d-flex flex-column gap-3" [class.d-none]="!showScheduleAndActions()">
-  <div class="form-section-card card p-3 border shadow-sm">
+  <div class="form-section-card section-accent-purple card p-3 border shadow-sm">
     <div class="d-flex align-items-center justify-content-between mb-3">
       <div class="d-flex align-items-center gap-2">
-        <span class="section-badge-dot bg-warning"></span>
+        <span class="section-badge-dot" style="background-color: #8b5cf6;"></span>
         <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0">
           Horarios Programados
         </label>
@@ -698,7 +698,7 @@
 -->
 <ng-template #paramsCard let-variant>
   @let ids = variant === 'edit' ? 'edit-rule' : variant === 'catalog' ? 'cat-rule' : variant === 'user' ? 'tpl-apply' : 'json-rule';
-  <div class="form-section-card card p-3 border shadow-sm d-flex flex-column gap-2">
+  <div class="form-section-card section-accent-info card p-3 border shadow-sm d-flex flex-column gap-2">
     <div class="d-flex align-items-center gap-2 mb-1" [class.justify-content-between]="variant !== 'user'">
       <div class="d-flex align-items-center gap-2 min-w-0">
         <span class="section-badge-dot bg-info"></span>

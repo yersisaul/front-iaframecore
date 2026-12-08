@@ -23,6 +23,8 @@ export class WebsocketConnectionService {
 
   // Stream expuesto para que los despachadores (handlers) consuman los mensajes del WebSocket
   readonly messages$ = new Subject<any>();
+  // Notifica cada apertura exitosa del canal WebSocket (conexión inicial y reconexiones)
+  readonly connected$ = new Subject<void>();
 
   // Computed que rastrea solo el ID del usuario.
   // Evita reconexiones innecesarias cuando el objeto currentUser se actualiza (ej. al agregar el roleId).
@@ -78,6 +80,7 @@ export class WebsocketConnectionService {
         this.logger.debug('[WebSocket Connection] Conexión abierta');
         this.isConnecting = false;
         this.reconnectDelay = 2000; // Resetear retraso de reintento
+        this.connected$.next();
       };
 
       ws.onmessage = (event) => {

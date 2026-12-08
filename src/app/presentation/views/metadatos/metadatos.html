@@ -4,7 +4,7 @@
     [subtitle]="'Se encontraron <span class=&quot;fw-semibold text-primary&quot;>' + formatTotalRecords(totalRecords()) + '</span> registros en el índice'">
     <ng-container header-actions>
       <!-- Barra de Búsqueda Unificada y Botón de Filtros Agrupados -->
-      <div class="search-filter-group d-flex align-items-center shadow-sm rounded-pill border ps-3 pe-1 py-1">
+      <div class="search-filter-group d-flex align-items-center rounded-pill border">
         <app-search-input [control]="searchControl" placeholder="Buscar metadatos..."
           inputWidth="180px"></app-search-input>
 
@@ -12,7 +12,7 @@
         @if (activeIndex() === 'rostros') {
         <button type="button" class="btn-ghost image-search-btn d-flex align-items-center justify-content-center ms-1"
           (click)="triggerImageUpload()" title="Buscar por imagen" aria-label="Buscar por imagen">
-          <span class="icon-svg icon-camera-photo image-search-icon" style="width: 18px; height: 18px;"></span>
+          <span class="icon-svg icon-camera-photo image-search-icon" style="width: 16px; height: 16px;"></span>
         </button>
         <input type="file" #imageInput class="d-none" accept="image/*" (change)="onImageSelected($event)" />
         }
@@ -28,10 +28,9 @@
       </div>
 
       <!-- Selector de Registros por Página -->
-      <div class="d-flex align-items-center gap-2">
-        <label for="limit-select" class="text-muted small fw-medium mb-0 text-nowrap">Registros por página:</label>
-        <app-custom-select [options]="limitOptions()" [value]="pageSize()" size="sm"
-          (valueChange)="onLimitValueChange($event)">
+      <div class="d-flex align-items-center" title="Registros por página">
+        <app-custom-select inputId="limit-select" ariaLabel="Registros por página" [options]="limitOptions()"
+          [value]="pageSize()" size="sm" labelSuffix=" / pág" (valueChange)="onLimitValueChange($event)">
         </app-custom-select>
       </div>
     </ng-container>
@@ -300,7 +299,9 @@
         <div class="filter-dropdown-menu dropdown-placa p-2" (click)="$event.stopPropagation()">
           <input type="text" class="form-control form-control-sm font-monospace text-uppercase text-center fw-bold"
             style="letter-spacing: 2px;" placeholder="XXX-XXX" maxlength="7"
-            [value]="tempFilters().reconocimiento[0] || ''" (input)="onRealtimePlateInput($event)" />
+            [value]="tempFilters().reconocimiento[0] || ''"
+            (keydown)="onPlateKeyDown($event)"
+            (input)="onRealtimePlateInput($event)" />
         </div>
         }
       </div>
@@ -976,11 +977,11 @@
         }
 
         <!-- Modal Footer Actions -->
-        <div class="d-flex gap-3 pt-3">
-          <button class="btn btn-outline-secondary flex-fill py-2 btn-sm fw-semibold" (click)="closeAddToListModal()">
+        <div class="app-modal-footer-actions">
+          <button type="button" class="app-modal-btn-cancel" (click)="closeAddToListModal()">
             Cancelar
           </button>
-          <button class="btn btn-primary flex-fill py-2 btn-sm fw-semibold" (click)="saveRecordToList()"
+          <button type="button" class="app-modal-btn-primary" (click)="saveRecordToList()"
             [disabled]="!selectedWatchlistId() || (activeIndex() !== 'vehiculos' && !subjectWatchlistName().trim()) || isWatchlistLoading()">
             Agregar a Lista
           </button>

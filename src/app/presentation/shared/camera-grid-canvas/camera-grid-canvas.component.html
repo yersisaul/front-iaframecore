@@ -30,6 +30,7 @@
     (mousedown)="isInteractive && !slot.isEmpty ? onSlotMouseDown(slot, $event, idx) : null"
     (click)="onSlotClick(slot, $event)"
     (dblclick)="onSlotDblClick(slot, $event)"
+    (contextmenu)="onSlotContextMenu(slot, $event)"
     (mouseenter)="isInteractive && !slot.isEmpty ? onSlotMouseEnter(cardEl) : null"
     (mouseleave)="isInteractive && !slot.isEmpty ? onSlotMouseLeave(cardEl) : null">
 
@@ -171,32 +172,71 @@
         }
         }
 
-        <!-- BARRA DE CONTROLES VERTICAL EN HOVER (Premium Action Dock - Solo Monitoreo) -->
+        <!-- BARRA HORIZONTAL ÚNICA FLOTANTE EN HOVER (Acciones + Visualización - Solo Monitoreo) -->
         @if (mode === 'monitoreo' && showCellActions && slot.camera) {
-        <div class="feed-actions-vertical-dock d-flex flex-column align-items-center"
-          (click)="$event.stopPropagation()">
+        <div class="feed-actions-dock" role="toolbar" aria-label="Controles de cámara" (click)="$event.stopPropagation()">
           <!-- Refrescar Flujo de Cámara (WebSocket: camera_stream_refresh) -->
-          <button class="action-dock-btn" (click)="onRefreshCameraStream(slot, $event)"
+          <button type="button" class="action-dock-btn" (click)="onRefreshCameraStream(slot, $event)"
             title="Refrescar flujo de video">
             <span class="icon-svg icon-refresh vms-icon-fluid-xs"></span>
           </button>
 
           <!-- Snapshot -->
-          <button class="action-dock-btn" (click)="onTakeSnapshot(slot, $event)" title="Capturar Fotograma">
+          <button type="button" class="action-dock-btn" (click)="onTakeSnapshot(slot, $event)" title="Capturar Fotograma">
             <span class="icon-svg icon-camara vms-icon-fluid-xs"></span>
           </button>
 
           <!-- Bloquear/Desbloquear Slot -->
-          <button class="action-dock-btn" [class.active-lock]="slot.isLocked" (click)="onToggleLockSlot(slot, $event)"
+          <button type="button" class="action-dock-btn" [class.active-lock]="slot.isLocked" (click)="onToggleLockSlot(slot, $event)"
             [title]="slot.isLocked ? 'Desbloquear cámara' : 'Bloquear cámara'">
             <span class="icon-svg icon-lock vms-icon-fluid-xs"></span>
           </button>
 
           <!-- Quitar Cámara -->
-          <button class="action-dock-btn btn-danger-action"
+          <button type="button" class="action-dock-btn btn-danger-action"
             (click)="onRemoveCameraFromSlot(slot.col, slot.row, $event)" title="Quitar cámara">
             <span class="icon-svg icon-trash vms-icon-fluid-xs"></span>
           </button>
+
+          @if (canEditVisualization) {
+          @let viz = getCameraVisualization(slot.camera);
+          @let vizPending = isCameraVisualizationPending(slot.camera.id);
+          <span class="feed-dock-divider" aria-hidden="true"></span>
+
+          <!-- Configuración (zonas y líneas configuradas) -->
+          <button type="button" class="action-dock-btn btn-viz-configuracion"
+            [class.active-viz-configuracion]="viz.configuracion"
+            [class.is-pending]="vizPending"
+            [disabled]="vizPending"
+            [attr.aria-pressed]="viz.configuracion"
+            (click)="onToggleVisualization(slot, 'configuracion', $event)"
+            [title]="viz.configuracion ? 'Ocultar configuración (zonas y líneas)' : 'Mostrar configuración (zonas y líneas)'">
+            <span class="icon-svg icon-grid vms-icon-fluid-xs"></span>
+          </button>
+
+          <!-- Detecciones (cajas de objetos) -->
+          <button type="button" class="action-dock-btn btn-viz-detecciones"
+            [class.active-viz-detecciones]="viz.detecciones"
+            [class.is-pending]="vizPending"
+            [disabled]="vizPending"
+            [attr.aria-pressed]="viz.detecciones"
+            (click)="onToggleVisualization(slot, 'detecciones', $event)"
+            [title]="viz.detecciones ? 'Ocultar detecciones (cajas)' : 'Mostrar detecciones (cajas)'">
+            <span class="icon-svg icon-box vms-icon-fluid-xs"></span>
+          </button>
+
+          <!-- Escalados (órbitas y márgenes; depende de Detecciones activo) -->
+          <button type="button" class="action-dock-btn btn-viz-escalados"
+            [class.active-viz-escalados]="viz.detecciones && viz.escalados"
+            [class.is-pending]="vizPending"
+            [class.is-disabled]="!viz.detecciones"
+            [disabled]="!viz.detecciones || vizPending"
+            [attr.aria-pressed]="viz.detecciones && viz.escalados"
+            (click)="onToggleVisualization(slot, 'escalados', $event)"
+            [title]="!viz.detecciones ? 'Escalados desactivado (requiere Detecciones activo)' : (viz.escalados ? 'Ocultar escalados (órbitas y márgenes)' : 'Mostrar escalados (órbitas y márgenes)')">
+            <span class="icon-svg icon-target vms-icon-fluid-xs"></span>
+          </button>
+          }
         </div>
         }
       </div>
@@ -220,7 +260,8 @@
   @if (mode === 'monitoreo') {
   @for (dt of draggingDropTargets; track $index) {
   <div class="canvas-drop-ghost-highlight" [style.gridColumn]="dt.col + ' / span ' + dt.spanX"
-    [style.gridRow]="dt.row + ' / span ' + dt.spanY" [class.drop-invalid]="!dt.isValid">
+    [style.gridRow]="dt.row + ' / span ' + dt.spanY" [class.drop-invalid]="!dt.isValid"
+    [class.drop-swap]="dt.isSwap">
   </div>
   }
   }

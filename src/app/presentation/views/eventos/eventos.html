@@ -4,7 +4,7 @@
     [subtitle]="'Se encontraron <span class=&quot;fw-semibold text-primary&quot;>' + formatTotalRecords(totalRecords()) + '</span> eventos registrados en el sistema.'">
     <ng-container header-actions>
       <!-- Search and Page Size Selector -->
-      <div class="search-filter-group d-flex align-items-center shadow-sm rounded-pill border ps-3 pe-1 py-1">
+      <div class="search-filter-group d-flex align-items-center rounded-pill border">
         <app-search-input [control]="searchControl" placeholder="Buscar eventos..."
           inputWidth="180px"></app-search-input>
 
@@ -19,10 +19,9 @@
       </div>
 
       <!-- Selector de Registros por Página -->
-      <div class="d-flex align-items-center gap-2">
-        <label for="limit-select" class="text-muted small fw-medium mb-0 text-nowrap">Registros por página:</label>
-        <app-custom-select [options]="limitOptions()" [value]="pageSize()" size="sm"
-          (valueChange)="onLimitValueChange($event)">
+      <div class="d-flex align-items-center" title="Registros por página">
+        <app-custom-select inputId="limit-select" ariaLabel="Registros por página" [options]="limitOptions()"
+          [value]="pageSize()" size="sm" labelSuffix=" / pág" (valueChange)="onLimitValueChange($event)">
         </app-custom-select>
       </div>
     </ng-container>
@@ -451,11 +450,11 @@
       <div class="app-alert is-info mb-3 animation-fade-in" role="status">
         <span class="icon-svg icon-activity app-alert-icon animate-pulse" aria-hidden="true"></span>
         <span class="app-alert-text fw-semibold">
-            @if (hasActiveFilters()) {
-            Hay {{ bufferedEvents().length }} nuevo(s) evento(s) que coinciden con tus filtros activos.
-            } @else {
-            Hay {{ bufferedEvents().length }} nuevo(s) evento(s) disponible(s).
-            }
+          @if (hasActiveFilters()) {
+          Hay {{ bufferedEvents().length }} nuevo(s) evento(s) que coinciden con tus filtros activos.
+          } @else {
+          Hay {{ bufferedEvents().length }} nuevo(s) evento(s) disponible(s).
+          }
         </span>
         <div class="app-alert-actions">
           <button type="button" class="app-alert-action" (click)="applyBufferedEvents()">Ver nuevos eventos</button>
@@ -483,12 +482,11 @@
           <!-- Thumbnail Image -->
           @let rawImgTarget = record.imgMinioObjectName || record.urlImg;
           @let resolvedImgUrl = rawImgTarget ? (rawImgTarget | mediaUrl | async) : null;
-          <div class="card-img-wrapper position-relative bg-dark d-flex align-items-center justify-content-center is-clickable"
+          <div
+            class="card-img-wrapper position-relative bg-dark d-flex align-items-center justify-content-center is-clickable"
             [class.is-expand-hovered]="hoveredExpandCardId() === record.id"
-            (mouseenter)="onExpandAreaMouseEnter(record.id)"
-            (mouseleave)="onExpandAreaMouseLeave(record.id)"
-            (click)="openImageDetailsModal(record)"
-            [attr.data-img-url]="resolvedImgUrl || 'SIN_URL_RESUELTA'"
+            (mouseenter)="onExpandAreaMouseEnter(record.id)" (mouseleave)="onExpandAreaMouseLeave(record.id)"
+            (click)="openImageDetailsModal(record)" [attr.data-img-url]="resolvedImgUrl || 'SIN_URL_RESUELTA'"
             [attr.data-minio-object]="record.imgMinioObjectName || 'SIN_OBJETO_MINIO'"
             [attr.data-raw-src]="rawImgTarget || 'NULL'">
             <!-- Fallback placeholder (visible if no image or if image fails 404) -->

@@ -42,8 +42,8 @@
 
     <!-- Ranura para Fila 2 (Búsqueda + Filtros) solo para la pestaña Usuarios -->
     @if (activeTab() === 'usuarios') {
-    <div header-bottom class="header-row-bottom d-flex align-items-center gap-3 mt-4">
-      <div class="search-filter-group d-flex align-items-center shadow-sm rounded-pill border ps-3 pe-1 py-1">
+    <div header-bottom class="header-row-bottom d-flex align-items-center flex-wrap gap-3 mt-4">
+      <div class="search-filter-group d-flex align-items-center rounded-pill border">
         <app-search-input [control]="searchControl" placeholder="Buscar usuario..."></app-search-input>
         <button class="btn-ghost filter-toggle-btn d-flex align-items-center justify-content-center ms-2 flex-shrink-0"
           (click)="toggleFiltersVisibility($event)" [class.active]="hasActiveFilters()" [class.open]="showFilters()"
@@ -521,11 +521,11 @@
         </div>
         }
 
-        <div class="modal-premium-actions">
-          <button type="button" class="btn-premium-cancel" (click)="closeEditModal()" [disabled]="isSaving()">
+        <div class="app-modal-footer-actions">
+          <button type="button" class="app-modal-btn-cancel" (click)="closeEditModal()" [disabled]="isSaving()">
             Cancelar
           </button>
-          <button type="submit" class="btn-premium-confirm-edit" [disabled]="editForm.invalid || isSaving()">
+          <button type="submit" class="app-modal-btn-primary" [disabled]="editForm.invalid || isSaving()">
             @if (isSaving()) {
             <span class="premium-button-spinner"></span>
             <span>Guardando...</span>
@@ -629,11 +629,11 @@
         </div>
         }
 
-        <div class="modal-premium-actions">
-          <button type="button" class="btn-premium-cancel" (click)="closePasswordModal()" [disabled]="isSaving()">
+        <div class="app-modal-footer-actions">
+          <button type="button" class="app-modal-btn-cancel" (click)="closePasswordModal()" [disabled]="isSaving()">
             Cancelar
           </button>
-          <button type="submit" class="btn-premium-confirm-password" [disabled]="passwordForm.invalid || isSaving()">
+          <button type="submit" class="app-modal-btn-primary is-purple" [disabled]="passwordForm.invalid || isSaving()">
             @if (isSaving()) {
             <span class="premium-button-spinner"></span>
             <span>Actualizando...</span>
@@ -755,11 +755,12 @@
         </div>
         }
 
-        <div class="modal-premium-actions">
-          <button type="button" class="btn-premium-cancel" (click)="closeRegisterModal()" [disabled]="isSaving()">
+        <div class="app-modal-footer-actions">
+          <button type="button" class="app-modal-btn-cancel" (click)="closeRegisterModal()" [disabled]="isSaving()">
             Cancelar
           </button>
-          <button type="submit" class="btn-premium-confirm-register" [disabled]="registerForm.invalid || isSaving()">
+          <button type="submit" class="app-modal-btn-primary is-success"
+            [disabled]="registerForm.invalid || isSaving()">
             @if (isSaving()) {
             <span class="premium-button-spinner"></span>
             <span>Registrando...</span>
@@ -782,7 +783,7 @@
       <div class="modal-premium-header d-flex align-items-center justify-content-between mb-4">
         <div class="d-flex align-items-center gap-3">
           <div class="modal-header-icon-wrap icon-edit-theme"
-            style="background: rgba(13, 110, 253, 0.1) !important; color: var(--primary) !important;">
+            style="background: rgba(59, 130, 246, 0.1) !important; color: var(--primary) !important;">
             <span class="icon-svg icon-lock"
               style="width: 22px; height: 22px; background-color: var(--primary);"></span>
           </div>
@@ -830,11 +831,11 @@
         </div>
         }
 
-        <div class="modal-premium-actions">
-          <button type="button" class="btn-premium-cancel" (click)="closeCreateRoleModal()" [disabled]="isSaving()">
+        <div class="app-modal-footer-actions">
+          <button type="button" class="app-modal-btn-cancel" (click)="closeCreateRoleModal()" [disabled]="isSaving()">
             Cancelar
           </button>
-          <button type="submit" class="btn-premium-confirm-edit" [disabled]="createRoleForm.invalid || isSaving()">
+          <button type="submit" class="app-modal-btn-primary" [disabled]="createRoleForm.invalid || isSaving()">
             @if (isSaving()) {
             <span class="premium-button-spinner"></span>
             <span>Creando...</span>

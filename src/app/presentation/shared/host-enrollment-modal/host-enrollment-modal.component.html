@@ -1,0 +1,532 @@
+@if (show) {
+<div class="enrollment-modal-overlay" (mousedown)="onBackdropMouseDown($event)" (mouseup)="onBackdropMouseUp($event)">
+  <div class="enrollment-modal-card shadow-lg border" role="dialog" aria-modal="true"
+    aria-labelledby="host-enrollment-modal-title" (click)="$event.stopPropagation()">
+
+    <!-- Header -->
+    <div class="enrollment-modal-header">
+      <div class="d-flex align-items-center gap-3 min-w-0">
+        <div class="enrollment-header-icon">
+          <span class="icon-svg icon-shield" style="width: 20px; height: 20px;"></span>
+        </div>
+        <div class="min-w-0">
+          <h5 id="host-enrollment-modal-title" class="enrollment-modal-title">Enrolamiento y Licencias de Hosts</h5>
+          <p class="enrollment-modal-subtitle">
+            Administra tokens de auto-registro y activa licencias firmadas por hardware.
+          </p>
+        </div>
+      </div>
+
+      <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <button type="button" class="btn-header-secondary btn-sm-pill" (click)="refreshCurrentTab()"
+          [disabled]="activeTab() === 'tokens' ? enrollmentService.isLoadingTokens() : enrollmentService.isLoadingRequests()"
+          title="Actualizar listado">
+          <span class="icon-svg icon-refresh"
+            [class.spin-icon]="activeTab() === 'tokens' ? enrollmentService.isLoadingTokens() : enrollmentService.isLoadingRequests()"
+            style="width: 14px; height: 14px;"></span>
+          <span class="d-none d-sm-inline">Actualizar</span>
+        </button>
+        @if (activeTab() === 'tokens' && canUpdate()) {
+        <button type="button" class="btn-header-primary btn-sm-pill" [disabled]="showCreateTokenForm()"
+          (click)="openCreateTokenForm()">
+          <span class="icon-svg icon-plus" style="width: 13px; height: 13px;"></span>
+          <span>Nuevo Token</span>
+        </button>
+        }
+      </div>
+    </div>
+
+    <!-- Segmented Tabs Pill (homologado con Nodos Migración y Selección de Cámaras) -->
+    <div class="modal-tabs-pill my-3" role="tablist" aria-label="Gestión de enrolamiento y licencias">
+      <button type="button" role="tab" class="btn-premium-tab" [class.active]="activeTab() === 'tokens'"
+        [attr.aria-selected]="activeTab() === 'tokens'" (click)="setTab('tokens')">
+        <span class="icon-svg icon-fingerprint me-2" style="width: 14px; height: 14px;"></span>
+        <span>Tokens de Enrolamiento</span>
+      </button>
+      <button type="button" role="tab" class="btn-premium-tab" [class.active]="activeTab() === 'requests'"
+        [attr.aria-selected]="activeTab() === 'requests'" (click)="setTab('requests')">
+        <span class="icon-svg icon-shield me-2" style="width: 14px; height: 14px;"></span>
+        <span>Solicitudes de Licencia</span>
+      </button>
+    </div>
+
+    <!-- Body con altura estable -->
+    <div class="enrollment-modal-body">
+
+      <!-- ════════════════════ TAB 1: TOKENS DE ENROLAMIENTO ════════════════════ -->
+      @if (activeTab() === 'tokens') {
+      <div class="enrollment-tab-pane section-accent-primary">
+
+        <!-- Controls Toolbar -->
+        <div class="enrollment-toolbar mb-3">
+          <div class="modal-search-wrapper flex-grow-1">
+            <span class="icon-svg icon-search me-2 text-muted" style="width: 14px; height: 14px; opacity: 0.55;"></span>
+            <input #tokenSearchInput type="text" class="modal-search-input"
+              placeholder="Buscar token por descripción, rol o creador..." [value]="tokenSearchQuery()"
+              (input)="tokenSearchQuery.set(tokenSearchInput.value)" />
+            @if (tokenSearchQuery()) {
+            <button type="button" class="btn-clear-search"
+              (click)="tokenSearchInput.value = ''; tokenSearchQuery.set('')" aria-label="Limpiar búsqueda">
+              <span class="icon-svg icon-close" style="width: 11px; height: 11px;"></span>
+            </button>
+            }
+          </div>
+
+          @let tCounts = tokenStatusCounts();
+          <div class="status-pills-filter" role="group" aria-label="Filtrar tokens por estado">
+            <button type="button" class="status-pill-btn" [class.active]="tokenStatusFilter() === 'all'"
+              (click)="tokenStatusFilter.set('all')">
+              <span>Todos</span>
+              <span class="status-pill-count">{{ tCounts.all }}</span>
+            </button>
+            <button type="button" class="status-pill-btn" [class.active]="tokenStatusFilter() === 'active'"
+              (click)="tokenStatusFilter.set('active')">
+              <span class="filter-status-dot is-active" aria-hidden="true"></span>
+              <span>Activos</span>
+              <span class="status-pill-count">{{ tCounts.active }}</span>
+            </button>
+            <button type="button" class="status-pill-btn" [class.active]="tokenStatusFilter() === 'inactive'"
+              (click)="tokenStatusFilter.set('inactive')">
+              <span class="filter-status-dot is-inactive" aria-hidden="true"></span>
+              <span>Inactivos</span>
+              <span class="status-pill-count">{{ tCounts.inactive }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Creation Form -->
+        @if (showCreateTokenForm() && canUpdate()) {
+        <form [formGroup]="tokenForm" (ngSubmit)="submitCreateToken()" class="create-token-card mb-3" novalidate>
+          <div class="create-token-header">
+            <span class="create-token-header-title">Creación de token</span>
+            <div class="create-token-header-actions">
+              <button type="button" class="btn-enroll-cancel btn-enroll-header-btn" (click)="cancelCreateToken()"
+                [disabled]="enrollmentService.isCreatingToken()">
+                Cancelar
+              </button>
+              <button type="submit" class="btn-enroll-primary btn-enroll-header-btn"
+                [disabled]="tokenForm.invalid || enrollmentService.isCreatingToken()">
+                @if (enrollmentService.isCreatingToken()) {
+                <span class="enroll-spinner"></span>
+                <span>Generando...</span>
+                } @else {
+                <span class="icon-svg icon-plus"
+                  style="width: 12px; height: 12px; background-color: currentColor;"></span>
+                <span>Generar Token</span>
+                }
+              </button>
+            </div>
+          </div>
+
+          <div class="create-token-fields-row mt-2">
+            <div class="create-token-field is-desc">
+              <label for="enroll-token-desc"
+                class="form-label enrollment-field-label d-flex justify-content-between align-items-center w-100">
+                <span>Descripción del host / sede</span>
+                <span class="desc-char-counter font-monospace">
+                  {{ tokenForm.controls.descripcion.value.length || 0 }}/{{ constraints.descripcionMaxLength }}
+                </span>
+              </label>
+              <input id="enroll-token-desc" type="text" class="form-control enrollment-text-input"
+                formControlName="descripcion" [attr.maxlength]="constraints.descripcionMaxLength"
+                placeholder="Ej. Servidor analítica sede norte" />
+              @if (tokenForm.controls.descripcion.touched && tokenForm.controls.descripcion.invalid) {
+              <div class="field-error-text">Ingresa una descripción entre 1 y 120 caracteres.</div>
+              }
+            </div>
+
+            <div class="create-token-field is-role">
+              <label for="enroll-token-role" class="form-label enrollment-field-label"
+                title="Nivel de permisos asignado al host al completar el enrolamiento">
+                Rol del host
+              </label>
+              <app-custom-select inputId="enroll-token-role" ariaLabel="Rol con el que queda el host" variant="field"
+                [options]="roleOptions" formControlName="rol">
+              </app-custom-select>
+            </div>
+
+            <div class="create-token-field is-ttl">
+              <label for="enroll-token-ttl" class="form-label enrollment-field-label"
+                [title]="'Tiempo de validez del token para nuevos enrolamientos (min: ' + constraints.ttlHorasMin + ' h - max: ' + constraints.ttlHorasMax + ' h)'">
+                Vigencia
+              </label>
+              <app-metric-input inputId="enroll-token-ttl" unit="h" [min]="constraints.ttlHorasMin"
+                [max]="constraints.ttlHorasMax" [step]="1" formControlName="ttl_horas"
+                [invalid]="tokenForm.controls.ttl_horas.touched && tokenForm.controls.ttl_horas.invalid">
+              </app-metric-input>
+            </div>
+
+            <div class="create-token-field is-uses">
+              <label for="enroll-token-uses" class="form-label enrollment-field-label"
+                [title]="'Equipos distintos que pueden usar este token; re-registrar un host existente no consume usos (min: ' + constraints.maxUsosMin + ' equipo - max: ' + constraints.maxUsosMax + ' equipos)'">
+                Máx. usos
+              </label>
+              <app-metric-input inputId="enroll-token-uses" unit="usos" [min]="constraints.maxUsosMin"
+                [max]="constraints.maxUsosMax" [step]="1" formControlName="max_usos"
+                [invalid]="tokenForm.controls.max_usos.touched && tokenForm.controls.max_usos.invalid">
+              </app-metric-input>
+            </div>
+          </div>
+
+          @if (createTokenError(); as createErr) {
+          <div class="field-error-text mt-2" role="alert">{{ createErr }}</div>
+          }
+        </form>
+        }
+
+        <!-- Token List -->
+        <div class="enrollment-list-scroll custom-scrollbar">
+          @if (enrollmentService.isLoadingTokens() && enrollmentService.tokens().length === 0) {
+          <div class="enrollment-empty-state">
+            <div class="spinner-border text-primary" role="status">
+              <span class="visually-hidden">Cargando tokens...</span>
+            </div>
+          </div>
+          } @else {
+          @for (token of filteredTokens(); track token.token_id) {
+          @let lifecycle = getTokenLifecycle(token);
+          @let tokenSecret = createdTokenSecrets()[token.token_id];
+          <div class="enrollment-item-card is-token-card" [class.is-inactive]="lifecycle !== 'active'">
+            <div class="token-card-shell">
+              <span class="card-status-dot flex-shrink-0" [class]="'card-status-dot flex-shrink-0 is-' + lifecycle"
+                [title]="getTokenLifecycleLabel(lifecycle)"
+                [attr.aria-label]="'Estado: ' + getTokenLifecycleLabel(lifecycle)"></span>
+
+              <div class="token-card-content min-w-0">
+                <div class="token-card-headline">
+                  <span class="enrollment-item-title text-truncate" [title]="token.descripcion">{{ token.descripcion
+                    }}</span>
+                  <span class="usage-badge-pill font-monospace flex-shrink-0"
+                    title="Usos registrados sobre el máximo permitido">
+                    {{ token.uses }}/{{ token.max_uses }} usos
+                  </span>
+                  <span class="role-chip font-monospace flex-shrink-0"
+                    [class]="'role-chip font-monospace flex-shrink-0 is-role-' + token.rol.toLowerCase()">
+                    {{ token.rol }}
+                  </span>
+                </div>
+
+                <div class="token-card-metrics">
+                  <span class="meta-stat">
+                    <span class="meta-k">Creado por</span>
+                    <strong>{{ token.created_by }}</strong>
+                  </span>
+                  <span class="meta-stat">
+                    <span class="meta-k">Fecha</span>
+                    <span class="font-monospace">{{ token.created_at | date:'dd/MM/yy HH:mm' }}</span>
+                  </span>
+                  <span class="meta-stat">
+                    <span class="meta-k">Expira</span>
+                    <span class="font-monospace">{{ token.expires_at | date:'dd/MM/yy HH:mm' }}</span>
+                  </span>
+                  @if (token.last_used_at) {
+                  <span class="meta-stat">
+                    <span class="meta-k">Último uso</span>
+                    <span class="font-monospace">{{ token.last_used_at | date:'dd/MM/yy HH:mm' }}</span>
+                  </span>
+                  }
+                </div>
+
+                @if (lifecycle === 'active' && tokenSecret) {
+                <div class="token-secret-section">
+                  <div class="token-secret-notice">
+                    <span class="icon-svg icon-warning token-notice-icon flex-shrink-0" aria-hidden="true"></span>
+                    <p class="token-secret-warning mb-0">
+                      <strong class="token-notice-lead">Guárdalo ahora:</strong> por seguridad no se volverá a mostrar al cerrar. Configúralo en el <code class="token-env-chip">.env</code> del host para auto-enrolarlo al iniciar.
+                    </p>
+                  </div>
+                  <div class="token-secret-row">
+                    <code class="token-secret-badge font-monospace"
+                      [title]="'IAFRAME_ENROLLMENT_TOKEN = ' + tokenSecret">
+                      IAFRAME_ENROLLMENT_TOKEN = {{ tokenSecret }}
+                    </code>
+                    <div class="token-secret-actions flex-shrink-0">
+                      <button type="button" class="btn-token-action is-emerald"
+                        (click)="copyCreatedTokenSecret(token.token_id, 'token')" title="Copiar token de enrolamiento">
+                        <span class="icon-svg"
+                          [ngClass]="isSecretCopied(token.token_id, 'token') ? 'icon-check' : 'icon-copy'"
+                          style="width: 12px; height: 12px;"></span>
+                        <span>{{ isSecretCopied(token.token_id, 'token') ? 'Copiado' : 'Copiar token' }}</span>
+                      </button>
+                      <button type="button" class="btn-token-action"
+                        (click)="copyCreatedTokenSecret(token.token_id, 'env')"
+                        title="Copiar variable IAFRAME_ENROLLMENT_TOKEN = ...">
+                        <span class="icon-svg"
+                          [ngClass]="isSecretCopied(token.token_id, 'env') ? 'icon-check' : 'icon-copy'"
+                          style="width: 12px; height: 12px;"></span>
+                        <span>{{ isSecretCopied(token.token_id, 'env') ? 'Copiado' : 'Copiar .env' }}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                }
+
+                @if (tokenActionErrors()[token.token_id]; as tokErr) {
+                <div class="field-error-text mt-1" role="alert">{{ tokErr }}</div>
+                }
+              </div>
+
+              @if (canUpdate() && lifecycle === 'active') {
+              <button type="button" class="btn-token-trash icon-svg icon-trash flex-shrink-0"
+                (click)="openRevokeModal(token)" [disabled]="isRevokingToken(token.token_id)"
+                [title]="isRevokingToken(token.token_id) ? 'Revocando token...' : 'Revocar token'"
+                aria-label="Revocar token">
+              </button>
+              } @else {
+              <span class="token-trash-spacer flex-shrink-0" aria-hidden="true"></span>
+              }
+            </div>
+          </div>
+          } @empty {
+          <div class="enrollment-empty-state">
+            <span class="icon-svg icon-fingerprint mb-2" style="width: 28px; height: 28px; opacity: 0.45;"></span>
+            @if (tokensLoadError(); as tokLoadErr) {
+            <span class="fw-semibold text-danger">{{ tokLoadErr }}</span>
+            } @else {
+            <span class="fw-semibold">No hay tokens registrados</span>
+            <span class="text-muted small">
+              @if (canUpdate()) {
+              Crea un token para enrolar un nuevo servidor sin credenciales de usuario.
+              } @else {
+              No existen tokens con los filtros actuales.
+              }
+            </span>
+            }
+          </div>
+          }
+          }
+        </div>
+      </div>
+      }
+
+      <!-- ════════════════════ TAB 2: SOLICITUDES DE LICENCIA ════════════════════ -->
+      @if (activeTab() === 'requests') {
+      <div class="enrollment-tab-pane section-accent-purple">
+
+        <!-- Controls Toolbar -->
+        <div class="enrollment-toolbar mb-3">
+          <div class="modal-search-wrapper flex-grow-1">
+            <span class="icon-svg icon-search me-2 text-muted" style="width: 14px; height: 14px; opacity: 0.55;"></span>
+            <input #reqSearchInput type="text" class="modal-search-input"
+              placeholder="Buscar por hostname, fingerprint o usuario..." [value]="requestSearchQuery()"
+              (input)="requestSearchQuery.set(reqSearchInput.value)" />
+            @if (requestSearchQuery()) {
+            <button type="button" class="btn-clear-search"
+              (click)="reqSearchInput.value = ''; requestSearchQuery.set('')" aria-label="Limpiar búsqueda">
+              <span class="icon-svg icon-close" style="width: 11px; height: 11px;"></span>
+            </button>
+            }
+          </div>
+
+          @let rCounts = requestStatusCounts();
+          <div class="status-pills-filter" role="group" aria-label="Filtrar solicitudes por estado">
+            <button type="button" class="status-pill-btn" [class.active]="requestStatusFilter() === 'all'"
+              (click)="requestStatusFilter.set('all')">
+              <span>Todas</span>
+              <span class="status-pill-count">{{ rCounts.all }}</span>
+            </button>
+            <button type="button" class="status-pill-btn" [class.active]="requestStatusFilter() === 'pending'"
+              (click)="requestStatusFilter.set('pending')">
+              <span class="filter-status-dot is-req-pending" aria-hidden="true"></span>
+              <span>Pendientes</span>
+              <span class="status-pill-count">{{ rCounts.pending }}</span>
+            </button>
+            <button type="button" class="status-pill-btn" [class.active]="requestStatusFilter() === 'issued'"
+              (click)="requestStatusFilter.set('issued')">
+              <span class="filter-status-dot is-req-issued" aria-hidden="true"></span>
+              <span>Emitidas</span>
+              <span class="status-pill-count">{{ rCounts.issued }}</span>
+            </button>
+            <button type="button" class="status-pill-btn" [class.active]="requestStatusFilter() === 'activated'"
+              (click)="requestStatusFilter.set('activated')">
+              <span class="filter-status-dot is-req-activated" aria-hidden="true"></span>
+              <span>Activadas</span>
+              <span class="status-pill-count">{{ rCounts.activated }}</span>
+            </button>
+            <button type="button" class="status-pill-btn" [class.active]="requestStatusFilter() === 'rejected'"
+              (click)="requestStatusFilter.set('rejected')">
+              <span class="filter-status-dot is-req-rejected" aria-hidden="true"></span>
+              <span>Rechazadas</span>
+              <span class="status-pill-count">{{ rCounts.rejected }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Requests List -->
+        <div class="enrollment-list-scroll custom-scrollbar">
+          @if (enrollmentService.isLoadingRequests() && enrollmentService.activationRequests().length === 0) {
+          <div class="enrollment-empty-state">
+            <div class="spinner-border text-primary" role="status">
+              <span class="visually-hidden">Cargando solicitudes...</span>
+            </div>
+          </div>
+          } @else {
+          @for (req of filteredRequests(); track req.request_id) {
+          <div class="enrollment-item-card is-request-card">
+            <div class="request-card-row">
+              <span class="card-status-dot flex-shrink-0" [class]="'card-status-dot flex-shrink-0 is-req-' + req.status"
+                [title]="getRequestStatusLabel(req.status)"
+                [attr.aria-label]="'Estado: ' + getRequestStatusLabel(req.status)"></span>
+
+              <div class="token-card-main min-w-0">
+                <div class="token-card-headline">
+                  <span class="enrollment-item-title text-truncate" [title]="req.hostname">{{ req.hostname }}</span>
+                  <button type="button" class="btn-copy-fp font-monospace flex-shrink-0" (click)="copyFingerprint(req)"
+                    title="Copiar fingerprint de hardware">
+                    <span>{{ req.fingerprint }}</span>
+                    <span class="icon-svg"
+                      [ngClass]="copiedFingerprintId() === req.request_id ? 'icon-check' : 'icon-copy'"
+                      style="width: 11px; height: 11px;"></span>
+                    @if (copiedFingerprintId() === req.request_id) {
+                    <span class="copied-inline-tag">¡Copiado!</span>
+                    }
+                  </button>
+                </div>
+
+                <div class="token-card-metrics">
+                  <span class="meta-stat">
+                    <span class="meta-k">Solicitada</span>
+                    <span class="font-monospace">{{ req.created_at | date:'dd/MM/yy HH:mm' }}</span>
+                  </span>
+                  <span class="meta-stat">
+                    <span class="meta-k">Actualizada</span>
+                    <span class="font-monospace">{{ req.updated_at | date:'dd/MM/yy HH:mm' }}</span>
+                  </span>
+                  @if (req.issued_by) {
+                  <span class="meta-stat">
+                    <span class="meta-k">Emitida por</span>
+                    <strong>{{ req.issued_by }}</strong>
+                  </span>
+                  }
+                </div>
+              </div>
+
+              <div class="request-card-actions flex-shrink-0">
+                <button type="button" class="btn-token-action" (click)="downloadActivationRequest(req)"
+                  title="Descargar archivo solicitud_licencia.json para enviar al fabricante">
+                  <span class="icon-svg icon-download" style="width: 12px; height: 12px;"></span>
+                  <span>Descargar JSON</span>
+                </button>
+
+                @if (canUpdate()) {
+                <button type="button" class="btn-token-action is-purple" (click)="toggleLicensePanel(req)"
+                  [disabled]="isUploadingRequest(req.request_id)">
+                  <span class="icon-svg icon-upload" style="width: 12px; height: 12px;"></span>
+                  <span>{{ activeUploadRequestId() === req.request_id ? 'Cerrar panel' : 'Subir licencia' }}</span>
+                </button>
+                }
+
+                @if (canDelete()) {
+                <button type="button" class="btn-token-trash icon-svg icon-trash flex-shrink-0"
+                  (click)="openDeleteRequestModal(req)" [disabled]="isDeletingRequest(req.request_id)"
+                  title="Eliminar solicitud" aria-label="Eliminar solicitud">
+                </button>
+                }
+              </div>
+            </div>
+
+            @if (req.status === 'rejected' && req.motivo) {
+            <div class="field-error-text mt-1" role="alert">
+              <strong>Motivo del rechazo:</strong> {{ req.motivo }}
+            </div>
+            }
+
+            @if (requestActionErrors()[req.request_id]; as reqErr) {
+            <div class="field-error-text mt-2" role="alert">{{ reqErr }}</div>
+            }
+
+            <!-- Inline License Upload Panel -->
+            @if (activeUploadRequestId() === req.request_id && canUpdate()) {
+            <div class="license-upload-panel mt-3">
+              <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                <div class="min-w-0">
+                  <strong class="d-block" style="font-size: 0.82rem;">Cargar licencia firmada (Licencia.lic)</strong>
+                  <span class="text-muted" style="font-size: 0.74rem;">
+                    Selecciona el archivo entregado por el fabricante o pega su JSON con <code>licencia</code> y
+                    <code>firma</code>.
+                  </span>
+                </div>
+                <div class="app-modal-header-actions">
+                  <button type="button" class="app-modal-btn-cancel" (click)="closeLicensePanel()"
+                    [disabled]="isUploadingRequest(req.request_id)">
+                    Cancelar
+                  </button>
+                  <button type="button" class="app-modal-btn-primary is-purple" (click)="submitUploadLicense(req)"
+                    [disabled]="!parsedLicensePayload() || isUploadingRequest(req.request_id)">
+                    @if (isUploadingRequest(req.request_id)) {
+                    <span class="enroll-spinner"></span>
+                    <span>Aplicando licencia...</span>
+                    } @else {
+                    <span>Aplicar licencia</span>
+                    }
+                  </button>
+                </div>
+              </div>
+
+              <div class="mb-2">
+                <label class="btn-file-picker">
+                  <span class="icon-svg icon-folder" style="width: 13px; height: 13px;"></span>
+                  <span>{{ licenseFileName() || 'Seleccionar .lic / .json' }}</span>
+                  <input type="file" accept=".lic,.json,application/json" hidden
+                    (change)="onLicenseFileSelected($event)" />
+                </label>
+              </div>
+
+              <textarea #licText class="license-json-textarea font-monospace" rows="4"
+                placeholder='{ "licencia": { "tipo": "...", "emision": "...", "expiracion": "...", "hardware": { ... } }, "firma": "..." }'
+                [value]="licenseRawText()" (input)="onLicenseTextInput(licText.value)"></textarea>
+
+              @if (licenseValidationError(); as licErr) {
+              <div class="field-error-text mt-1">{{ licErr }}</div>
+              }
+
+              @if (parsedLicensePayload(); as parsed) {
+              <div class="license-preview-summary mt-2">
+                @for (item of getLicenseMetadataSummary(parsed); track item.label) {
+                <span class="license-summary-chip">
+                  <span class="summary-k">{{ item.label }}:</span>
+                  <span class="summary-v font-monospace">{{ item.value }}</span>
+                </span>
+                }
+              </div>
+              }
+            </div>
+            }
+          </div>
+          } @empty {
+          <div class="enrollment-empty-state">
+            <span class="icon-svg icon-shield mb-2" style="width: 28px; height: 28px; opacity: 0.45;"></span>
+            @if (requestsLoadError(); as reqLoadErr) {
+            <span class="fw-semibold text-danger">{{ reqLoadErr }}</span>
+            } @else {
+            <span class="fw-semibold">Sin solicitudes de licencia</span>
+            <span class="text-muted small">
+              Los hosts sin licencia válida aparecerán aquí automáticamente al iniciar.
+            </span>
+            }
+          </div>
+          }
+          }
+        </div>
+      </div>
+      }
+    </div>
+  </div>
+</div>
+
+<!-- Confirmación para Revocar Token -->
+<app-confirm-delete-modal [show]="!!tokenToRevoke()" title="Revocar token de enrolamiento"
+  [itemName]="tokenToRevoke()?.descripcion || ''" messagePrefix="¿Estás seguro de que deseas revocar el token "
+  messageSuffix="? Dejará de servir para nuevos registros y activaciones, aunque los hosts ya enrolados seguirán funcionando."
+  confirmText="Revocar token" [showConfirmIcon]="false" [isDeleting]="isRevokingSelectedToken()"
+  (confirm)="confirmRevokeToken()" (cancel)="tokenToRevoke.set(null)">
+</app-confirm-delete-modal>
+
+<!-- Confirmación para Eliminar Solicitud -->
+<app-confirm-delete-modal [show]="!!requestToDelete()" title="Eliminar solicitud de licencia"
+  [itemName]="requestToDelete()?.hostname || ''" messagePrefix="¿Deseas eliminar la solicitud de activación de "
+  messageSuffix="? Si el equipo sigue sin licencia válida, volverá a generarla en su próximo arranque."
+  confirmText="Eliminar solicitud" [isDeleting]="isDeletingSelectedRequest()" (confirm)="confirmDeleteRequest()"
+  (cancel)="requestToDelete.set(null)">
+</app-confirm-delete-modal>
+}

@@ -7,24 +7,34 @@
   <div class="premium-detail-modal select-camera-modal d-flex flex-column shadow-2xl"
     (click)="$event.stopPropagation()">
     <!-- Modal Header -->
-    <div class="modal-header-section p-4 d-flex justify-content-between align-items-center">
-      <div>
+    <div class="modal-header-section p-4 d-flex justify-content-between align-items-center gap-3">
+      <div class="min-w-0">
         <h5 class="fw-bold mb-1 text-body">Gestionar Canales de Monitoreo</h5>
         <p class="text-muted small mb-0">Active o desactive las cámaras del sistema para distribuirlas en la cuadrícula.
         </p>
       </div>
+      <div class="app-modal-header-actions">
+        <button type="button" class="app-modal-btn-cancel" (click)="onCancel()">
+          Cancelar
+        </button>
+        <button type="button" class="app-modal-btn-primary" (click)="onConfirm()">
+          Confirmar
+        </button>
+      </div>
     </div>
 
     <!-- Modal Controls Area: Centered, containing Tabs and Search/Filters -->
-    <div class="modal-controls-container gap-3 px-5 pb-3">
+    <div class="modal-controls-container gap-3 px-4 pb-3">
       <!-- Modal Tabs -->
       <div class="modal-tabs-pill">
-        <button class="btn-premium-tab" [class.active]="activeModalTab() === 'nodos'"
+        <button type="button" class="btn-premium-tab" [class.active]="activeModalTab() === 'nodos'"
           (click)="activeModalTab.set('nodos')">
+          <span class="icon-svg icon-nodos me-2" style="width: 14px; height: 14px;"></span>
           Por Nodo
         </button>
-        <button class="btn-premium-tab" [class.active]="activeModalTab() === 'todas'"
+        <button type="button" class="btn-premium-tab" [class.active]="activeModalTab() === 'todas'"
           (click)="activeModalTab.set('todas')">
+          <span class="icon-svg icon-camara me-2" style="width: 14px; height: 14px;"></span>
           Todas las Cámaras
         </button>
       </div>
@@ -110,7 +120,7 @@
     </div>
 
     <!-- Modal Body -->
-    <div class="modal-body-content custom-scrollbar py-2 px-4 flex-grow-1">
+    <div class="modal-body-content custom-scrollbar pt-2 pb-4 px-4 flex-grow-1">
 
       <!-- TAB 1: POR NODO (Collapsible Lists) -->
       @if (activeModalTab() === 'nodos') {
@@ -164,27 +174,29 @@
             @for (cam of nodeGroup.cameras; track cam.id; let cIdx = $index) {
             <div class="camera-list-item d-flex justify-content-between align-items-center cursor-pointer select-none"
               [class.active-slot-camera]="selectedCameraIds().has(cam.id)" (click)="toggleCameraSelectionLocal(cam)">
-              <div class="d-flex align-items-center gap-3">
-                <div class="position-relative">
+              <div class="camera-item-left d-flex align-items-center gap-3">
+                <div class="position-relative flex-shrink-0">
                   <span class="modal-camera-status-dot" [class]="'modal-camera-status-dot ' + getCameraStatusClass(cam)"
                     [title]="getCameraStatusLabel(cam)"></span>
                 </div>
-                <div>
-                  <span class="fw-bold d-block text-body" style="font-size: 0.85rem;">
+                <div class="camera-item-text">
+                  <span class="fw-bold d-block text-body text-truncate" style="font-size: 0.85rem;">
                     {{ cam.name }}
                   </span>
+                  @let camAnalytics = getCameraAnalytics(cam);
                   <div class="camera-meta-details">
-                    @for (badge of getCameraAnalytics(cam); track $index) {
+                    @for (badge of camAnalytics; track $index) {
                     <span class="camera-analytic-badge">{{ badge }}</span>
                     }
+                    <span class="camera-analytic-badge camera-analytic-overflow" style="display: none;"></span>
                   </div>
                 </div>
               </div>
 
               <!-- Indicador Checkmark / Toggle -->
-              <div class="d-flex align-items-center gap-3">
+              <div class="camera-item-right d-flex align-items-center gap-3">
                 <span class="camera-codec-badge font-monospace">
-                  {{ cam.decoder.toUpperCase() }} / {{ cam.streamType.toUpperCase() }}
+                  {{ (cam.decoder || '').toUpperCase() }} / {{ (cam.streamType || '').toUpperCase() }}
                 </span>
                 <span class="custom-chk-indicator" [class.checked]="selectedCameraIds().has(cam.id)"></span>
               </div>
@@ -217,24 +229,26 @@
         @for (cam of filteredCamerasForModal(); track cam.id; let cIdx = $index) {
         <div class="camera-list-item d-flex justify-content-between align-items-center cursor-pointer select-none"
           [class.active-slot-camera]="selectedCameraIds().has(cam.id)" (click)="toggleCameraSelectionLocal(cam)">
-          <div class="d-flex align-items-center gap-3">
-            <div class="position-relative">
+          <div class="camera-item-left d-flex align-items-center gap-3">
+            <div class="position-relative flex-shrink-0">
               <span class="modal-camera-status-dot" [class]="'modal-camera-status-dot ' + getCameraStatusClass(cam)"
                 [title]="getCameraStatusLabel(cam)"></span>
             </div>
-            <div>
-              <span class="fw-bold d-block text-body" style="font-size: 0.85rem;">
+            <div class="camera-item-text">
+              <span class="fw-bold d-block text-body text-truncate" style="font-size: 0.85rem;">
                 {{ cam.name }}
               </span>
+              @let camAnalytics = getCameraAnalytics(cam);
               <div class="camera-meta-details">
-                @for (badge of getCameraAnalytics(cam); track $index) {
+                @for (badge of camAnalytics; track $index) {
                 <span class="camera-analytic-badge">{{ badge }}</span>
                 }
+                <span class="camera-analytic-badge camera-analytic-overflow" style="display: none;"></span>
               </div>
             </div>
           </div>
 
-          <div class="d-flex align-items-center gap-3">
+          <div class="camera-item-right d-flex align-items-center gap-3">
             <span class="camera-codec-badge font-monospace">
               {{ (cam.decoder || '').toUpperCase() }} / {{ (cam.streamType || '').toUpperCase() }}
             </span>
@@ -246,16 +260,6 @@
       </div>
       }
 
-    </div>
-
-    <!-- Modal Footer Section -->
-    <div class="modal-footer-section p-3 d-flex w-100 gap-3" style="background-color: var(--bg-surface);">
-      <button type="button" class="btn-premium-footer btn-premium-cancel flex-grow-1" (click)="onCancel()">
-        Cancelar
-      </button>
-      <button type="button" class="btn-premium-footer btn-premium-confirm flex-grow-1" (click)="onConfirm()">
-        Confirmar
-      </button>
     </div>
   </div>
 </div>

@@ -6,7 +6,7 @@
       @if (permissionsService.hasPermission('Horarios', 'crear')) {
       <button class="btn-header-primary d-flex align-items-center gap-2" (click)="openCreateScheduleModal()"
         id="btn-crear-horario">
-        <span class="icon-svg icon-plus" style="width: 16px; height: 16px;"></span>
+        <span class="icon-svg icon-plus" style="width: 14px; height: 14px;"></span>
         <span>Crear Horario</span>
       </button>
       }
@@ -605,9 +605,9 @@
     }
 
     <!-- Footer Acciones -->
-    <div class="d-flex gap-3 mt-4 w-100">
-      <button class="btn btn-clear-filters flex-fill py-2" (click)="cancelCreate()">Limpiar</button>
-      <button class="btn btn-apply-filters flex-fill py-2" (click)="createSchedule()" [disabled]="!isFormValid()">Crear
+    <div class="app-modal-footer-actions">
+      <button type="button" class="app-modal-btn-cancel" (click)="cancelCreate()">Limpiar</button>
+      <button type="button" class="app-modal-btn-primary" (click)="createSchedule()" [disabled]="!isFormValid()">Crear
         Horario</button>
     </div>
   </div>
@@ -799,9 +799,9 @@
     }
 
     <!-- Footer Acciones -->
-    <div class="d-flex gap-3 mt-4 w-100">
-      <button class="btn btn-clear-filters flex-fill py-2" (click)="cancelEdit()">Cancelar</button>
-      <button class="btn btn-apply-filters flex-fill py-2" (click)="saveScheduleEdit()"
+    <div class="app-modal-footer-actions">
+      <button type="button" class="app-modal-btn-cancel" (click)="cancelEdit()">Cancelar</button>
+      <button type="button" class="app-modal-btn-primary" (click)="saveScheduleEdit()"
         [disabled]="!isFormValid()">Guardar</button>
     </div>
   </div>

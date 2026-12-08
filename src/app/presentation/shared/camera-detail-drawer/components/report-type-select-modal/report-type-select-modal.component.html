@@ -23,11 +23,21 @@
         </p>
         }
       </div>
-      <button type="button" class="btn-new-report-type d-inline-flex align-items-center gap-2 flex-shrink-0"
-        (click)="openCreateForm()">
-        <span class="icon-svg icon-plus" style="width: 0.8125rem; height: 0.8125rem; background-color: currentColor;"></span>
-        <span>Nuevo</span>
-      </button>
+      <div class="app-modal-header-actions">
+        <button type="button" class="btn-new-report-type d-inline-flex align-items-center gap-2 flex-shrink-0"
+          (click)="openCreateForm()">
+          <span class="icon-svg icon-plus" style="width: 0.8125rem; height: 0.8125rem; background-color: currentColor;"></span>
+          <span>Nuevo</span>
+        </button>
+        <span class="app-modal-header-divider" aria-hidden="true"></span>
+        <button type="button" class="app-modal-btn-cancel" (click)="close()">
+          Cancelar
+        </button>
+        <button type="button" class="app-modal-btn-primary" [disabled]="!selectedReportType()"
+          (click)="confirmSelection()">
+          Confirmar
+        </button>
+      </div>
       } @else {
       <div class="d-flex align-items-center gap-3 min-w-0">
         <button type="button"
@@ -45,6 +55,21 @@
           <p class="text-muted small mb-0">Se registrará en Azor Analytics y quedará seleccionado.</p>
           }
         </div>
+      </div>
+      <div class="app-modal-header-actions">
+        <button type="button" class="app-modal-btn-cancel" (click)="backToList()"
+          [disabled]="reportTypeService.isSaving()">
+          Volver
+        </button>
+        <button type="button" class="app-modal-btn-primary" (click)="saveForm()"
+          [disabled]="reportTypeService.isSaving()">
+          @if (reportTypeService.isSaving()) {
+          <span class="btn-spinner" aria-hidden="true"></span>
+          <span>Guardando...</span>
+          } @else {
+          <span>{{ isEditing() ? 'Guardar cambios' : 'Crear tipo de reporte' }}</span>
+          }
+        </button>
       </div>
       }
     </div>
@@ -212,24 +237,13 @@
       </div>
       }
     </div>
-
-    <!-- Footer: Listado -->
-    <div class="modal-footer-section p-3 d-flex w-100 gap-3">
-      <button type="button" class="btn-premium-footer btn-premium-cancel flex-grow-1" (click)="close()">
-        Cancelar
-      </button>
-      <button type="button" class="btn-premium-footer btn-premium-confirm flex-grow-1"
-        [disabled]="!selectedReportType()" (click)="confirmSelection()">
-        Confirmar
-      </button>
-    </div>
     }
 
     @else {
     <!-- ========================================== -->
     <!-- VISTA 2: FORMULARIO (CREAR / EDITAR)       -->
     <!-- ========================================== -->
-    <div class="modal-body-content py-2 px-5 flex-grow-1 overflow-y-auto">
+    <div class="modal-body-content pt-2 pb-4 px-5 flex-grow-1 overflow-y-auto">
       <form class="report-type-form d-flex flex-column gap-4 pb-2" novalidate (ngSubmit)="saveForm()">
 
         <!-- Nombre -->
@@ -337,23 +351,6 @@
         <!-- Botón oculto para permitir guardar con Enter desde el campo Nombre -->
         <button type="submit" class="d-none" tabindex="-1" aria-hidden="true"></button>
       </form>
-    </div>
-
-    <!-- Footer: Formulario -->
-    <div class="modal-footer-section p-3 d-flex w-100 gap-3">
-      <button type="button" class="btn-premium-footer btn-premium-cancel flex-grow-1" (click)="backToList()"
-        [disabled]="reportTypeService.isSaving()">
-        Volver
-      </button>
-      <button type="button" class="btn-premium-footer btn-premium-confirm flex-grow-1 gap-2" (click)="saveForm()"
-        [disabled]="reportTypeService.isSaving()">
-        @if (reportTypeService.isSaving()) {
-        <span class="btn-spinner" aria-hidden="true"></span>
-        <span>Guardando...</span>
-        } @else {
-        <span>{{ isEditing() ? 'Guardar cambios' : 'Crear tipo de reporte' }}</span>
-        }
-      </button>
     </div>
     }
   </div>

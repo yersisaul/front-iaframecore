@@ -499,6 +499,67 @@ describe('Metadatos', () => {
     expect(colorPillsCard2.length).toBe(1);
     expect(colorPillsCard2[0].textContent?.trim()).toBe('Claro');
   });
+
+  it('debe preservar el cursor al tipear en medio y borrar correctamente con Supr (Delete) y Backspace alrededor del guion en el filtro de placa', () => {
+    vi.useFakeTimers();
+    try {
+      const metadataService = (component as any).metadataService;
+      const updateFiltersSpy = vi.spyOn(metadataService, 'updateFilters');
+      metadataService.activeIndex.set('vehiculos');
+      component.activeDropdown.set('placa');
+      fixture.detectChanges();
+
+      const input = fixture.nativeElement.querySelector('.dropdown-placa input') as HTMLInputElement | null;
+      expect(input).not.toBeNull();
+      const plateInput = input!;
+      plateInput.focus();
+
+      // 1. Tipeo en medio (A|BC-12 + X -> AXB-C12, cursor en 2)
+      plateInput.value = 'AxBC-12';
+      plateInput.setSelectionRange(2, 2);
+      plateInput.dispatchEvent(new Event('input'));
+      expect(plateInput.value).toBe('AXB-C12');
+      expect(plateInput.selectionStart).toBe(2);
+      expect(component.tempFilters().reconocimiento).toEqual(['AXB-C12']);
+
+      // 2. Supr (Delete) justo delante del guion ('-') debe borrar el carácter siguiente ('C'), no quedarse atascado
+      plateInput.value = 'ABC-123';
+      plateInput.setSelectionRange(3, 3);
+      plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }));
+      expect(plateInput.value).toBe('ABC-23');
+      expect(plateInput.selectionStart).toBe(3);
+
+      // Otra pulsación de Delete en 3 borra '2' y luego '3', quitando el guion al quedar <= 3 chars
+      plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }));
+      expect(plateInput.value).toBe('ABC-3');
+      expect(plateInput.selectionStart).toBe(3);
+      plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }));
+      expect(plateInput.value).toBe('ABC');
+      expect(plateInput.selectionStart).toBe(3);
+
+      // 3. Supr (Delete) en medio (A|BC-123 -> AC1-23) debe mantener cursor en 1
+      plateInput.value = 'AC-123';
+      plateInput.setSelectionRange(1, 1);
+      plateInput.dispatchEvent(new Event('input'));
+      expect(plateInput.value).toBe('AC1-23');
+      expect(plateInput.selectionStart).toBe(1);
+
+      // 4. Backspace justo después del guion ('ABC-|123') debe borrar 'C' y reacomodar cursor en 2
+      plateInput.value = 'ABC-123';
+      plateInput.setSelectionRange(4, 4);
+      plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }));
+      expect(plateInput.value).toBe('AB1-23');
+      expect(plateInput.selectionStart).toBe(2);
+
+      // 5. Debounce despacha una sola actualización con el último valor
+      expect(updateFiltersSpy).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(260);
+      expect(updateFiltersSpy).toHaveBeenCalledTimes(1);
+      expect(updateFiltersSpy).toHaveBeenCalledWith({ reconocimiento: ['AB1-23'] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 

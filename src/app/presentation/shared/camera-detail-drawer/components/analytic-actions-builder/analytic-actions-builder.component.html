@@ -2,7 +2,7 @@
   <!-- Cabecera: título + contador a la izquierda, botón «Añadir» a la derecha -->
   <div class="actions-header d-flex align-items-center justify-content-between gap-2">
     <div class="d-flex align-items-center gap-2 min-w-0">
-      <span class="section-badge-dot bg-primary"></span>
+      <span class="section-badge-dot section-dot-teal"></span>
       <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0 text-truncate">
         Acciones Programadas
       </label>
@@ -306,8 +306,8 @@
     (click)="$event.stopPropagation()">
 
     <!-- Modal Header -->
-    <div class="modal-header-section p-4 d-flex justify-content-between align-items-center">
-      <div>
+    <div class="modal-header-section p-4 d-flex justify-content-between align-items-center gap-3">
+      <div class="min-w-0">
         <h5 class="fw-bold mb-1 text-body">
           Seleccionar Analítica a {{ selectedActionItemForModal()?.tipo?.startsWith('Activar') ? 'Activar' :
           'Desactivar' }}
@@ -317,6 +317,15 @@
           'desactivará' }} al dispararse esta acción.
         </p>
       </div>
+      <div class="app-modal-header-actions">
+        <button type="button" class="app-modal-btn-cancel" (click)="closeSelectModal()">
+          Cancelar
+        </button>
+        <button type="button" class="app-modal-btn-primary" [disabled]="!tempSelectedAnalyticId()"
+          (click)="confirmAnalyticSelection()">
+          Confirmar
+        </button>
+      </div>
     </div>
 
     <!-- Modal Controls Area: Pestañas, Barra de Búsqueda y Filtros -->
@@ -325,10 +334,12 @@
       <div class="modal-tabs-pill">
         <button type="button" class="btn-premium-tab" [class.active]="activeModalTab() === 'nodos'"
           (click)="switchModalTab('nodos')">
+          <span class="icon-svg icon-nodos me-2" style="width: 14px; height: 14px;"></span>
           Por Nodo
         </button>
         <button type="button" class="btn-premium-tab" [class.active]="activeModalTab() === 'todas'"
           (click)="switchModalTab('todas')">
+          <span class="icon-svg icon-camara me-2" style="width: 14px; height: 14px;"></span>
           Todas las Cámaras
         </button>
       </div>
@@ -420,7 +431,7 @@
     </div>
 
     <!-- Modal Body: Contenido por Niveles -->
-    <div class="modal-body-content py-2 px-5 flex-grow-1 overflow-y-auto">
+    <div class="modal-body-content pt-2 pb-4 px-5 flex-grow-1 overflow-y-auto">
 
       <!-- ========================================== -->
       <!-- TAB 1: POR NODO                            -->
@@ -537,7 +548,7 @@
           </div>
           } @else {
           @for (cam of nodeCameras(); track cam.id) {
-          @let badgesInfo = getCameraAnalyticsBadgesInfo(cam);
+          @let camAnalytics = getCameraAnalyticsBadges(cam);
           <div class="col-md-6">
             <button type="button"
               class="btn-hierarchy-card camera-card-btn w-100 text-start p-3 rounded-3 border bg-surface transition-all d-flex align-items-center justify-content-between shadow-xs"
@@ -548,22 +559,17 @@
                   <span class="modal-camera-status-dot" [class]="'modal-camera-status-dot ' + getCameraStatusClass(cam)"
                     [title]="getCameraStatusLabel(cam)"></span>
                 </div>
-                <div class="min-w-0 flex-grow-1 d-flex flex-column gap-1 overflow-hidden">
+                <div class="min-w-0 flex-grow-1 d-flex flex-column overflow-hidden">
                   <div class="camera-card-name-container min-w-0 w-100">
                     <span class="camera-card-name-text fw-bold text-body d-block" [title]="cam.name">
                       {{ cam.name }}
                     </span>
                   </div>
-                  <div class="camera-meta-details d-flex align-items-center gap-2 flex-nowrap overflow-hidden">
-                    @for (badge of badgesInfo.visible; track badge) {
-                    <span class="camera-analytic-badge text-truncate">{{ badge }}</span>
+                  <div class="camera-meta-details">
+                    @for (badge of camAnalytics; track $index) {
+                    <span class="camera-analytic-badge">{{ badge }}</span>
                     }
-                    @if (badgesInfo.remainingCount > 0) {
-                    <span class="camera-analytic-badge camera-analytic-more-badge flex-shrink-0"
-                      [title]="'Otras analíticas: ' + badgesInfo.remainingTooltip">
-                      +{{ badgesInfo.remainingCount }}
-                    </span>
-                    }
+                    <span class="camera-analytic-badge camera-analytic-overflow" style="display: none;"></span>
                   </div>
                 </div>
               </div>
@@ -651,7 +657,7 @@
           </div>
           } @else {
           @for (analytic of cameraAnalytics(); track analytic.id) {
-          @let classesInfo = getAnalyticClassesInfo(analytic);
+          @let analyticClasses = analytic.detectionClasses || [];
           <button type="button"
             class="analytic-toggle-card w-100 text-start p-3 rounded-3 border bg-surface transition-all d-flex align-items-center justify-content-between gap-3 shadow-xs"
             [class.active-selected]="tempSelectedAnalyticId() === analytic.id"
@@ -676,20 +682,15 @@
               </div>
             </div>
 
-            <!-- Lado Derecho: Listado de clases/objetos con pill +N -->
-            <div class="d-flex align-items-center gap-2 flex-shrink-0 flex-nowrap overflow-hidden ms-2">
-              @if (classesInfo.visible.length === 0) {
+            <!-- Lado Derecho: Listado de clases/objetos con overflow dinámico -->
+            <div class="camera-meta-details analytic-classes-meta ms-2">
+              @if (analyticClasses.length === 0) {
               <span class="text-muted small fst-italic" style="font-size: 0.72rem;">Sin clases</span>
               } @else {
-              @for (cls of classesInfo.visible; track cls) {
-              <span class="camera-analytic-badge text-truncate" [title]="cls">{{ cls }}</span>
+              @for (cls of analyticClasses; track $index) {
+              <span class="camera-analytic-badge" [title]="cls">{{ cls }}</span>
               }
-              @if (classesInfo.remainingCount > 0) {
-              <span class="camera-analytic-badge camera-analytic-more-badge flex-shrink-0"
-                [title]="'Otras clases: ' + classesInfo.remainingTooltip">
-                +{{ classesInfo.remainingCount }}
-              </span>
-              }
+              <span class="camera-analytic-badge camera-analytic-overflow" style="display: none;"></span>
               }
             </div>
           </button>
@@ -715,7 +716,7 @@
         </div>
         } @else {
         @for (cam of allCamerasList(); track cam.id) {
-        @let badgesInfo = getCameraAnalyticsBadgesInfo(cam);
+        @let camAnalytics = getCameraAnalyticsBadges(cam);
         <div class="col-md-6">
           <button type="button"
             class="btn-hierarchy-card camera-card-btn w-100 text-start p-3 rounded-3 border bg-surface transition-all d-flex align-items-center justify-content-between shadow-xs"
@@ -726,22 +727,17 @@
                 <span class="modal-camera-status-dot" [class]="'modal-camera-status-dot ' + getCameraStatusClass(cam)"
                   [title]="getCameraStatusLabel(cam)"></span>
               </div>
-              <div class="min-w-0 flex-grow-1 d-flex flex-column gap-1 overflow-hidden">
+              <div class="min-w-0 flex-grow-1 d-flex flex-column overflow-hidden">
                 <div class="camera-card-name-container min-w-0 w-100">
                   <span class="camera-card-name-text fw-bold text-body d-block" [title]="cam.name">
                     {{ cam.name }}
                   </span>
                 </div>
-                <div class="camera-meta-details d-flex align-items-center gap-2 flex-nowrap overflow-hidden">
-                  @for (badge of badgesInfo.visible; track badge) {
-                  <span class="camera-analytic-badge text-truncate">{{ badge }}</span>
+                <div class="camera-meta-details">
+                  @for (badge of camAnalytics; track $index) {
+                  <span class="camera-analytic-badge">{{ badge }}</span>
                   }
-                  @if (badgesInfo.remainingCount > 0) {
-                  <span class="camera-analytic-badge camera-analytic-more-badge flex-shrink-0"
-                    [title]="'Otras analíticas: ' + badgesInfo.remainingTooltip">
-                    +{{ badgesInfo.remainingCount }}
-                  </span>
-                  }
+                  <span class="camera-analytic-badge camera-analytic-overflow" style="display: none;"></span>
                 </div>
               </div>
             </div>
@@ -827,7 +823,7 @@
           </div>
           } @else {
           @for (analytic of cameraAnalytics(); track analytic.id) {
-          @let classesInfo = getAnalyticClassesInfo(analytic);
+          @let analyticClasses = analytic.detectionClasses || [];
           <button type="button"
             class="analytic-toggle-card w-100 text-start p-3 rounded-3 border bg-surface transition-all d-flex align-items-center justify-content-between gap-3 shadow-xs"
             [class.active-selected]="tempSelectedAnalyticId() === analytic.id"
@@ -852,20 +848,15 @@
               </div>
             </div>
 
-            <!-- Lado Derecho: Listado de clases/objetos con pill +N -->
-            <div class="d-flex align-items-center gap-2 flex-shrink-0 flex-nowrap overflow-hidden ms-2">
-              @if (classesInfo.visible.length === 0) {
+            <!-- Lado Derecho: Listado de clases/objetos con overflow dinámico -->
+            <div class="camera-meta-details analytic-classes-meta ms-2">
+              @if (analyticClasses.length === 0) {
               <span class="text-muted small fst-italic" style="font-size: 0.72rem;">Sin clases</span>
               } @else {
-              @for (cls of classesInfo.visible; track cls) {
-              <span class="camera-analytic-badge text-truncate" [title]="cls">{{ cls }}</span>
+              @for (cls of analyticClasses; track $index) {
+              <span class="camera-analytic-badge" [title]="cls">{{ cls }}</span>
               }
-              @if (classesInfo.remainingCount > 0) {
-              <span class="camera-analytic-badge camera-analytic-more-badge flex-shrink-0"
-                [title]="'Otras clases: ' + classesInfo.remainingTooltip">
-                +{{ classesInfo.remainingCount }}
-              </span>
-              }
+              <span class="camera-analytic-badge camera-analytic-overflow" style="display: none;"></span>
               }
             </div>
           </button>
@@ -877,17 +868,6 @@
       }
       }
 
-    </div>
-
-    <!-- Modal Footer Section -->
-    <div class="modal-footer-section p-3 d-flex w-100 gap-3" style="background-color: var(--bg-surface);">
-      <button type="button" class="btn-premium-footer btn-premium-cancel flex-grow-1" (click)="closeSelectModal()">
-        Cancelar
-      </button>
-      <button type="button" class="btn-premium-footer btn-premium-confirm flex-grow-1"
-        [disabled]="!tempSelectedAnalyticId()" (click)="confirmAnalyticSelection()">
-        Confirmar
-      </button>
     </div>
   </div>
 </div>

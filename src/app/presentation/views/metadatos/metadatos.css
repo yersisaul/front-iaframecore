@@ -53,10 +53,6 @@
   z-index: 10 !important;
 }
 
-.header-section {
-  padding-bottom: 1.25rem;
-}
-
 .btn-premium {
   padding: 0.625rem 1.25rem;
   border-radius: 8px;
@@ -682,38 +678,6 @@
 :host-context([data-bs-theme="dark"]) .metadata-card {
   background-color: var(--bg-surface);
 }
-/* Sidebar toggle button (Ghost Style matches Nodos view) */
-.btn-ghost {
-  background: transparent;
-  border: none;
-  outline: none;
-  padding: 0.5rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.25s ease;
-  border-radius: 50%;
-  color: var(--text-secondary);
-}
-
-.btn-ghost .icon-svg {
-  transition: transform 0.25s, background-color 0.2s;
-}
-
-.btn-ghost:hover {
-  background-color: var(--border-color);
-  color: var(--text-primary);
-}
-
-.btn-ghost:hover .icon-svg {
-  transform: scale(1.08);
-}
-
-.sidebar-toggle-btn {
-  width: 44px;
-  height: 44px;
-}
 
 /* --- Horizontal Filters Bar --- */
 .horizontal-filters-bar {
@@ -971,7 +935,7 @@
 }
 
 :host-context([data-bs-theme="dark"]) .filter-dropdown-menu .form-control-sm:focus {
-  background-color: rgba(15, 23, 42, 0.45) !important;
+  background-color: var(--bg-input-focus, #262626) !important;
   border-color: var(--primary, #3b82f6) !important;
   box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.25) !important;
 }
@@ -1370,12 +1334,13 @@
 }
 /* --- Image search button --- */
 .image-search-btn {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   border-radius: 50%;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 0.18s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .image-search-btn:hover {
@@ -1919,7 +1884,7 @@
 
 /* Dark Mode */
 :host-context([data-bs-theme="dark"]) .live-switch-control:not(.is-live) .live-switch-thumb {
-  background-color: #334155;
+  background-color: var(--surface-4, #2c2c2c);
   border-color: rgba(255, 255, 255, 0.08);
   color: #cbd5e1;
 }

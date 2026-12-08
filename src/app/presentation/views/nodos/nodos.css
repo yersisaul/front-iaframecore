@@ -237,11 +237,122 @@
 }
 
 .host-card:hover .btn-card-delete,
-.host-header-block.host-title-expand-space .btn-card-delete {
+.host-header-block.host-title-expand-space .btn-card-delete,
+.host-card:hover .btn-card-config,
+.host-header-block.host-title-expand-space .btn-card-config {
   width: 26px !important;
   max-width: 26px !important;
   opacity: 1 !important;
   pointer-events: auto !important;
+}
+
+/* Botón Configuración reactivo en hover de tarjeta */
+.btn-card-config {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  max-width: 0;
+  height: 28px;
+  padding: 0;
+  border-radius: 0;
+  border: none !important;
+  background-color: transparent !important;
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  overflow: visible;
+  transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    max-width 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s ease,
+    color 0.2s ease;
+  box-shadow: none !important;
+}
+
+.btn-card-config .icon-settings {
+  width: 15px;
+  height: 15px;
+  background-color: currentColor;
+  opacity: 0.72;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.2s ease,
+    filter 0.2s ease,
+    color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.btn-card-config:hover {
+  background: radial-gradient(circle at center, rgba(59, 130, 246, 0.14) 0%, rgba(59, 130, 246, 0.03) 50%, transparent 75%) !important;
+  color: var(--primary, #3b82f6) !important;
+}
+
+.btn-card-config:hover .icon-settings {
+  opacity: 1;
+  transform: scale(1.18) rotate(22deg);
+  filter: drop-shadow(0 2px 8px rgba(59, 130, 246, 0.4));
+}
+
+:host-context([data-bs-theme="dark"]) .btn-card-config {
+  color: rgba(255, 255, 255, 0.45) !important;
+}
+
+:host-context([data-bs-theme="dark"]) .btn-card-config:hover {
+  background: radial-gradient(circle at center, rgba(96, 165, 250, 0.18) 0%, rgba(96, 165, 250, 0.04) 50%, transparent 75%) !important;
+  color: #60a5fa !important;
+}
+
+/* Acciones en hover de tabla (Configuración + Eliminar) */
+.nm-table-tr:has(.table-cell-actions .btn-cell-action):hover .table-last-seen-content,
+.nm-table-tr:has(.table-cell-actions .btn-cell-action).is-hovered .table-last-seen-content,
+.nm-table-tr:has(.table-cell-actions .btn-cell-action):focus-within .table-last-seen-content {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.85);
+}
+
+.btn-cell-config {
+  color: var(--text-muted, #94a3b8) !important;
+}
+
+.btn-cell-config .icon-settings {
+  position: relative !important;
+  z-index: 1 !important;
+  width: 1.12rem;
+  height: 1.12rem;
+  background-color: currentColor;
+  opacity: 0.75;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.2s ease,
+    filter 0.2s ease,
+    color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.btn-cell-config:hover {
+  background-color: transparent !important;
+  color: var(--primary, #3b82f6) !important;
+  box-shadow: none !important;
+}
+
+.btn-cell-config:hover::before {
+  opacity: 1 !important;
+  transform: translate(-50%, -50%) scale(1) !important;
+  background: radial-gradient(circle at center, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0.06) 45%, transparent 75%) !important;
+}
+
+.btn-cell-config:hover .icon-settings {
+  opacity: 1;
+  transform: scale(1.18) rotate(22deg);
+  filter: drop-shadow(0 2px 8px rgba(59, 130, 246, 0.45));
+}
+
+:host-context([data-bs-theme="dark"]) .btn-cell-config {
+  color: rgba(255, 255, 255, 0.45) !important;
+}
+
+:host-context([data-bs-theme="dark"]) .btn-cell-config:hover {
+  color: #60a5fa !important;
 }
 
 .host-card:hover .host-title,
@@ -410,13 +521,13 @@
 }
 
 .camera-count-badge.has-cameras {
-  background: rgba(43, 127, 255, 0.08);
+  background: rgba(59, 130, 246, 0.08);
   color: var(--primary);
-  border-color: rgba(43, 127, 255, 0.22);
+  border-color: rgba(59, 130, 246, 0.22);
 }
 
 :host-context([data-bs-theme="dark"]) .camera-count-badge.has-cameras {
-  background: rgba(43, 127, 255, 0.16);
+  background: rgba(59, 130, 246, 0.16);
   color: #60a5fa;
   border-color: rgba(96, 165, 250, 0.28);
 }
@@ -431,11 +542,11 @@
 
 .host-card:hover .camera-count-badge.has-cameras {
   transform: translateY(-0.5px);
-  box-shadow: 0 2px 6px rgba(43, 127, 255, 0.15);
+  box-shadow: 0 2px 6px rgba(59, 130, 246, 0.15);
 }
 
 .nm-table-tr:hover .camera-count-badge.has-cameras {
-  box-shadow: 0 2px 6px rgba(43, 127, 255, 0.15);
+  box-shadow: 0 2px 6px rgba(59, 130, 246, 0.15);
 }
 .status-badge-online {
   background: var(--color-online-bg);
@@ -673,33 +784,6 @@
   background: var(--color-resource-gpu-bar);
 }
 
-.btn-ghost {
-  background: transparent;
-  border: none;
-  outline: none;
-  padding: 0.5rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all .25s;
-  border-radius: 50%;
-  color: var(--text-secondary);
-}
-
-.btn-ghost .icon-svg {
-  transition: transform .25s, background-color .2s;
-}
-
-.btn-ghost:hover {
-  background-color: var(--border-color);
-  color: var(--text-primary);
-}
-
-.btn-ghost:hover .icon-svg {
-  transform: scale(1.08);
-}
-
 .col-hostname.cursor-pointer {
   cursor: pointer !important;
   transition: color 0.2s ease;
@@ -865,8 +949,8 @@ option {
 
 .btn-flat-confirm:disabled,
 .btn-flat-confirm[disabled] {
-  background-color: rgba(var(--primary-rgb, 43, 127, 255), 0.25) !important;
-  border-color: rgba(var(--primary-rgb, 43, 127, 255), 0.15) !important;
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.25) !important;
+  border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.15) !important;
   color: rgba(255, 255, 255, 0.45) !important;
   cursor: not-allowed !important;
   box-shadow: none !important;
@@ -878,38 +962,11 @@ option {
   transform: scale(0.98);
 }
 
-/* ── Premium Primary Header Button ── */
-
-.btn-header-primary svg,
-.btn-migrate-config svg {
-  stroke: var(--primary) !important;
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-
-.btn-header-primary:hover,
-.btn-migrate-config:hover {
-  background-color: var(--primary) !important;
-  border-color: var(--primary) !important;
-  color: var(--text-on-primary-btn, #ffffff) !important;
-  box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.24) !important;
-  transform: translateY(-1.5px) !important;
-}
-
-.btn-header-primary:hover svg,
-.btn-migrate-config:hover svg {
-  stroke: var(--text-on-primary-btn, #ffffff) !important;
-  transform: translateX(1.5px) rotate(12deg) scale(1.05);
-}
-
-.btn-header-primary:active,
-.btn-migrate-config:active {
-  transform: translateY(-0.5px) !important;
-}
-
 /* ── Large Migration Modal layout and dual column design ── */
 .modal-card-custom--large {
   width: 94vw !important;
   max-width: 1140px !important;
+  height: min(760px, 85vh) !important;
   max-height: 88vh !important;
   display: flex !important;
   flex-direction: column !important;
@@ -972,12 +1029,12 @@ option {
   }
 
   .nm-flow-separator.is-active .flow-rail-top {
-    background: linear-gradient(to right, transparent 0%, rgba(var(--primary-rgb), 0.35) 30%, var(--primary, #2b7fff) 100%) !important;
+    background: linear-gradient(to right, transparent 0%, rgba(var(--primary-rgb), 0.35) 30%, var(--primary, #3b82f6) 100%) !important;
     box-shadow: 0 0 8px rgba(var(--primary-rgb), 0.4) !important;
   }
 
   .nm-flow-separator.is-active .flow-rail-bottom {
-    background: linear-gradient(to right, var(--primary, #2b7fff) 0%, rgba(var(--primary-rgb), 0.35) 70%, transparent 100%) !important;
+    background: linear-gradient(to right, var(--primary, #3b82f6) 0%, rgba(var(--primary-rgb), 0.35) 70%, transparent 100%) !important;
     box-shadow: 0 0 8px rgba(var(--primary-rgb), 0.4) !important;
   }
 
@@ -1008,6 +1065,10 @@ option {
   min-width: 0;
 }
 
+.nm-column-header {
+  min-height: 30px;
+}
+
 /* Buscador premium */
 .nm-search-wrapper {
   display: flex;
@@ -1016,7 +1077,7 @@ option {
   border-radius: 8px;
   background-color: var(--bg-input, var(--bg-card));
   padding: 0 12px;
-  height: 40px;
+  height: var(--header-control-height, 38px);
   transition: all 0.2s ease;
 }
 
@@ -1065,11 +1126,10 @@ option {
 
 /* Lista scrolleable dinamica con scrollbar estilizada en cada componente */
 .nm-list-scroll {
-  height: 100%;
-  max-height: 56vh;
-  min-height: 24rem;
+  flex: 1 1 0%;
+  min-height: 0;
+  max-height: none;
   min-width: 0;
-  flex: 1;
   overflow-x: hidden !important;
   overflow-y: auto !important;
   scrollbar-gutter: stable;
@@ -1161,12 +1221,12 @@ option {
 
 /* Carril vertical activado con el color primario de la marca y fade en los extremos */
 .nm-flow-separator.is-active .flow-rail-top {
-  background: linear-gradient(to bottom, transparent 0%, rgba(var(--primary-rgb), 0.35) 30%, var(--primary, #2b7fff) 100%) !important;
+  background: linear-gradient(to bottom, transparent 0%, rgba(var(--primary-rgb), 0.35) 30%, var(--primary, #3b82f6) 100%) !important;
   box-shadow: 0 0 8px rgba(var(--primary-rgb), 0.35);
 }
 
 .nm-flow-separator.is-active .flow-rail-bottom {
-  background: linear-gradient(to bottom, var(--primary, #2b7fff) 0%, rgba(var(--primary-rgb), 0.35) 70%, transparent 100%) !important;
+  background: linear-gradient(to bottom, var(--primary, #3b82f6) 0%, rgba(var(--primary-rgb), 0.35) 70%, transparent 100%) !important;
   box-shadow: 0 0 8px rgba(var(--primary-rgb), 0.35);
 }
 
@@ -1261,7 +1321,7 @@ option {
 
 /* Estado Activo: Color Sólido Primario de la Plataforma (Azor Blue) */
 .flow-arrow-wrap.is-active {
-  background-color: var(--primary, #2b7fff) !important;
+  background-color: var(--primary, #3b82f6) !important;
   border-color: #60a5fa !important;
   color: #ffffff !important;
   transform: scale(1.08);
@@ -1275,7 +1335,7 @@ option {
 
 /* Adaptación a Modo Oscuro en Activo */
 :host-context([data-bs-theme="dark"]) .flow-arrow-wrap.is-active {
-  background-color: var(--primary, #2b7fff) !important;
+  background-color: var(--primary, #3b82f6) !important;
   border-color: #93c5fd !important;
   color: #ffffff !important;
   box-shadow: 0 0 0 4px rgba(var(--primary-rgb), 0.35),
@@ -1502,48 +1562,6 @@ option {
   transition: all 0.2s ease !important;
 }
 
-/* PREMIUM TABS SYSTEM (SEGMENTED CONTROL - MODAL MIGRACIÓN) */
-.modal-tabs-pill {
-  background-color: rgba(var(--primary-rgb), 0.02) !important;
-  border: 1px solid var(--border-color) !important;
-  border-radius: 12px !important;
-  padding: 4px !important;
-  display: flex;
-  width: 100%;
-  gap: 6px;
-}
-
-:host-context([data-bs-theme="dark"]) .modal-tabs-pill {
-  background-color: rgba(255, 255, 255, 0.02) !important;
-}
-
-.modal-tabs-pill .btn-premium-tab {
-  background: transparent;
-  border: none;
-  color: var(--text-secondary) !important;
-  font-size: 0.86rem !important;
-  font-weight: 600;
-  padding: 8px 16px !important;
-  border-radius: 8px;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  flex: 1;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.modal-tabs-pill .btn-premium-tab.active {
-  background-color: var(--primary) !important;
-  color: #ffffff !important;
-  box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.25) !important;
-}
-
-.modal-tabs-pill .btn-premium-tab:hover:not(.active) {
-  background-color: rgba(var(--primary-rgb), 0.05) !important;
-  color: var(--primary) !important;
-}
-
 /* Tarjetas de Lista de Cámaras en el Modal (.nm-camera-item) */
 .nm-camera-item {
   border-radius: 8px;
@@ -1557,13 +1575,13 @@ option {
 
 .nm-camera-item:hover {
   border-color: var(--primary) !important;
-  background-color: var(--primary-light, rgba(13, 110, 253, 0.04));
+  background-color: var(--primary-light, rgba(59, 130, 246, 0.04));
   transform: translateY(-0.5px);
 }
 
 .nm-camera-item.is-selected {
   border-color: var(--primary) !important;
-  background-color: var(--primary-light, rgba(13, 110, 253, 0.08)) !important;
+  background-color: var(--primary-light, rgba(59, 130, 246, 0.08)) !important;
 }
 
 /* Badge de Nodo Origen */
@@ -1590,17 +1608,17 @@ option {
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 5px;
-  background-color: var(--primary-light, rgba(13, 110, 253, 0.1));
+  background-color: var(--primary-light, rgba(59, 130, 246, 0.1));
   color: var(--primary);
-  border: 1px solid rgba(43, 127, 255, 0.15);
+  border: 1px solid rgba(59, 130, 246, 0.15);
   letter-spacing: 0.03em;
   vertical-align: middle;
 }
 
 :host-context([data-bs-theme="dark"]) .camera-codec-badge {
-  background-color: rgba(43, 127, 255, 0.15);
+  background-color: rgba(59, 130, 246, 0.15);
   color: #a5c7ff;
-  border: 1px solid rgba(43, 127, 255, 0.3);
+  border: 1px solid rgba(59, 130, 246, 0.3);
 }
 
 /* Checkbox Indicador Custom Circular */
@@ -2127,42 +2145,7 @@ option {
   height: 0 !important;
 }
 
-/* ══════════════════════════════════════════════════════════════
-   ENCABEZADO REFACTORIZADO — 2 FILAS
-   ══════════════════════════════════════════════════════════════ */
-
-/* Contenedor principal del header */
-.view-header {
-  width: 100%;
-}
-
-/* ── Botón Migrar Configuración — misma altura que el searchbar ── */
-.btn-header-primary,
-.btn-migrate-config {
-  background-color: rgba(var(--primary-rgb), 0.06) !important;
-  border: 1px solid rgba(var(--primary-rgb), 0.15) !important;
-  color: var(--primary) !important;
-  border-radius: 99px !important;
-  padding: 0 18px !important;
-  height: 42px !important;
-  font-size: 0.8rem !important;
-  font-weight: 600 !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 8px !important;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
-  cursor: pointer;
-  outline: none;
-  box-sizing: border-box;
-}
-
 /* ── Fila 2: Búsqueda + Paginación ── */
-.header-row-bottom {
-  width: 100%;
-}
-
-/* El searchbar crece a un ancho cómodo, altura natural (py-1) */
 .header-row-bottom .search-filter-group {
   flex: 0 1 420px;
   min-width: 220px;
@@ -2194,12 +2177,12 @@ option {
 
 @keyframes hostUpdatedGlow {
   0% {
-    box-shadow: 0 0 0 0 rgba(13, 110, 253, 0.5);
+    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.5);
     border-color: var(--primary) !important;
   }
 
   40% {
-    box-shadow: 0 0 0 8px rgba(13, 110, 253, 0.2);
+    box-shadow: 0 0 0 8px rgba(59, 130, 246, 0.2);
     border-color: var(--primary) !important;
   }
 
@@ -2548,6 +2531,27 @@ option {
 .filter-dropdown-menu.dropdown-gpu {
   min-width: 210px;
   max-width: 340px;
+}
+
+.enrollment-pending-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+:host-context([data-bs-theme="dark"]) .enrollment-pending-pill {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.35);
 }
 
 .filter-dropdown-menu.dropdown-gpu .dropdown-item {

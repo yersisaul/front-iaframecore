@@ -62,6 +62,11 @@ export const routes: Routes = [
             { 
                 path: 'monitoreo', 
                 loadComponent: () => import('./presentation/views/monitoreo/monitoreo').then(m => m.Monitoreo) 
+            },
+            {
+                path: 'configuracion',
+                loadComponent: () => import('./presentation/views/configuracion/configuracion').then(m => m.Configuracion),
+                data: { permissions: ['system_parameters.read'] }
             }
         ]
     },

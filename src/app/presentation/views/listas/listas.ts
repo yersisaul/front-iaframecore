@@ -14,6 +14,7 @@ import { List, ListDetail } from '../../../core/domain/entities/list.models';
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
 import { PaginationControlsComponent, computeVisiblePages } from '../../shared/pagination-controls/pagination-controls.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
+import { SearchInputComponent } from '../../shared/search-input/search-input.component';
 import { FilterActionsComponent } from '../../shared/filter-actions/filter-actions.component';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
 import { CustomSelectComponent } from '../../shared/custom-select/custom-select.component';
@@ -82,7 +83,7 @@ export interface SubjectImportDraft {
 @Component({
   selector: 'app-listas',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, ConfirmDeleteModalComponent, PageHeaderComponent, FilterActionsComponent, EmptyStateComponent, PaginationControlsComponent, CustomSelectComponent, MediaUrlPipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, ConfirmDeleteModalComponent, PageHeaderComponent, SearchInputComponent, FilterActionsComponent, EmptyStateComponent, PaginationControlsComponent, CustomSelectComponent, MediaUrlPipe],
   templateUrl: './listas.html',
   styleUrl: './listas.css'
 })
@@ -1914,6 +1915,11 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
 
   @HostListener('document:click')
   closeDropdowns(): void {
+    this.activeDropdown.set(null);
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKeyDown(): void {
     this.activeDropdown.set(null);
   }
 

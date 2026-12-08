@@ -191,6 +191,9 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   // Unified search control
   readonly searchControl = new FormControl('');
+  private readonly plateFilterSubject = new Subject<{ value: string; seq: number }>();
+  private plateFilterSeq = 0;
+  private pendingPlateFilter: string | null = null;
 
   // Local draft filters state
   readonly tempFilters = signal<MetaFilterState>(this.getInitialFilters());
@@ -516,7 +519,9 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
         tipoObjeto: [...f.tipoObjeto],
         edad: [...f.edad],
         genero: [...f.genero],
-        reconocimiento: [...f.reconocimiento],
+        reconocimiento: this.pendingPlateFilter !== null
+          ? (this.pendingPlateFilter ? [this.pendingPlateFilter] : [])
+          : [...f.reconocimiento],
         colores: [...f.colores],
         posturas: [...f.posturas],
         confiabilidadMin: f.confiabilidadMin,
@@ -545,6 +550,16 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
       this.tempFilters.update(f => ({ ...f, search: text }));
       this.metadataService.updateFilters({ search: text });
       this.metadataService.setPage(1);
+    });
+
+    // Debounce para el filtro de placa en tiempo real (evita sobreescribir el input mientras se edita)
+    this.plateFilterSubject.pipe(
+      debounceTime(250),
+      takeUntilDestroyed()
+    ).subscribe(({ value, seq }) => {
+      if (seq !== this.plateFilterSeq) return;
+      this.pendingPlateFilter = null;
+      this.metadataService.updateFilters({ reconocimiento: value ? [value] : [] });
     });
   }
 
@@ -759,6 +774,8 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   }
 
   onResetFilters(): void {
+    this.pendingPlateFilter = null;
+    this.plateFilterSeq++;
     this.activeDatePreset.set(null);
     this.searchControl.setValue('', { emitEvent: false });
     this.tempFilters.set(this.getInitialFilters());
@@ -768,6 +785,8 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   }
 
   onApplyFilters(): void {
+    this.pendingPlateFilter = null;
+    this.plateFilterSeq++;
     this.metadataService.updateFilters(this.tempFilters());
     this.metadataService.setPage(1);
   }
@@ -788,29 +807,69 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   }
 
   // --- Filtro de Placa en Tiempo Real (Vehículos) ---
+  onPlateKeyDown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const input = event.target as HTMLInputElement;
+    const val = input.value;
+    const start = input.selectionStart ?? val.length;
+    const end = input.selectionEnd ?? start;
+    if (start !== end) return;
+
+    // Si el cursor está justo delante del guion ('-') y pulsa Supr/Delete, borra el carácter siguiente al guion
+    if (event.key === 'Delete' && val[start] === '-') {
+      event.preventDefault();
+      const nextRaw = start + 1 < val.length ? val.slice(0, start) + val.slice(start + 2) : val;
+      this.applyPlateEdit(input, nextRaw, start);
+      return;
+    }
+
+    // Si el cursor está justo después del guion ('-') y pulsa Backspace, borra el carácter anterior al guion
+    if (event.key === 'Backspace' && start > 1 && val[start - 1] === '-') {
+      event.preventDefault();
+      const nextRaw = val.slice(0, start - 2) + val.slice(start - 1);
+      this.applyPlateEdit(input, nextRaw, start - 2);
+    }
+  }
+
   onRealtimePlateInput(event: Event): void {
     const input = event.target as HTMLInputElement;
-    let raw = input.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const caret = input.selectionStart ?? input.value.length;
+    this.applyPlateEdit(input, input.value, caret);
+  }
+
+  private applyPlateEdit(input: HTMLInputElement, rawValue: string, caretIndex: number): void {
+    const safeCaret = Math.max(0, Math.min(caretIndex, rawValue.length));
+    const alnumBeforeCaret = rawValue.slice(0, safeCaret).replace(/[^A-Za-z0-9]/g, '').length;
+
+    let raw = rawValue.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     if (raw.length > 6) {
       raw = raw.slice(0, 6);
     }
-    let formatted = raw;
-    if (raw.length > 3) {
-      formatted = `${raw.slice(0, 3)}-${raw.slice(3)}`;
+    const formatted = raw.length > 3 ? `${raw.slice(0, 3)}-${raw.slice(3)}` : raw;
+
+    const clampedAlnum = Math.min(alnumBeforeCaret, raw.length);
+    const nextCaret = clampedAlnum > 3 ? clampedAlnum + 1 : clampedAlnum;
+
+    if (input.value !== formatted) {
+      input.value = formatted;
     }
-    input.value = formatted;
+    if (typeof input.setSelectionRange === 'function' && (input.selectionStart !== nextCaret || input.selectionEnd !== nextCaret)) {
+      input.setSelectionRange(nextCaret, nextCaret);
+    }
 
     const val = formatted.trim();
+    this.pendingPlateFilter = val;
+    this.plateFilterSeq++;
     this.tempFilters.update(f => ({ ...f, reconocimiento: val ? [val] : [] }));
-    this.metadataService.updateFilters(this.tempFilters());
-    this.metadataService.setPage(1);
+    this.plateFilterSubject.next({ value: val, seq: this.plateFilterSeq });
   }
 
   clearPlateFilter(event?: Event): void {
     if (event) event.stopPropagation();
+    this.pendingPlateFilter = null;
+    this.plateFilterSeq++;
     this.tempFilters.update(f => ({ ...f, reconocimiento: [] }));
     this.metadataService.updateFilters(this.tempFilters());
-    this.metadataService.setPage(1);
     this.activeDropdown.set(null);
   }
 
@@ -1457,6 +1516,10 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   onEscapeKeyDown(): void {
     if (this.previewImageRecord()) {
       this.closeImagePreviewModal();
+      return;
     }
+    this.activeDropdown.set(null);
+    this.activeCalendarField.set(null);
+    this.activeTimeField.set(null);
   }
 }

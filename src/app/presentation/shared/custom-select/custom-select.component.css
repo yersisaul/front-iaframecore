@@ -3,8 +3,15 @@
   --cs-z-trigger: 1;
   --cs-z-menu: 1050;
   --cs-z-menu-field: 1070;
+  --_cs-accent: var(--section-accent, var(--primary, #3b82f6));
+  --_cs-ink: var(--section-accent-ink, var(--_cs-accent));
 
   display: inline-block;
+}
+
+:host-context([data-bs-theme="dark"]) {
+  --_cs-accent: var(--section-accent-dark, #60a5fa);
+  --_cs-ink: var(--section-accent-ink-dark, #93c5fd);
 }
 
 .custom-select-wrapper {
@@ -14,23 +21,24 @@
 /* Trigger Pill Button - Mismo gris de siempre */
 .custom-select-trigger {
   border-radius: 50rem !important;
-  background-color: var(--bg-surface, #1e293b);
+  background-color: var(--bg-surface, #171717);
   border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
   color: var(--text-primary, #f8fafc);
   font-family: inherit;
   font-weight: 600;
   cursor: pointer;
   outline: none;
-  transition: all 0.2s ease;
+  transition: all 0.18s cubic-bezier(0.2, 0, 0, 1);
   position: relative;
   z-index: var(--cs-z-trigger);
+  box-shadow: none !important;
 }
 
 .custom-select-trigger.size-sm {
-  height: 36px;
-  padding: 0 0.95rem;
-  font-size: 0.8125rem;
-  min-width: 86px;
+  height: var(--header-control-height, 38px);
+  padding: 0 0.85rem;
+  font-size: 0.8rem;
+  min-width: 82px;
 }
 
 .custom-select-trigger.size-md {
@@ -48,16 +56,16 @@
 }
 
 .custom-select-trigger:hover:not(:disabled) {
-  background-color: var(--bg-card, #334155);
+  background-color: var(--bg-card, #202020);
   border-color: var(--border-color, rgba(255, 255, 255, 0.2));
   color: var(--text-primary, #ffffff);
 }
 
 .custom-select-wrapper.is-open .custom-select-trigger,
 .custom-select-trigger:focus-visible {
-  border-color: var(--primary, #0ea5e9);
-  box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 14, 165, 233), 0.2) !important;
-  background-color: var(--bg-surface, #1e293b);
+  border-color: var(--_cs-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--_cs-accent) 20%, transparent) !important;
+  background-color: var(--bg-surface, #171717);
   color: var(--text-primary, #ffffff);
 }
 
@@ -72,7 +80,7 @@
 
 .custom-select-trigger:hover .custom-select-arrow,
 .custom-select-wrapper.is-open .custom-select-arrow {
-  background-color: var(--primary, #38bdf8);
+  background-color: var(--_cs-ink);
 }
 
 .custom-select-arrow.rotated {
@@ -92,7 +100,7 @@
   max-width: 260px;
   max-height: none;
   overflow: hidden !important;
-  background-color: var(--bg-filter-dropdown-menu, #1e293b) !important;
+  background-color: var(--bg-filter-dropdown-menu, #222222) !important;
   border: 1px solid var(--border-filter-dropdown-menu, rgba(255, 255, 255, 0.1)) !important;
   border-radius: 12px;
   z-index: var(--cs-z-menu);
@@ -164,8 +172,8 @@
 }
 
 .custom-select-menu .dropdown-item.active {
-  background-color: var(--primary-light, rgba(14, 165, 233, 0.2)) !important;
-  color: var(--primary, #38bdf8) !important;
+  background-color: color-mix(in srgb, var(--_cs-accent) 16%, transparent) !important;
+  color: var(--_cs-ink) !important;
   font-weight: 700;
 }
 
@@ -273,8 +281,8 @@
 .cs-field.is-open .custom-select-trigger,
 .cs-field .custom-select-trigger:focus-visible {
   background-color: var(--bg-surface, #ffffff);
-  border-color: var(--primary, #3b82f6);
-  box-shadow: 0 0 0 3px rgba(var(--primary-rgb, 59, 130, 246), 0.15) !important;
+  border-color: var(--_cs-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--_cs-accent) 18%, transparent) !important;
   color: var(--text-primary, #0f172a);
 }
 
@@ -327,13 +335,13 @@
 
 .cs-field .custom-select-menu .dropdown-item:hover:not(.active):not(:disabled),
 .cs-field .custom-select-menu .dropdown-item.is-kb-active:not(.active):not(:disabled) {
-  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.07) !important;
+  background-color: color-mix(in srgb, var(--_cs-accent) 8%, transparent) !important;
   color: var(--text-primary, #0f172a) !important;
 }
 
 .cs-field .custom-select-menu .dropdown-item.active {
-  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.12) !important;
-  color: var(--primary, #3b82f6) !important;
+  background-color: color-mix(in srgb, var(--_cs-accent) 13%, transparent) !important;
+  color: var(--_cs-ink) !important;
   font-weight: 700;
 }
 
@@ -372,8 +380,8 @@
 }
 
 :host-context([data-bs-theme="dark"]) .cs-field .custom-select-menu .dropdown-item.active {
-  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.2) !important;
-  color: #93c5fd !important;
+  background-color: color-mix(in srgb, var(--_cs-accent) 20%, transparent) !important;
+  color: var(--_cs-ink) !important;
 }
 
 /* ── Pestañas de filtro en la cabecera del menú (Todas / por grupo) ──────── */
@@ -423,16 +431,16 @@
 }
 
 .custom-select-tab.active {
-  color: var(--primary, #3b82f6);
+  color: var(--_cs-ink);
   font-weight: 700;
 }
 
 .custom-select-tab.active::after {
-  background: var(--primary, #3b82f6);
+  background: var(--_cs-accent);
 }
 
 .custom-select-tab:focus-visible {
-  outline: 2px solid rgba(var(--primary-rgb, 59, 130, 246), 0.5);
+  outline: 2px solid color-mix(in srgb, var(--_cs-accent) 50%, transparent);
   outline-offset: -2px;
 }
 

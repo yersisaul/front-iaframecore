@@ -183,13 +183,9 @@
       (mouseenter)="onToolbarMouseEnter($event)" (mouseleave)="onToolbarMouseLeave($event)">
       <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1 overflow-hidden me-3">
         <button type="button"
-          class="btn-clean-back d-inline-flex align-items-center justify-content-center p-0 border-0 bg-transparent flex-shrink-0"
+          class="btn-ghost flex-shrink-0" style="width: 34px; height: 34px;"
           tabindex="-1">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="19" y1="12" x2="5" y2="12"></line>
-            <polyline points="12 19 5 12 12 5"></polyline>
-          </svg>
+          <span class="icon-svg icon-arrow-left" style="width: 18px; height: 18px;"></span>
         </button>
         <div class="toolbar-meta-marquee-wrapper d-flex align-items-center gap-2.5 min-w-0 flex-grow-1 overflow-hidden">
           <div class="toolbar-name-marquee-container min-w-0">
@@ -206,17 +202,13 @@
           }
         </div>
       </div>
-      <div class="d-flex align-items-center gap-3 flex-shrink-0 ms-auto text-muted opacity-60">
-        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
-        </svg>
-        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-          <polyline points="15 3 21 3 21 9"></polyline>
-          <line x1="10" y1="14" x2="21" y2="3"></line>
-        </svg>
+      <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto text-muted opacity-60">
+        <span class="btn-ghost" style="width: 34px; height: 34px; pointer-events: none;">
+          <span class="icon-svg icon-fullscreen" style="width: 18px; height: 18px;"></span>
+        </span>
+        <span class="btn-ghost" style="width: 34px; height: 34px; pointer-events: none;">
+          <span class="icon-svg icon-external-link" style="width: 18px; height: 18px;"></span>
+        </span>
       </div>
     </div>
 
@@ -259,15 +251,11 @@
 
       <!-- Izquierda: Botón Retroceder, Título del Dashboard y Descripción -->
       <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1 overflow-hidden me-3">
-        <!-- Botón Retroceder (Solo SVG, sin contenedor ni bordes) -->
+        <!-- Botón Retroceder (Estándar .btn-ghost + .icon-svg) -->
         <button type="button"
-          class="btn-clean-back d-inline-flex align-items-center justify-content-center p-0 border-0 bg-transparent flex-shrink-0"
+          class="btn-ghost flex-shrink-0" style="width: 34px; height: 34px;"
           (click)="exitDashboard()" title="Volver a la lista de tableros" aria-label="Volver">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="19" y1="12" x2="5" y2="12"></line>
-            <polyline points="12 19 5 12 12 5"></polyline>
-          </svg>
+          <span class="icon-svg icon-arrow-left" style="width: 18px; height: 18px;"></span>
         </button>
 
         <!-- Contenedor Marquee para Título y Descripción -->
@@ -289,38 +277,24 @@
       </div>
 
       <!-- Derecha: Acciones conservadas (Pantalla Completa y Abrir en Pestaña) -->
-      <div class="d-flex align-items-center gap-3 flex-shrink-0 ms-auto">
+      <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
         <!-- 1º: Pantalla Completa -->
         <button type="button"
-          class="btn-clean-action d-inline-flex align-items-center justify-content-center p-0 border-0 bg-transparent"
+          class="btn-ghost" style="width: 34px; height: 34px;"
           (click)="toggleFullscreen()" [title]="isFullscreen() ? 'Salir de pantalla completa' : 'Pantalla Completa'"
           aria-label="Pantalla Completa">
           @if (isFullscreen()) {
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="4 14 10 14 10 20"></polyline>
-            <polyline points="20 10 14 10 14 4"></polyline>
-            <line x1="14" y1="10" x2="21" y2="3"></line>
-            <line x1="3" y1="21" x2="10" y2="14"></line>
-          </svg>
+          <span class="icon-svg icon-zen-exit" style="width: 18px; height: 18px;"></span>
           } @else {
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
-          </svg>
+          <span class="icon-svg icon-fullscreen" style="width: 18px; height: 18px;"></span>
           }
         </button>
 
         <!-- 2º: Abrir en Pestaña Nueva -->
         <button type="button"
-          class="btn-clean-action d-inline-flex align-items-center justify-content-center p-0 border-0 bg-transparent"
+          class="btn-ghost" style="width: 34px; height: 34px;"
           (click)="openExternal()" title="Abrir en pestaña nueva del navegador" aria-label="Abrir en pestaña">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-            <polyline points="15 3 21 3 21 9"></polyline>
-            <line x1="10" y1="14" x2="21" y2="3"></line>
-          </svg>
+          <span class="icon-svg icon-external-link" style="width: 18px; height: 18px;"></span>
         </button>
       </div>
 
@@ -356,12 +330,27 @@
   (mousedown)="onBackdropMouseDown($event)" (mouseup)="onBackdropMouseUp($event)" role="dialog" aria-modal="true">
   <div class="modal-card-custom p-4 shadow-lg position-relative" (click)="$event.stopPropagation()">
 
-    <!-- Encabezado del Modal (Sin X) -->
-    <div class="modal-header-custom d-flex align-items-center gap-2 mb-3">
-      <span class="icon-svg icon-dashboard text-primary" style="width: 1.25rem; height: 1.25rem;"></span>
-      <h5 class="fw-bold mb-0 text-primary fs-6">
-        {{ isEditMode() ? 'Editar Dashboard' : 'Crear Nuevo Dashboard' }}
-      </h5>
+    <!-- Encabezado del Modal -->
+    <div class="modal-header-custom d-flex align-items-center justify-content-between gap-3 mb-3">
+      <div class="d-flex align-items-center gap-2 min-w-0">
+        <span class="icon-svg icon-dashboard text-primary flex-shrink-0" style="width: 1.25rem; height: 1.25rem;"></span>
+        <h5 class="fw-bold mb-0 text-primary fs-6 text-truncate">
+          {{ isEditMode() ? 'Editar Dashboard' : 'Crear Nuevo Dashboard' }}
+        </h5>
+      </div>
+      <div class="app-modal-header-actions">
+        <button type="button" class="app-modal-btn-cancel" (click)="closeModal()" [disabled]="isSaving()">
+          Cancelar
+        </button>
+        <button type="button" class="app-modal-btn-primary" (click)="saveDashboard()" [disabled]="isSaving()">
+          @if (isSaving()) {
+          <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+          <span>Guardando...</span>
+          } @else {
+          <span>{{ isEditMode() ? 'Actualizar' : 'Guardar' }}</span>
+          }
+        </button>
+      </div>
     </div>
 
     <!-- Cuerpo del Modal -->
@@ -447,24 +436,6 @@
         </div>
         }
       </div>
-    </div>
-
-    <!-- Pie del Modal: Botones centrados midiendo lo mismo ocupando todo el espacio horizontal -->
-    <div class="modal-footer-custom d-flex gap-3 pt-3 mt-3 w-100">
-      <button type="button" class="btn btn-outline-secondary flex-fill py-2 fw-semibold" (click)="closeModal()"
-        [disabled]="isSaving()">
-        Cancelar
-      </button>
-      <button type="button"
-        class="btn btn-primary flex-fill py-2 fw-semibold d-flex align-items-center justify-content-center gap-2"
-        (click)="saveDashboard()" [disabled]="isSaving()">
-        @if (isSaving()) {
-        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-        <span>Guardando...</span>
-        } @else {
-        <span>{{ isEditMode() ? 'Actualizar' : 'Guardar' }}</span>
-        }
-      </button>
     </div>
 
   </div>

@@ -21,7 +21,7 @@
   height: 2px;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.14);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.14);
 }
 
 .timeline-loading-bar::after {
@@ -31,7 +31,7 @@
   left: -35%;
   width: 35%;
   height: 100%;
-  background: var(--primary, #2b7fff);
+  background: var(--primary, #3b82f6);
   animation: timeline-indeterminate 1.15s infinite ease-in-out;
 }
 
@@ -60,7 +60,7 @@
 }
 
 .timeline-track-viewport:focus-visible {
-  box-shadow: inset 0 0 0 1.5px rgba(var(--primary-rgb, 43, 127, 255), 0.45);
+  box-shadow: inset 0 0 0 1.5px rgba(var(--primary-rgb, 59, 130, 246), 0.45);
 }
 
 .timeline-track-viewport.is-scrubbing,
@@ -86,7 +86,7 @@
   left: 0;
   height: 2px;
   transform: translateY(-50%);
-  background: var(--primary, #2b7fff);
+  background: var(--primary, #3b82f6);
   border-radius: 999px;
   pointer-events: none;
   z-index: 2;
@@ -164,7 +164,7 @@
 }
 
 .timeline-tick.is-day {
-  background: var(--primary, #2b7fff);
+  background: var(--primary, #3b82f6);
 }
 
 .timeline-tick-label {
@@ -207,7 +207,7 @@
   padding: 0;
   border-radius: 999px;
   border: 1.5px solid #ffffff;
-  background-color: var(--pin-color, #2b7fff);
+  background-color: var(--pin-color, #3b82f6);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
   pointer-events: auto;
   cursor: pointer;
@@ -224,7 +224,7 @@
   left: 50%;
   width: 1.5px;
   height: 5px;
-  background: var(--pin-color, #2b7fff);
+  background: var(--pin-color, #3b82f6);
   transform: translateX(-50%);
   opacity: 0.75;
 }
@@ -261,7 +261,7 @@
 
 .timeline-pin.is-selected {
   transform: translateX(-50%) scale(1.25);
-  box-shadow: 0 0 0 2.5px rgba(var(--primary-rgb, 43, 127, 255), 0.38), 0 4px 10px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 2.5px rgba(var(--primary-rgb, 59, 130, 246), 0.38), 0 4px 10px rgba(0, 0, 0, 0.35);
   z-index: 35;
 }
 
@@ -419,7 +419,7 @@
 
 .cluster-popover-item:hover,
 .cluster-popover-item.is-active {
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.12);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.12);
 }
 
 .cluster-item-dot {
@@ -470,7 +470,7 @@
 
 .timeline-pill-dock:hover,
 .timeline-pill-dock:focus-within {
-  border-color: var(--primary, #2b7fff);
+  border-color: var(--primary, #3b82f6);
 }
 
 .dock-icon {
@@ -498,9 +498,9 @@
 }
 
 .clock-segment:focus {
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.16) !important;
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.16) !important;
   border-radius: 4px;
-  color: var(--primary, #2b7fff);
+  color: var(--primary, #3b82f6);
 }
 
 .clock-sep {
@@ -610,8 +610,8 @@
 }
 
 .transport-btn:hover:not(:disabled) {
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.12);
-  color: var(--primary, #2b7fff);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.12);
+  color: var(--primary, #3b82f6);
   transform: scale(1.06);
 }
 
@@ -621,8 +621,8 @@
 }
 
 .transport-btn--primary {
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.1);
-  color: var(--primary, #2b7fff);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.1);
+  color: var(--primary, #3b82f6);
 }
 
 /* Derecha: Zoom & Fecha */
@@ -651,8 +651,8 @@
 }
 
 .dock-step-btn:hover:not(:disabled) {
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.12);
-  color: var(--primary, #2b7fff);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.12);
+  color: var(--primary, #3b82f6);
 }
 
 .dock-step-btn:disabled {
@@ -673,8 +673,8 @@
 }
 
 .dock-scale-trigger:hover {
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.1);
-  color: var(--primary, #2b7fff);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.1);
+  color: var(--primary, #3b82f6);
 }
 
 .date-trigger-btn {
@@ -684,12 +684,12 @@
 }
 
 .date-trigger-btn.is-historical {
-  border-color: rgba(var(--primary-rgb, 43, 127, 255), 0.45);
-  color: var(--primary, #2b7fff);
+  border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.45);
+  color: var(--primary, #3b82f6);
 }
 
 .date-trigger-btn.is-historical .dock-icon {
-  background-color: var(--primary, #2b7fff);
+  background-color: var(--primary, #3b82f6);
 }
 
 .date-btn-text {
@@ -744,8 +744,8 @@
 
 .zoom-preset-item:hover,
 .zoom-preset-item.is-active {
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.14);
-  color: var(--primary, #2b7fff);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.14);
+  color: var(--primary, #3b82f6);
 }
 
 .calendar-popover {
@@ -773,9 +773,9 @@
 
 .calendar-quick-btn:hover,
 .calendar-quick-btn.is-active {
-  border-color: var(--primary, #2b7fff);
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.12);
-  color: var(--primary, #2b7fff);
+  border-color: var(--primary, #3b82f6);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.12);
+  color: var(--primary, #3b82f6);
 }
 
 .calendar-nav-header {
@@ -811,7 +811,7 @@
 }
 
 .calendar-nav-btn:hover {
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.12);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.12);
 }
 
 .calendar-weekdays,
@@ -841,16 +841,16 @@
 }
 
 .calendar-day-btn:hover:not(:disabled) {
-  background: rgba(var(--primary-rgb, 43, 127, 255), 0.14);
-  color: var(--primary, #2b7fff);
+  background: rgba(var(--primary-rgb, 59, 130, 246), 0.14);
+  color: var(--primary, #3b82f6);
 }
 
 .calendar-day-btn.is-today:not(.is-selected) {
-  box-shadow: inset 0 0 0 1px var(--primary, #2b7fff);
+  box-shadow: inset 0 0 0 1px var(--primary, #3b82f6);
 }
 
 .calendar-day-btn.is-selected {
-  background: var(--primary, #2b7fff);
+  background: var(--primary, #3b82f6);
   color: #ffffff;
 }
 

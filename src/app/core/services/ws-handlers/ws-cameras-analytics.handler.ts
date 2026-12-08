@@ -1,13 +1,16 @@
 import { Injectable, inject } from '@angular/core';
+import { Subject } from 'rxjs';
 import { LoggerService } from '../logger.service';
 import { CameraService } from '../camera.service';
+import { resolveCameraVisualization } from '../../domain/entities/camera.models';
 import { AnalyticService } from '../analytic.service';
 import { SceneRuleService } from '../scene-rule.service';
 import { SceneRuleStatusWsBody } from '../../domain/entities/scene-rule.models';
+import { PtzResultBody } from '../../domain/entities/ptz.models';
 import { WsExitRemover } from './ws-monitoring-events.handler';
 
 /**
- * Maneja los eventos WebSocket de cámaras, analíticas tradicionales y reglas de escena.
+ * Maneja los eventos WebSocket de cámaras, analíticas tradicionales, reglas de escena y PTZ.
  */
 @Injectable({
   providedIn: 'root'
@@ -17,6 +20,9 @@ export class WsCamerasAnalyticsHandler {
   private readonly cameraService = inject(CameraService);
   private readonly analyticService = inject(AnalyticService);
   private readonly sceneRuleService = inject(SceneRuleService);
+  private readonly ptzResultSubject = new Subject<PtzResultBody>();
+
+  readonly ptzResult$ = this.ptzResultSubject.asObservable();
 
   handle(action: string, body: any, msg: any, removeWithExit: WsExitRemover): boolean {
     switch (action) {
@@ -67,6 +73,19 @@ export class WsCamerasAnalyticsHandler {
           } else {
             this.cameraService.markAsStatusInactive(cameraId);
           }
+        }
+        return true;
+      }
+
+      case 'camera_visualization_updated': {
+        const cameraId = body.camera_id || msg.camera_id || body.id || msg.id;
+        if (!cameraId) return true;
+        const vis = body.visualizacion || msg.visualizacion;
+        this.logger.debug(`[WebSocket] Visualización de cámara actualizada: ${cameraId}`, vis);
+        if (vis && typeof vis === 'object') {
+          this.cameraService.updateCameraVisualizationLocal(cameraId, resolveCameraVisualization(vis));
+        } else {
+          this.cameraService.refreshCamera(cameraId);
         }
         return true;
       }
@@ -133,6 +152,24 @@ export class WsCamerasAnalyticsHandler {
         if (ruleStatus.origen !== 'zonas' && ruleStatus.analytic_status) {
           this.analyticService.updateAnalyticStatusLocal(ruleStatus.analytic_id, ruleStatus.analytic_status);
         }
+        return true;
+      }
+
+      case 'ptz_result': {
+        const cameraId = body.camera_id || msg.camera_id;
+        if (!cameraId) return true;
+        const result: PtzResultBody = {
+          camera_id: String(cameraId),
+          comando: String(body.comando || msg.comando || 'ptz_move'),
+          ok: Boolean(body.ok ?? msg.ok),
+          codigo: body.codigo ?? msg.codigo,
+          error: body.error ?? msg.error,
+          request_id: body.request_id ?? msg.request_id,
+          user_id: body.user_id ?? msg.user_id,
+          fingerprint_host: body.fingerprint_host ?? msg.fingerprint_host
+        };
+        this.logger.debug('[WebSocket] Resultado PTZ:', result);
+        this.ptzResultSubject.next(result);
         return true;
       }
 

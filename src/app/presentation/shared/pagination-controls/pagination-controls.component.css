@@ -98,8 +98,8 @@ ul.pagination {
 }
 
 .page-item.active .page-link-ghost {
-    background-color: var(--color-primary-light, var(--primary-light, rgba(43, 127, 255, 0.12)));
-    color: var(--primary, #2b7fff);
+    background-color: var(--color-primary-light, var(--primary-light, rgba(59, 130, 246, 0.12)));
+    color: var(--primary, #3b82f6);
     font-weight: 700;
 }
 
@@ -147,8 +147,8 @@ ul.pagination {
 }
 
 .jump-to-page-container .jump-input:focus {
-    border-color: var(--primary, #2b7fff);
-    box-shadow: 0 0 0 3px rgba(43, 127, 255, 0.15);
+    border-color: var(--primary, #3b82f6);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
 }
 
 @media (max-width: 768px) {

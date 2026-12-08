@@ -23,7 +23,8 @@ export class MonitoringStreamService {
   readonly flashEffects = signal<Record<string, boolean>>({});
 
   /**
-   * Refresca el flujo WebRTC de una cámara específica
+   * Refresca el flujo WebRTC de una cámara específica: notifica al host por WebSocket
+   * y reinicia la sesión WebRTC local (recupera también slots que quedaron en estado 'failed').
    */
   refreshCameraStream(slot: GridSlot, event?: MouseEvent): void {
     if (event) event.stopPropagation();
@@ -31,9 +32,14 @@ export class MonitoringStreamService {
 
     const camId = slot.camera.id;
     const hostFp = slot.camera.hostFingerprint || '';
+    const connKey = `${slot.id}_${camId}`;
 
     this.logger.debug(`[MonitoringStreamService] Refrescando flujo de cámara "${slot.camera.name}" (ID: ${camId}, Host: ${hostFp}). Emitiendo camera_stream_refresh...`);
     this.websocketService.sendCameraStreamRefresh(camId, hostFp);
+    this.stopWebRtcStreamByKey(connKey);
+    if (!this.monitoringStateService.isMonitoringPaused()) {
+      void this.startWebRtcStreamByKey(slot, connKey);
+    }
   }
 
   /**
@@ -220,7 +226,7 @@ export class MonitoringStreamService {
       const currentWebRtcState = this.monitoringStateService.webRtcStates()[s.id];
       const hasActiveConn = this.monitoringStateService.activeWebRtcConnections.has(connKey);
 
-      if (!hasActiveConn && currentWebRtcState !== 'connecting') {
+      if (!hasActiveConn && currentWebRtcState !== 'connecting' && currentWebRtcState !== 'failed') {
         this.startWebRtcStreamByKey(s, connKey);
       }
     });

@@ -70,9 +70,9 @@
 }
 
 .badge-fp-copy:hover {
-  background-color: rgba(var(--primary-rgb, 13, 110, 253), 0.12);
-  border-color: rgba(var(--primary-rgb, 13, 110, 253), 0.35) !important;
-  color: var(--primary, #0d6efd);
+  background-color: rgba(var(--primary-rgb, 59, 130, 246), 0.12);
+  border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.35) !important;
+  color: var(--primary, #3b82f6);
   transform: translateY(-1px);
 }
 
@@ -291,7 +291,7 @@
 .alert-item-card:hover {
   transform: translateY(-1px);
   background-color: rgba(0, 0, 0, 0.035);
-  border-color: rgba(var(--primary-rgb, 13, 110, 253), 0.25) !important;
+  border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.25) !important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
 }
 
@@ -445,7 +445,7 @@
 
 :host-context([data-bs-theme="dark"]) .alert-item-card:hover {
   background-color: rgba(255, 255, 255, 0.04) !important;
-  border-color: rgba(var(--primary-rgb, 13, 110, 253), 0.4) !important;
+  border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.4) !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 

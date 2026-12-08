@@ -11,6 +11,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { HostService, HostFilterOptions } from '../../../core/services/host.service';
+import { HostEnrollmentService } from '../../../core/services/host-enrollment.service';
 import { CameraService } from '../../../core/services/camera.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
@@ -31,11 +32,14 @@ import { FilterActionsComponent } from '../../shared/filter-actions/filter-actio
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
 import { CustomSelectComponent } from '../../shared/custom-select/custom-select.component';
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
+import { HostParametersModalComponent } from '../../shared/host-parameters-modal/host-parameters-modal.component';
+import { HostEnrollmentModalComponent } from '../../shared/host-enrollment-modal/host-enrollment-modal.component';
+import { ExportMenuComponent } from '../../shared/export-menu/export-menu.component';
 import { exportToCsv, exportToXlsx, ExportColumn } from '../../../core/utils/export-utils';
 
 @Component({
   selector: 'app-nodos',
-  imports: [CommonModule, ReactiveFormsModule, PaginationControlsComponent, PageHeaderComponent, SearchInputComponent, ViewModeToggleComponent, FilterActionsComponent, EmptyStateComponent, CustomSelectComponent, ConfirmDeleteModalComponent],
+  imports: [CommonModule, ReactiveFormsModule, PaginationControlsComponent, PageHeaderComponent, SearchInputComponent, ViewModeToggleComponent, FilterActionsComponent, EmptyStateComponent, CustomSelectComponent, ConfirmDeleteModalComponent, HostParametersModalComponent, HostEnrollmentModalComponent, ExportMenuComponent],
   templateUrl: './nodos.html',
   styleUrl: './nodos.css',
 })
@@ -44,6 +48,7 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
   readonly migrateError = signal<string | null>(null);
   readonly hostActionNotice = signal<{ type: 'warning' | 'danger'; text: string } | null>(null);
   public hostService = inject(HostService);
+  public hostEnrollmentService = inject(HostEnrollmentService);
   public cameraService = inject(CameraService);
   public permissionsService = inject(PermissionsService);
   private sidebarService = inject(SidebarService);
@@ -59,8 +64,35 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
   readonly hostToDelete = signal<Host | null>(null);
   readonly isDeletingHost = signal<boolean>(false);
 
+  // ── Modal de Parámetros del Nodo ─────────────────────────────────────────────
+  readonly showHostParametersModal = signal<boolean>(false);
+  readonly hostToConfigure = signal<Host | null>(null);
+
+  // ── Modal de Enrolamiento y Licencias ────────────────────────────────────────
+  readonly showEnrollmentModal = signal<boolean>(false);
+  readonly pendingLicenseRequestsCount = this.hostEnrollmentService.pendingRequestsCount;
+
   // ── Hover activo para compatibilidad con Nx Witness (Qt WebEngine) ──────────
   readonly hoveredHostId = signal<string | null>(null);
+
+  openEnrollmentModal(): void {
+    this.showEnrollmentModal.set(true);
+  }
+
+  closeEnrollmentModal(): void {
+    this.showEnrollmentModal.set(false);
+  }
+
+  openHostParametersModal(host: Host, event?: Event): void {
+    if (event) event.stopPropagation();
+    this.hostToConfigure.set(host);
+    this.showHostParametersModal.set(true);
+  }
+
+  closeHostParametersModal(): void {
+    this.showHostParametersModal.set(false);
+    this.hostToConfigure.set(null);
+  }
 
   openDeleteHostModal(host: Host, event?: Event): void {
     if (event) event.stopPropagation();
@@ -134,7 +166,6 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
 
   readonly showFilterPanel = signal<boolean>(true);
   readonly activeDropdown = signal<string | null>(null);
-  readonly showExportDropdown = signal<boolean>(false);
 
   readonly isLoading = signal<boolean>(false);
   readonly viewMode = signal<'cards' | 'list'>('cards');
@@ -445,6 +476,9 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
       this.fetchInitialHeartbeats();
     });
     this.cameraService.getAllCameras().subscribe();
+    if (this.permissionsService.hasPermission('Hosts', 'ver')) {
+      this.hostEnrollmentService.loadActivationRequests().subscribe({ error: () => { } });
+    }
   }
 
   fetchInitialHeartbeats(): void {
@@ -742,15 +776,9 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  toggleExportDropdown(event: Event): void {
-    event.stopPropagation();
-    this.showExportDropdown.update(v => !v);
-  }
-
   @HostListener('document:click')
   closeAllDropdowns(): void {
     this.activeDropdown.set(null);
-    this.showExportDropdown.set(false);
     this.isOldDropdownOpen.set(false);
     this.isNewDropdownOpen.set(false);
   }

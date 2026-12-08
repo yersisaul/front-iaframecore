@@ -9,6 +9,8 @@ import {
   CameraProbeResponse,
   CameraRegisterRequest,
   CameraUpdateRequest,
+  CameraVisualization,
+  CameraVisualizationUpdateRequest,
   PtzPresetsResponse,
   DigitalOutputsResponse
 } from '../domain/entities/camera.models';
@@ -128,6 +130,14 @@ export class CameraService {
 
   updateCamera(cameraId: string, body: CameraUpdateRequest): Observable<Camera> {
     return this.cameraRepository.update(cameraId, body).pipe(tap(updated => this.syncUpdatedCamera(cameraId, updated)));
+  }
+
+  updateCameraVisualization(cameraId: string, body: CameraVisualizationUpdateRequest): Observable<Camera> {
+    return this.cameraRepository.updateVisualization(cameraId, body).pipe(tap(updated => this.syncUpdatedCamera(cameraId, updated)));
+  }
+
+  updateCameraVisualizationLocal(cameraId: string, visualizacion: CameraVisualization): void {
+    this.store.patch(cameraId, { visualizacion });
   }
 
   /** Guarda el mapa de zonas (y propaga sus renombres a las reglas, si se pide) y actualiza la cámara en el store. */

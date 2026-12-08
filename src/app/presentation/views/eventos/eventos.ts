@@ -579,6 +579,13 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
     this.activeTimeField.set(null);
   }
 
+  @HostListener('document:keydown.escape')
+  onEscapeKeyDown(): void {
+    this.activeDropdown.set(null);
+    this.activeCalendarField.set(null);
+    this.activeTimeField.set(null);
+  }
+
   onResetFilters(): void {
     this.searchControl.setValue('', { emitEvent: false });
     this.tempFilters.set(defaultEventFilters());

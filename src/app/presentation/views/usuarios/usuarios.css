@@ -425,10 +425,10 @@
 }
 
 .btn-user-card-edit:hover {
-  background: rgba(13, 110, 253, 0.09);
-  border-color: rgba(13, 110, 253, 0.35);
-  color: var(--primary, #0d6efd);
-  box-shadow: 0 2px 10px rgba(13, 110, 253, 0.12);
+  background: rgba(59, 130, 246, 0.09);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: var(--primary, #3b82f6);
+  box-shadow: 0 2px 10px rgba(59, 130, 246, 0.12);
   transform: translateY(-1.5px);
 }
 
@@ -439,7 +439,7 @@
 
 .btn-user-card-edit:active {
   transform: translateY(0) scale(0.98);
-  background: rgba(13, 110, 253, 0.15);
+  background: rgba(59, 130, 246, 0.15);
 }
 
 .btn-user-card-password:hover {
@@ -500,7 +500,7 @@
 }
 
 .btn-action-edit:hover {
-  background-color: rgba(13, 110, 253, 0.08);
+  background-color: rgba(59, 130, 246, 0.08);
   color: var(--primary);
   border-color: var(--primary);
 }
@@ -521,7 +521,7 @@
 .modal-backdrop-custom {
   position: fixed;
   inset: 0;
-  background-color: var(--bg-backdrop, rgba(15, 23, 42, 0.3));
+  background-color: var(--bg-backdrop, rgba(0, 0, 0, 0.35));
   backdrop-filter: blur(4px);
   z-index: 1040;
   animation: fadeInBackdrop .2s ease-out forwards;
@@ -568,24 +568,7 @@
 .form-select:focus,
 .form-control:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-light, rgba(13, 110, 253, 0.15));
-}
-
-.btn-ghost {
-  background: transparent;
-  border: none;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all .2s;
-  color: var(--text-secondary);
-}
-
-.btn-ghost:hover {
-  background-color: var(--border-color);
-  color: var(--text-primary);
+  box-shadow: 0 0 0 3px var(--primary-light, rgba(59, 130, 246, 0.15));
 }
 
 .filter-dropdown-menu.dropdown-rol {
@@ -609,12 +592,12 @@
 }
 
 .filter-dropdown-menu .dropdown-item:hover {
-  background-color: var(--bg-filter-dropdown-item-hover, rgba(var(--primary-rgb, 13, 110, 253), 0.06)) !important;
+  background-color: var(--bg-filter-dropdown-item-hover, rgba(var(--primary-rgb, 59, 130, 246), 0.06)) !important;
   color: var(--primary) !important;
 }
 
 .filter-dropdown-menu .dropdown-item.active {
-  background-color: var(--primary-light, rgba(var(--primary-rgb, 13, 110, 253), 0.12)) !important;
+  background-color: var(--primary-light, rgba(var(--primary-rgb, 59, 130, 246), 0.12)) !important;
   color: var(--primary) !important;
   font-weight: 600;
 }
@@ -831,7 +814,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(15, 23, 42, 0.45);
+  background: var(--bg-backdrop, rgba(0, 0, 0, 0.5));
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   padding: 16px;
@@ -862,9 +845,9 @@
 }
 
 .icon-edit-theme {
-  background: linear-gradient(135deg, rgba(13, 110, 253, 0.1), rgba(13, 110, 253, 0.22));
-  color: var(--primary, #0d6efd);
-  border: 1px solid rgba(13, 110, 253, 0.18);
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0.22));
+  color: var(--primary, #3b82f6);
+  border: 1px solid rgba(59, 130, 246, 0.18);
 }
 
 .icon-password-theme {
@@ -968,13 +951,13 @@
 
 /* Specific Focus Glow & Color Effects */
 form[formGroup="editForm"] .input-icon-wrapper:focus-within .input-icon {
-  color: var(--primary, #0d6efd);
+  color: var(--primary, #3b82f6);
   opacity: 1;
 }
 
 form[formGroup="editForm"] .premium-input-control:focus {
-  border-color: var(--primary, #0d6efd);
-  box-shadow: 0 0 0 4px var(--primary-light, rgba(13, 110, 253, 0.15));
+  border-color: var(--primary, #3b82f6);
+  box-shadow: 0 0 0 4px var(--primary-light, rgba(59, 130, 246, 0.15));
   outline: none;
 }
 
@@ -1090,21 +1073,21 @@ form[formGroup="registerForm"] .premium-input-control:focus {
 
 /* Confirm Edit / Role (Blue) */
 .btn-premium-confirm-edit {
-  background: linear-gradient(135deg, var(--primary, #0d6efd), #0b5ed7);
+  background: linear-gradient(135deg, var(--primary, #3b82f6), #2563eb);
   color: #ffffff;
   border: 1px solid transparent;
-  box-shadow: 0 4px 14px rgba(13, 110, 253, 0.25);
+  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.25);
 }
 
 .btn-premium-confirm-edit:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0b5ed7, #0a58ca);
-  box-shadow: 0 6px 18px rgba(13, 110, 253, 0.35);
+  background: linear-gradient(135deg, #2563eb, #2563eb);
+  box-shadow: 0 6px 18px rgba(59, 130, 246, 0.35);
   transform: translateY(-1px);
 }
 
 .btn-premium-confirm-edit:active:not(:disabled) {
   transform: translateY(0);
-  background: #0a58ca;
+  background: #2563eb;
 }
 
 /* Confirm Password (Purple) */
@@ -1173,7 +1156,7 @@ form[formGroup="registerForm"] .premium-input-control:focus {
 }
 
 :host-context([data-bs-theme="dark"]) .btn-premium-cancel:hover:not(:disabled) {
-  background: #334155 !important;
+  background: var(--surface-4, #2c2c2c) !important;
   border-color: rgba(255, 255, 255, 0.3) !important;
   color: #ffffff !important;
   transform: translateY(-1px);
@@ -1182,13 +1165,13 @@ form[formGroup="registerForm"] .premium-input-control:focus {
 
 :host-context([data-bs-theme="dark"]) .btn-premium-cancel:active:not(:disabled) {
   transform: translateY(0);
-  background: #1e293b !important;
+  background: var(--surface-2, #202020) !important;
   border-color: rgba(255, 255, 255, 0.2) !important;
   color: #ffffff !important;
 }
 
 :host-context([data-bs-theme="dark"]) .btn-premium-confirm-edit {
-  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  background: linear-gradient(135deg, #2563eb, #2563eb) !important;
   border: 1px solid rgba(96, 165, 250, 0.45) !important;
   color: #ffffff !important;
   box-shadow: 0 4px 16px rgba(37, 99, 235, 0.45) !important;
@@ -1276,56 +1259,20 @@ form[formGroup="registerForm"] .premium-input-control:focus {
   gap: 8px;
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  background: linear-gradient(135deg, var(--primary, #0d6efd), var(--primary-hover, #0b5ed7));
+  background: linear-gradient(135deg, var(--primary, #3b82f6), var(--primary-hover, #2563eb));
   color: var(--text-on-primary-btn, #fff) !important;
-  box-shadow: 0 4px 14px rgba(var(--primary-rgb, 13, 110, 253), 0.25);
+  box-shadow: 0 4px 14px rgba(var(--primary-rgb, 59, 130, 246), 0.25);
 }
 
 .btn-premium-create:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(var(--primary-rgb, 13, 110, 253), 0.35);
-  background: linear-gradient(135deg, var(--primary-hover, #0b5ed7), var(--primary, #0d6efd));
+  box-shadow: 0 6px 20px rgba(var(--primary-rgb, 59, 130, 246), 0.35);
+  background: linear-gradient(135deg, var(--primary-hover, #2563eb), var(--primary, #3b82f6));
 }
 
 .btn-premium-create:active {
   transform: translateY(0);
-  box-shadow: 0 2px 8px rgba(var(--primary-rgb, 13, 110, 253), 0.25);
-}
-
-/* PREMIUM TABS SYSTEM (SEGMENTED CONTROL) */
-.btn-premium-tab {
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 0.82rem;
-  font-weight: 600;
-  padding: 6px 14px;
-  border-radius: 20px;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.btn-premium-tab:hover {
-  color: var(--text-primary);
-  background-color: rgba(15, 23, 42, 0.04);
-}
-
-:host-context([data-bs-theme="dark"]) .btn-premium-tab:hover {
-  background-color: rgba(255, 255, 255, 0.04);
-}
-
-.btn-premium-tab.active {
-  background-color: rgba(13, 110, 253, 0.08);
-  /* 8% primary background */
-  color: var(--primary) !important;
-}
-
-:host-context([data-bs-theme="dark"]) .btn-premium-tab.active {
-  background-color: rgba(13, 110, 253, 0.16);
-  color: #3b82f6 !important;
+  box-shadow: 0 2px 8px rgba(var(--primary-rgb, 59, 130, 246), 0.25);
 }
 
 /* SWITCH TOGGLE SWITCHES */
@@ -1365,7 +1312,7 @@ form[formGroup="registerForm"] .premium-input-control:focus {
 }
 
 input:checked+.switch-slider {
-  background-color: var(--primary, #0d6efd);
+  background-color: var(--primary, #3b82f6);
 }
 
 .role-perm-card .supervisor-card input:checked+.switch-slider {
@@ -1404,7 +1351,7 @@ input:checked+.switch-slider:before {
 }
 
 .permissions-matrix-table tr.action-row:hover {
-  background-color: rgba(13, 110, 253, 0.02);
+  background-color: rgba(59, 130, 246, 0.02);
 }
 
 .role-col-header {
@@ -1412,10 +1359,10 @@ input:checked+.switch-slider:before {
 }
 
 .module-group-header td {
-  background-color: rgba(13, 110, 253, 0.04) !important;
+  background-color: rgba(59, 130, 246, 0.04) !important;
   color: var(--primary) !important;
   font-weight: 700 !important;
-  border-bottom: 1.5px solid rgba(13, 110, 253, 0.12) !important;
+  border-bottom: 1.5px solid rgba(59, 130, 246, 0.12) !important;
   letter-spacing: 0.05em;
 }
 
@@ -1435,7 +1382,7 @@ input:checked+.switch-slider:before {
 }
 
 .switch-disabled input:checked+.switch-slider {
-  background-color: var(--primary, #0d6efd) !important;
+  background-color: var(--primary, #3b82f6) !important;
   opacity: 0.65;
 }
 
@@ -1470,25 +1417,6 @@ input:checked+.switch-slider:before {
   min-height: 0;
 }
 
-.view-tabs-group {
-  background: var(--bg-surface, #f8fafc);
-  border: 1px solid var(--border-color);
-  border-radius: 22px;
-  padding: 4px 5px;
-  gap: 0.25rem !important;
-  align-items: center;
-  box-sizing: border-box;
-  height: 42px !important;
-}
-
-:host-context([data-bs-theme="dark"]) .view-tabs-group {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.view-tabs-group .btn-premium-tab {
-  padding: 5px 13px;
-}
-
 /* ── Fila 2: Búsqueda ── */
 .header-row-bottom {
   width: 100%;
@@ -1520,11 +1448,11 @@ input:checked+.switch-slider:before {
 
 .role-card-item.active-role-card {
   border-color: var(--primary) !important;
-  background-color: rgba(13, 110, 253, 0.06) !important;
+  background-color: rgba(59, 130, 246, 0.06) !important;
 }
 
 :host-context([data-bs-theme="dark"]) .role-card-item.active-role-card {
-  background-color: rgba(13, 110, 253, 0.12) !important;
+  background-color: rgba(59, 130, 246, 0.12) !important;
 }
 
 /* ── BOTÓN ELIMINAR ROL DIRECTO SVG (SIN CONTENEDOR, DESPLEGABLE EN HOVER) ── */
@@ -1733,7 +1661,7 @@ button.role-btn-action {
 }
 
 .permission-group-row:hover {
-  background-color: var(--bg-filter-dropdown-item-hover, rgba(13, 110, 253, 0.04)) !important;
+  background-color: var(--bg-filter-dropdown-item-hover, rgba(59, 130, 246, 0.04)) !important;
 }
 
 .permission-group-children {

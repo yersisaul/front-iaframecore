@@ -212,7 +212,7 @@
   </div>
 
   <!-- SECCIÓN 2: ALGORITMO DE TRACKER & UMBRALES GENERALES DE DETECCIÓN -->
-  <div class="form-section-card card p-3 border shadow-sm">
+  <div class="form-section-card section-accent-warning card p-3 border shadow-sm">
     <div class="d-flex align-items-center gap-2 mb-3">
       <span class="section-badge-dot bg-warning"></span>
       <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0">
@@ -303,18 +303,18 @@
           title="Número de fotogramas que el sistema recordará un objeto si desaparece de la vista temporalmente (min: 15 - max: 120)." />
       </div>
 
-      <!-- min_hits (2 - 10 hits) -->
+      <!-- min_hits (1 - 10 hits) -->
       <div class="slider-field-group"
-        title="Ayuda a filtrar 'fantasmas'. El objeto debe ser detectado X veces seguidas para empezar a contar de forma estable (min: 2 - max: 10).">
+        title="Ayuda a filtrar 'fantasmas'. El objeto debe ser detectado X veces seguidas para empezar a contar de forma estable (min: 1 - max: 10).">
         <div class="d-flex justify-content-between align-items-center mb-1">
           <span class="slider-field-label"
-            title="Ayuda a filtrar 'fantasmas'. El objeto debe ser detectado X veces seguidas para empezar a contar de forma estable (min: 2 - max: 10).">Filtro
+            title="Ayuda a filtrar 'fantasmas'. El objeto debe ser detectado X veces seguidas para empezar a contar de forma estable (min: 1 - max: 10).">Filtro
             Anti-Fantasmas (Min Hits)</span>
           <span class="slider-field-value font-monospace">{{ minHits() }}</span>
         </div>
-        <input type="range" class="form-range custom-slider" min="2" max="10" step="1" [ngModel]="minHits()"
+        <input type="range" class="form-range custom-slider" min="1" max="10" step="1" [ngModel]="minHits()"
           (ngModelChange)="minHits.set($event)"
-          title="Ayuda a filtrar 'fantasmas'. El objeto debe ser detectado X veces seguidas para empezar a contar de forma estable (min: 2 - max: 10)." />
+          title="Ayuda a filtrar 'fantasmas'. El objeto debe ser detectado X veces seguidas para empezar a contar de forma estable (min: 1 - max: 10)." />
       </div>
 
       <!-- iou_threshold (0.1 - 1.0) -->
@@ -380,7 +380,7 @@
   </div>
 
   <!-- SECCIÓN 3: PARÁMETROS CONDICIONALES ESPECÍFICOS DE CADA ANALÍTICA -->
-  <div class="form-section-card card p-3 border shadow-sm">
+  <div class="form-section-card section-accent-success card p-3 border shadow-sm">
     <div class="d-flex align-items-center gap-2 mb-3">
       <span class="section-badge-dot bg-success"></span>
       <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0">
@@ -517,7 +517,7 @@
             title="Umbral de similitud al comparar rostros con una lista de control (0% a 100% - escala interna 0.0 a 0.57; estándar: 86% ≈ 0.49).">
             Umbral de Similitud Facial
           </label>
-          <span class="slider-field-value font-monospace fw-semibold text-primary">
+          <span class="slider-field-value font-monospace fw-semibold">
             {{ confianzaRF() }}%
           </span>
         </div>

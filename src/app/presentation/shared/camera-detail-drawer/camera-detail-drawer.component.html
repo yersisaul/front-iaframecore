@@ -317,8 +317,8 @@
                 <span class="analytic-color-dot shadow-sm flex-shrink-0"
                   [style.background-color]="getAnalyticColor(analytic.type)"></span>
                 <div class="min-w-0">
-                  <span class="fw-bold d-block" style="font-size: 0.85rem;"
-                    [attr.title]="rule?.originTooltip ?? null">{{
+                  <span class="fw-bold d-block text-truncate" style="font-size: 0.85rem;"
+                    [attr.title]="rule?.originTooltip || getAnalyticCardTitle(analytic)">{{
                     getAnalyticCardTitle(analytic) }}</span>
                   @if (rule) {
                   @if (rule.metaLine; as metaLine) {
@@ -669,10 +669,10 @@
             </app-analytic-params-form>
 
             <!-- Asignación de Horarios Programados (Rediseño Total Ultra-Premium) -->
-            <div class="form-section-card card p-3 border shadow-sm">
+            <div class="form-section-card section-accent-purple card p-3 border shadow-sm">
               <div class="d-flex align-items-center justify-content-between mb-3">
                 <div class="d-flex align-items-center gap-2">
-                  <span class="section-badge-dot bg-warning"></span>
+                  <span class="section-badge-dot" style="background-color: #8b5cf6;"></span>
                   <label class="form-section-title is-numbered text-uppercase fw-bold text-muted small mb-0">
                     Horarios Programados
                   </label>

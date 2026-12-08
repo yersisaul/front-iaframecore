@@ -262,4 +262,33 @@ describe('CameraHttpRepository', () => {
     expect(errRes?.status).toBe(422);
     expect(errRes?.error?.detail).toEqual(["zona 1: tipo desconocido: 'nave'"]);
   });
+
+  it('should call PATCH /frontend/cameras/{id}/visualization in updateVisualization() and map visualizacion', () => {
+    repository.updateVisualization('cam-1', { detecciones: false, escalados: false }).subscribe(cam => {
+      expect(cam.id).toBe('cam-1');
+      expect(cam.visualizacion).toEqual({
+        detecciones: false,
+        configuracion: false,
+        escalados: false
+      });
+    });
+
+    const req = httpMock.expectOne(`${baseUrl}/cam-1/visualization`);
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ detecciones: false, escalados: false });
+    req.flush({
+      camera_id: 'cam-1',
+      camera_name: 'Cam 1',
+      fingerprint_host: 'HOST-1',
+      stream_type: 'rtsp',
+      status: 'online',
+      decoder: 'opencv',
+      location: { lat: '0', lon: '0' },
+      visualizacion: {
+        detecciones: false,
+        configuracion: false,
+        escalados: false
+      }
+    });
+  });
 });

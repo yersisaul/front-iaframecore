@@ -303,6 +303,15 @@ export class PermissionsService {
     if (mod === 'listas') mod = 'lists';
     if (mod === 'detalles listas' || mod === 'detalles_listas') mod = 'list_details';
     if (mod === 'dashboard' || mod === 'dashboards') mod = 'dashboard';
+    if (
+      mod === 'configuración' ||
+      mod === 'configuracion' ||
+      mod === 'parámetros del sistema' ||
+      mod === 'parametros del sistema' ||
+      mod === 'system_parameters'
+    ) {
+      mod = 'system_parameters';
+    }
 
     return `${mod}.${act}`;
   }
@@ -327,6 +336,7 @@ export class PermissionsService {
     if (active.has('schedules.read')) return '/dashboard/horarios';
     if (active.has('lists.read')) return '/dashboard/listas';
     if (active.has('users.read') || active.has('roles.read')) return '/dashboard/usuarios';
+    if (active.has('system_parameters.read')) return '/dashboard/configuracion';
     return '/dashboard/eventos';
   }
 

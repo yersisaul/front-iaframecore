@@ -77,7 +77,9 @@ export class WebRtcService {
     // Asegurar esquema si el backend devuelve solo dominio o dominio:puerto (evita que el navegador lo trate como ruta relativa local)
     let serverBase = rawServer;
     if (!/^https?:\/\//i.test(serverBase)) {
-      const defaultProtocol = (typeof window !== 'undefined' && window.location.protocol === 'https:') ? 'https://' : 'https://';
+      const defaultProtocol = (typeof window !== 'undefined' && window.location.protocol)
+        ? `${window.location.protocol}//`
+        : 'https://';
       serverBase = `${defaultProtocol}${serverBase}`;
     }
     serverBase = serverBase.replace(/\/+$/, '');

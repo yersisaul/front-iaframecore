@@ -47,13 +47,13 @@
 }
 
 .calendar-trigger-btn:hover {
-  border-color: var(--primary, #2b7fff);
+  border-color: var(--primary, #3b82f6);
 }
 
 .calendar-trigger-btn:focus {
   outline: none;
-  border-color: var(--primary, #2b7fff);
-  box-shadow: 0 0 0 3px rgba(43, 127, 255, 0.15);
+  border-color: var(--primary, #3b82f6);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
 }
 
 /* Custom Calendar Popover Styles */
@@ -110,7 +110,7 @@
 }
 
 .calendar-day-btn.selected {
-  background-color: var(--primary, #2b7fff) !important;
+  background-color: var(--primary, #3b82f6) !important;
   color: #ffffff !important;
   font-weight: 600;
 }
@@ -172,7 +172,7 @@
 .time-separator {
   font-size: 1.6rem;
   font-weight: 600;
-  color: var(--primary, #2b7fff);
+  color: var(--primary, #3b82f6);
   padding: 0 8px;
   align-self: center;
   margin-top: 14px;
@@ -198,7 +198,7 @@
 }
 
 .time-select-option.selected {
-  background: var(--primary, #2b7fff) !important;
+  background: var(--primary, #3b82f6) !important;
   color: #ffffff !important;
   font-weight: 600;
 }

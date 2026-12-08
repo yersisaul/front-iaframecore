@@ -106,6 +106,41 @@ export interface PaginatedHostsResponse {
   total: number;
 }
 
+export type HostModelFormat = 'yolo' | 'tensor_rt' | 'onnx' | 'openvino';
+
+export interface HostParametersValues {
+  formato_modelo: HostModelFormat;
+  grabacion_de_video: boolean;
+}
+
+export type HostParametersUpdatePayload = Partial<HostParametersValues>;
+
+export interface HostParametersResponse {
+  host_id: string;
+  fingerprint: string;
+  parameters: HostParametersValues;
+  configured: boolean;
+  restart_required: boolean;
+}
+
+export interface HostModelFormatOption {
+  value: HostModelFormat;
+  label: string;
+  hint: string;
+}
+
+export const DEFAULT_HOST_PARAMETERS: HostParametersValues = {
+  formato_modelo: 'yolo',
+  grabacion_de_video: true
+};
+
+export const HOST_MODEL_FORMAT_OPTIONS: readonly HostModelFormatOption[] = [
+  { value: 'yolo', label: 'YOLO', hint: 'Estándar (.pt)' },
+  { value: 'tensor_rt', label: 'TensorRT', hint: 'GPU NVIDIA' },
+  { value: 'onnx', label: 'ONNX', hint: 'Multiplataforma' },
+  { value: 'openvino', label: 'OpenVINO', hint: 'Hardware Intel' }
+];
+
 export function formatMemoryGB(mem: string | number | null | undefined): string | null {
   if (mem === null || mem === undefined || mem === '') return null;
   let val = 0;

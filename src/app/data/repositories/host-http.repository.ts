@@ -3,7 +3,15 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { LoggerService } from '../../core/services/logger.service';
 import { Observable, of, throwError } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
-import { Host, HostDTO, HostMapper, HostMetrics, ReliabilityHostStatusDTO } from '../../core/domain/entities/host.models';
+import {
+  Host,
+  HostDTO,
+  HostMapper,
+  HostMetrics,
+  HostParametersResponse,
+  HostParametersUpdatePayload,
+  ReliabilityHostStatusDTO
+} from '../../core/domain/entities/host.models';
 import { IHostRepository } from '../../core/domain/repositories/host.repository';
 import { AppEnvironment } from '../../core/config/app-environment';
 import { parseUtcDate } from '../../core/utils/date-utils';
@@ -104,6 +112,29 @@ export class HostHttpRepository implements IHostRepository {
       catchError(err => {
         this.logger.error('Error in HostHttpRepository.getReliabilityHosts:', err);
         return of([]);
+      })
+    );
+  }
+
+  getParameters(fingerprint: string): Observable<HostParametersResponse> {
+    const url = `${this.apiUrl}${encodeURIComponent(fingerprint)}/parameters`;
+    return this.http.get<HostParametersResponse>(url).pipe(
+      catchError(err => {
+        this.logger.error(`Error in HostHttpRepository.getParameters for ${fingerprint}:`, err);
+        return throwError(() => err);
+      })
+    );
+  }
+
+  updateParameters(
+    fingerprint: string,
+    payload: HostParametersUpdatePayload
+  ): Observable<HostParametersResponse> {
+    const url = `${this.apiUrl}${encodeURIComponent(fingerprint)}/parameters`;
+    return this.http.patch<HostParametersResponse>(url, payload).pipe(
+      catchError(err => {
+        this.logger.error(`Error in HostHttpRepository.updateParameters for ${fingerprint}:`, err);
+        return throwError(() => err);
       })
     );
   }

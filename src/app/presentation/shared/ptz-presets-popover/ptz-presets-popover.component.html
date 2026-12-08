@@ -1,0 +1,104 @@
+@if (show && camera) {
+<div class="ptz-presets-popover shadow-lg" role="dialog" aria-modal="false"
+  [attr.aria-label]="'Presets PTZ de ' + camera.name"
+  [style.left.px]="computedLeft"
+  [style.top.px]="computedTop"
+  (mousedown)="$event.stopPropagation()"
+  (click)="$event.stopPropagation()"
+  (contextmenu)="$event.preventDefault(); $event.stopPropagation()"
+  (wheel)="$event.stopPropagation()">
+
+  <!-- Cabecera -->
+  <div class="ptz-popover-header">
+    <div class="ptz-popover-title-wrap min-w-0">
+      <div class="ptz-popover-icon-box" aria-hidden="true">
+        <span class="icon-svg icon-target" style="width: 14px; height: 14px;"></span>
+      </div>
+      <div class="min-w-0">
+        <div class="ptz-popover-cam-name text-truncate" [title]="camera.name">{{ camera.name }}</div>
+        <div class="ptz-popover-subtitle">
+          <span>Presets PTZ</span>
+          @if (clasePtz) {
+          <span class="ptz-clase-pill">{{ clasePtz }}</span>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="ptz-popover-header-actions">
+      <button type="button" class="ptz-icon-btn" (click)="onRefreshClick($event)" [disabled]="isLoading"
+        title="Actualizar presets" aria-label="Actualizar presets">
+        <span class="icon-svg icon-refresh" [class.is-spinning]="isLoading" style="width: 13px; height: 13px;"></span>
+      </button>
+      <button type="button" class="ptz-icon-btn" (click)="onCloseClick($event)"
+        title="Cerrar (Esc)" aria-label="Cerrar presets">
+        <span class="icon-svg icon-close-simple" style="width: 12px; height: 12px;"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Feedback de comando enviado / error -->
+  @if (feedbackMessage; as fb) {
+  <div class="ptz-popover-feedback" [class.is-danger]="fb.type === 'danger'" [class.is-success]="fb.type === 'success'"
+    role="status">
+    <span class="icon-svg" [class.icon-warning]="fb.type === 'danger'" [class.icon-target]="fb.type === 'success'"
+      style="width: 12px; height: 12px; flex-shrink: 0;"></span>
+    <span class="text-truncate" [title]="fb.text">{{ fb.text }}</span>
+  </div>
+  }
+
+  <!-- Cuerpo con cards de presets -->
+  <div class="ptz-popover-body custom-scrollbar">
+    @if (isLoading) {
+    <div class="ptz-popover-state">
+      <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+      <span>Cargando presets...</span>
+    </div>
+    } @else if (errorMessage) {
+    <div class="ptz-popover-state is-error">
+      <span class="icon-svg icon-warning" style="width: 18px; height: 18px;"></span>
+      <span>{{ errorMessage }}</span>
+      <button type="button" class="ptz-retry-btn" (click)="onRefreshClick($event)">
+        Reintentar
+      </button>
+    </div>
+    } @else if (isPtzDisabled && presets.length === 0) {
+    <div class="ptz-popover-state">
+      <span class="icon-svg icon-warning" style="width: 18px; height: 18px;"></span>
+      <span>El control PTZ está desactivado en esta cámara.</span>
+    </div>
+    } @else if (presets.length === 0) {
+    <div class="ptz-popover-state">
+      <span class="icon-svg icon-target opacity-50" style="width: 18px; height: 18px;"></span>
+      <span>Sin presets configurados en esta cámara.</span>
+    </div>
+    } @else {
+    <div class="ptz-presets-list" role="listbox" [attr.aria-label]="'Lista de presets de ' + camera.name">
+      @for (preset of presets; track preset.token + ':' + $index) {
+      @let isSending = activePresetToken === preset.token;
+      <button type="button" class="ptz-preset-card" [class.is-sending]="isSending"
+        [disabled]="isSending" (click)="onCardClick(preset, $event)">
+        <div class="ptz-preset-card-left min-w-0">
+          <span class="ptz-preset-dot" aria-hidden="true"></span>
+          <div class="min-w-0 text-start">
+            <span class="ptz-preset-name text-truncate d-block" [title]="preset.name || ('Preset ' + preset.token)">
+              {{ preset.name || ('Preset ' + preset.token) }}
+            </span>
+            <span class="ptz-preset-token font-monospace">Token #{{ preset.token }}</span>
+          </div>
+        </div>
+        <div class="ptz-preset-card-right">
+          @if (isSending) {
+          <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+          } @else {
+          <span class="icon-svg icon-chevron-right" style="width: 11px; height: 11px;"></span>
+          }
+        </div>
+      </button>
+      }
+    </div>
+    }
+  </div>
+</div>
+}
+

@@ -586,4 +586,69 @@ describe('Camaras', () => {
     expect(stopPropSpy).toHaveBeenCalled();
     expect(openCameraSpy).toHaveBeenCalledWith('uuid-999', 'Cam Test Nx');
   });
+
+  it('debe renderizar el botón de monitoreo PiP en vista tarjetas y lista y alternar la cámara', async () => {
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/hosts/?page=1&limit=1000`).flush({
+      items: [
+        {
+          host_id: 'host-1',
+          fingerprint: 'HOST-ABC123XYZ',
+          hostname: 'Server 1',
+          ip_address: '192.168.1.100',
+          version: '1.0.0',
+          hw_info: {},
+          gpu_info: null,
+          license: { features: {} }
+        }
+      ],
+      total: 1
+    });
+    httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/cameras/HOST-ABC123XYZ`).flush([
+      {
+        camera_id: 'cam-1',
+        camera_name: 'Main Camera',
+        fingerprint_host: 'HOST-ABC123XYZ',
+        stream_type: 'rtsp',
+        status: 'online',
+        decoder: 'opencv',
+        location: { lat: 10.0, lon: 20.0 },
+        created_at: '2026-06-10T12:00:00Z'
+      }
+    ]);
+    httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/schedules/`).flush([]);
+    httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/analytics/HOST-ABC123XYZ`).flush([]);
+    httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/lists/`).flush([]);
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const cardBtn = fixture.nativeElement.querySelector('.btn-card-monitor') as HTMLButtonElement | null;
+    expect(cardBtn).not.toBeNull();
+    expect(cardBtn?.classList.contains('is-active')).toBe(false);
+
+    cardBtn?.click();
+    fixture.detectChanges();
+
+    expect(component.isCameraInMonitoring('cam-1')).toBe(true);
+    expect(component.monitoredCameraIds().has('cam-1')).toBe(true);
+    expect(cardBtn?.classList.contains('is-active')).toBe(true);
+    expect(mockWebsocketService.sendWebRtcStart).toHaveBeenCalledWith('cam-1', 'HOST-ABC123XYZ');
+
+    component.viewMode.set('list');
+    fixture.detectChanges();
+
+    const cellBtn = fixture.nativeElement.querySelector('.btn-cell-monitor') as HTMLButtonElement | null;
+    expect(cellBtn).not.toBeNull();
+    expect(cellBtn?.classList.contains('is-active')).toBe(true);
+
+    cellBtn?.click();
+    fixture.detectChanges();
+
+    expect(component.isCameraInMonitoring('cam-1')).toBe(false);
+    expect(component.monitoredCameraIds().has('cam-1')).toBe(false);
+    expect(cellBtn?.classList.contains('is-active')).toBe(false);
+    expect(mockWebsocketService.sendWebRtcStop).toHaveBeenCalledWith('cam-1', 'HOST-ABC123XYZ');
+  });
 });

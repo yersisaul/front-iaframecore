@@ -1,0 +1,214 @@
+@if (show()) {
+<div class="host-params-modal-overlay" (mousedown)="onBackdropMouseDown($event)" (mouseup)="onBackdropMouseUp($event)"
+  role="dialog" aria-modal="true" aria-labelledby="host-params-modal-title">
+  <div class="host-params-modal-card" (click)="$event.stopPropagation()">
+    <!-- Cabecera -->
+    <div class="host-params-modal-header">
+      <div class="d-flex align-items-center gap-3 min-w-0">
+        <div class="host-params-icon-wrap">
+          <span class="icon-svg icon-settings" style="width: 20px; height: 20px;"></span>
+        </div>
+        <div class="min-w-0">
+          <h5 id="host-params-modal-title" class="host-params-title">Parámetros del Nodo</h5>
+          <p class="host-params-subtitle text-truncate">
+            {{ host()?.hostname || host()?.fingerprint }}
+          </p>
+        </div>
+      </div>
+
+      <div class="app-modal-header-actions">
+        <button type="button" class="btn-host-params-cancel app-modal-btn-cancel" (click)="close()"
+          [disabled]="isSaving()">
+          Cancelar
+        </button>
+        <button type="button" class="btn-host-params-save app-modal-btn-primary" (click)="save()"
+          [disabled]="!hasChanges() || isLoading() || isSaving()">
+          @if (isSaving()) {
+          <span class="host-params-spinner"></span>
+          <span>Guardando...</span>
+          } @else {
+          <span class="icon-svg icon-save" style="width: 14px; height: 14px;"></span>
+          <span>Guardar cambios</span>
+          }
+        </button>
+      </div>
+    </div>
+
+    <!-- Alertas -->
+    @if (errorMessage(); as errMsg) {
+    <div class="app-alert is-danger mb-3" role="alert">
+      <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+      <span class="app-alert-text" [title]="errMsg">{{ errMsg }}</span>
+      @if (!savedParameters()) {
+      <div class="app-alert-actions">
+        <button type="button" class="app-alert-action" (click)="retryLoad()" [disabled]="isLoading()">
+          Reintentar
+        </button>
+      </div>
+      }
+      <button type="button" class="app-alert-close" (click)="errorMessage.set(null)" aria-label="Cerrar aviso">
+        <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+      </button>
+    </div>
+    }
+
+    @if (successMessage(); as okMsg) {
+    <div class="app-alert mb-3" [class.is-warning]="restartRequired()" [class.is-success]="!restartRequired()"
+      role="status">
+      <span class="icon-svg app-alert-icon" [class.icon-warning]="restartRequired()"
+        [class.icon-check]="!restartRequired()" aria-hidden="true"></span>
+      <span class="app-alert-text" [title]="okMsg">{{ okMsg }}</span>
+      <button type="button" class="app-alert-close" (click)="successMessage.set(null)" aria-label="Cerrar aviso">
+        <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+      </button>
+    </div>
+    }
+
+    @if (!isLoading() && savedParameters() && !configured() && !successMessage()) {
+    <div class="app-alert is-info mb-3" role="status">
+      <span class="icon-svg icon-info-circle app-alert-icon" aria-hidden="true"></span>
+      <span class="app-alert-text">
+        El nodo aún no ha sincronizado sus parámetros propios; se muestran los valores predeterminados.
+      </span>
+    </div>
+    }
+
+    <!-- Contenido -->
+    @if (isLoading()) {
+    <div class="host-params-loading">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">Cargando parámetros del nodo...</span>
+      </div>
+    </div>
+    } @else if (savedParameters()) {
+    <div class="d-flex flex-column gap-3">
+      <!-- Sección 1: Formato de Modelo -->
+      <section class="form-section-card section-accent-primary p-3 border">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+          <div class="d-flex align-items-center gap-2">
+            <span class="section-badge-dot bg-primary"></span>
+            <h6 class="form-section-title text-uppercase fw-bold text-muted mb-0">
+              Formato de Modelo IA
+            </h6>
+            @if (isFormatModified()) {
+            <span class="param-modified-dot" title="Modificado"></span>
+            }
+          </div>
+          <span class="host-params-timing-tag">Requiere reinicio</span>
+        </div>
+
+        <app-custom-select
+          variant="field"
+          inputId="host-param-model-format"
+          ariaLabel="Formato de Modelo IA"
+          [options]="formatSelectOptions"
+          [value]="selectedFormat()"
+          [disabled]="isSaving()"
+          (valueChange)="selectFormat($event)">
+        </app-custom-select>
+
+        <p class="host-params-help mb-0 mt-2">
+          TensorRT y OpenVINO requieren hardware compatible en el equipo.
+        </p>
+      </section>
+
+      <!-- Sección 2: Grabación de Video -->
+      <section class="form-section-card section-accent-purple p-3 border">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+          <div class="d-flex align-items-center gap-2">
+            <span class="section-badge-dot" style="background-color: #8b5cf6;"></span>
+            <h6 class="form-section-title text-uppercase fw-bold text-muted mb-0">
+              Grabación de Video
+            </h6>
+            @if (isRecordingModified()) {
+            <span class="param-modified-dot" title="Modificado"></span>
+            }
+          </div>
+          <span class="host-params-timing-tag is-instant">Al momento</span>
+        </div>
+
+        <div class="d-flex align-items-center justify-content-between gap-3">
+          <div class="min-w-0">
+            <div class="host-params-switch-label">Grabar clips de eventos</div>
+            <p class="host-params-help mb-0">
+              Graba y sube el clip de video cada vez que se detecta un evento.
+            </p>
+          </div>
+
+          <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <span class="host-params-switch-state">
+              {{ recordVideo() ? 'Activada' : 'Desactivada' }}
+            </span>
+            <label class="switch-toggle" [class.is-disabled]="isSaving()">
+              <input type="checkbox" [checked]="recordVideo()" [disabled]="isSaving()"
+                aria-label="Grabar clips de eventos" (change)="onRecordVideoToggle($event)" />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <div class="host-params-reset-row">
+        <button type="button" class="btn-host-params-reset" (click)="openResetModal()"
+          [disabled]="isLoading() || isSaving() || !savedParameters() || isAlreadyDefault()">
+          <span class="icon-svg icon-undo" style="width: 14px; height: 14px;"></span>
+          <span>Restaurar por defecto</span>
+        </button>
+      </div>
+    </div>
+    }
+  </div>
+</div>
+}
+
+<!-- MODAL DE CONFIRMACIÓN PARA RESTAURAR VALORES POR DEFECTO -->
+@if (show() && showResetModal()) {
+<div class="reset-modal-overlay" (mousedown)="onResetBackdropMouseDown($event)"
+  (mouseup)="onResetBackdropMouseUp($event)" role="dialog" aria-modal="true"
+  aria-labelledby="host-reset-defaults-modal-title">
+  <div class="reset-modal-card" (click)="$event.stopPropagation()">
+    <div class="reset-modal-icon-wrap">
+      <span class="icon-svg icon-warning" style="width: 28px; height: 28px;"></span>
+    </div>
+
+    <h5 id="host-reset-defaults-modal-title" class="reset-modal-title">
+      Restaurar valores por defecto
+    </h5>
+
+    <p class="reset-modal-message">
+      Los parámetros modificados de este nodo volverán a sus valores predeterminados y se aplicarán de inmediato en el sistema.
+    </p>
+
+    @if (changedDefaultsPreview().length > 0) {
+    <div class="reset-modal-summary">
+      @for (item of changedDefaultsPreview(); track item.key) {
+      <div class="reset-modal-summary-row">
+        <span class="reset-summary-label">{{ item.label }}</span>
+        <span class="reset-summary-diff font-monospace">
+          <span class="text-muted">{{ item.currentLabel }}</span>
+          <span class="reset-summary-arrow">→</span>
+          <strong>{{ item.defaultLabel }}</strong>
+        </span>
+      </div>
+      }
+    </div>
+    }
+
+    <div class="reset-modal-actions">
+      <button type="button" class="reset-modal-btn-cancel" (click)="closeResetModal()" [disabled]="isSaving()">
+        Cancelar
+      </button>
+      <button type="button" class="reset-modal-btn-confirm" (click)="confirmResetDefaults()" [disabled]="isSaving()">
+        @if (isSaving()) {
+        <span class="host-params-spinner"></span>
+        <span>Restaurando...</span>
+        } @else {
+        <span class="icon-svg icon-undo" style="width: 14px; height: 14px;"></span>
+        <span>Restaurar</span>
+        }
+      </button>
+    </div>
+  </div>
+</div>
+}
+

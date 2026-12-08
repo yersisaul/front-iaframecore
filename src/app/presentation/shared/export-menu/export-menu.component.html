@@ -1,0 +1,31 @@
+<div class="export-menu-wrapper position-relative d-inline-block">
+  <button type="button"
+    class="btn btn-export-dark-green d-flex align-items-center gap-2"
+    [class.show]="isOpen()"
+    [disabled]="disabled()"
+    [title]="title()"
+    aria-haspopup="menu"
+    [attr.aria-expanded]="isOpen()"
+    (click)="toggle($event)">
+    <span class="icon-svg icon-download" style="width: 14px; height: 14px; background-color: currentColor;"></span>
+    <span>Exportar</span>
+  </button>
+
+  @if (isOpen()) {
+  <div class="filter-dropdown-menu export-dropdown-menu shadow-sm" role="menu" (click)="$event.stopPropagation()">
+    <button type="button" role="menuitem"
+      class="dropdown-item d-flex align-items-center gap-2"
+      (click)="onSelectXlsx()">
+      <span class="export-format-badge is-xlsx">XLSX</span>
+      <span>Exportar a Excel (.xlsx)</span>
+    </button>
+    <button type="button" role="menuitem"
+      class="dropdown-item d-flex align-items-center gap-2"
+      (click)="onSelectCsv()">
+      <span class="export-format-badge is-csv">CSV</span>
+      <span>Exportar a CSV (.csv)</span>
+    </button>
+  </div>
+  }
+</div>
+

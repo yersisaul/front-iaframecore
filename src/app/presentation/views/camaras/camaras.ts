@@ -12,6 +12,7 @@ import { SidebarService } from '../../../core/services/sidebar.service';
 import { HostService } from '../../../core/services/host.service';
 import { ListService } from '../../../core/services/list.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
+import { MonitoringStateService } from '../../../core/services/monitoring-state.service';
 import { copyToClipboard } from '../../../core/utils/clipboard.util';
 import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilterLabel } from '../../../core/utils/camera-status.utils';
 import { Schedule, isAnalyticInSchedule } from '../../../core/domain/entities/schedule.models';
@@ -24,6 +25,7 @@ import { NxWitnessApiService } from '../../../core/services/nx-witness-api.servi
 import { CommonModule } from '@angular/common';
 import { FormControl } from '@angular/forms';
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
+import { HostParametersModalComponent } from '../../shared/host-parameters-modal/host-parameters-modal.component';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
 import { PaginationControlsComponent, computeVisiblePages } from '../../shared/pagination-controls/pagination-controls.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
@@ -33,6 +35,7 @@ import { FilterActionsComponent } from '../../shared/filter-actions/filter-actio
 import { CustomSelectComponent } from '../../shared/custom-select/custom-select.component';
 import { HeaderStatsSubtitleComponent } from '../../shared/header-stats-subtitle/header-stats-subtitle.component';
 import { CreateCameraModalComponent } from '../../shared/create-camera-modal/create-camera-modal.component';
+import { ExportMenuComponent } from '../../shared/export-menu/export-menu.component';
 import { exportToCsv, exportToXlsx, ExportColumn } from '../../../core/utils/export-utils';
 
 import {
@@ -46,7 +49,7 @@ import { getAnalyticTypeLabel, normalizeAnalyticType } from '../../../core/utils
 @Component({
   selector: 'app-camaras',
   standalone: true,
-  imports: [CommonModule, RouterLink, ConfirmDeleteModalComponent, EmptyStateComponent, PaginationControlsComponent, PageHeaderComponent, SearchInputComponent, ViewModeToggleComponent, FilterActionsComponent, CustomSelectComponent, HeaderStatsSubtitleComponent, CreateCameraModalComponent],
+  imports: [CommonModule, RouterLink, ConfirmDeleteModalComponent, HostParametersModalComponent, EmptyStateComponent, PaginationControlsComponent, PageHeaderComponent, SearchInputComponent, ViewModeToggleComponent, FilterActionsComponent, CustomSelectComponent, HeaderStatsSubtitleComponent, CreateCameraModalComponent, ExportMenuComponent],
   templateUrl: './camaras.html',
   styleUrl: './camaras.css'
 })
@@ -67,9 +70,20 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
   private listService = inject(ListService);
   private reliabilityAlertService = inject(ReliabilityAlertService);
   public permissionsService = inject(PermissionsService);
+  private monitoringStateService = inject(MonitoringStateService);
   private nxWitnessService = inject(NxWitnessApiService);
 
   readonly isInNxBrowser = this.nxWitnessService.isInNxBrowser;
+  readonly monitoredCameraIds = this.monitoringStateService.monitoredCameraIds;
+
+  isCameraInMonitoring(cameraId: string): boolean {
+    return this.monitoredCameraIds().has(cameraId);
+  }
+
+  toggleCameraMonitoring(camera: Camera, event: MouseEvent): void {
+    event.stopPropagation();
+    this.monitoringStateService.toggleCameraInMonitoring(camera);
+  }
 
   // ── Hover activo para compatibilidad con Nx Witness (Qt WebEngine) ──────────
   readonly hoveredCameraId = signal<string | null>(null);
@@ -186,6 +200,16 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     });
   }
 
+  readonly showHostParametersModal = signal<boolean>(false);
+
+  openHostParametersModal(): void {
+    this.showHostParametersModal.set(true);
+  }
+
+  closeHostParametersModal(): void {
+    this.showHostParametersModal.set(false);
+  }
+
   openLicenseModal(): void {
     this.showLicenseModal.set(true);
   }
@@ -293,7 +317,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
 
   readonly showFilterPanel = signal<boolean>(true);
   readonly activeDropdown = signal<string | null>(null);
-  readonly showExportDropdown = signal<boolean>(false);
   readonly showNodeOptionsDropdown = signal<boolean>(false);
   readonly hostSearch = signal<string>('');
 
@@ -706,32 +729,30 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
     return selected.reduce((sum, st) => sum + (this.filterOptions().statusCounts[st] || 0), 0);
   }
 
-  toggleExportDropdown(event: Event): void {
-    event.stopPropagation();
-    this.showNodeOptionsDropdown.set(false);
-    this.showExportDropdown.update(v => !v);
-  }
-
   toggleNodeOptionsDropdown(event: Event): void {
     event.stopPropagation();
-    this.showExportDropdown.set(false);
     this.showNodeOptionsDropdown.update(v => !v);
   }
 
   @HostListener('document:click')
   closeAllDropdowns(): void {
     this.activeDropdown.set(null);
-    this.showExportDropdown.set(false);
     this.showNodeOptionsDropdown.set(false);
   }
 
   @HostListener('document:keydown.escape')
   handleEscapeKey(): void {
-    if (this.showFilterPanel()) {
-      this.showFilterPanel.set(false);
+    if (this.showLicenseModal()) {
+      this.showLicenseModal.set(false);
+    }
+    if (this.showNodeOptionsDropdown()) {
+      this.showNodeOptionsDropdown.set(false);
     }
     if (this.activeDropdown()) {
       this.activeDropdown.set(null);
+    }
+    if (this.showFilterPanel()) {
+      this.showFilterPanel.set(false);
     }
   }
 

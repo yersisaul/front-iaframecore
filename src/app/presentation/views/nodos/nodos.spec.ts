@@ -28,6 +28,9 @@ const MOCK_HOSTS = [
 import { IHostRepository } from '../../../core/domain/repositories/host.repository';
 import { HostHttpRepository } from '../../../data/repositories/host-http.repository';
 import { HostService } from '../../../core/services/host.service';
+import { IHostEnrollmentRepository } from '../../../core/domain/repositories/host-enrollment.repository';
+import { HostEnrollmentHttpRepository } from '../../../data/repositories/host-enrollment-http.repository';
+import { HostEnrollmentService } from '../../../core/services/host-enrollment.service';
 import { HostMapper } from '../../../core/domain/entities/host.models';
 import { ICameraRepository } from '../../../core/domain/repositories/camera.repository';
 import { ISceneRuleRepository } from '../../../core/domain/repositories/scene-rule.repository';
@@ -55,6 +58,7 @@ describe('Nodos', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: IHostRepository, useClass: HostHttpRepository },
+        { provide: IHostEnrollmentRepository, useClass: HostEnrollmentHttpRepository },
         { provide: ICameraRepository, useClass: CameraHttpRepository },
         { provide: ISceneRuleRepository, useClass: SceneRuleHttpRepository },
         { provide: PermissionsService, useValue: mockPermissionsService }
@@ -63,9 +67,12 @@ describe('Nodos', () => {
 
     httpMock = TestBed.inject(HttpTestingController);
 
-    // Mock getAllCameras to prevent HTTP requests in Nodos tests
+    // Mock getAllCameras and loadActivationRequests to prevent unexpected HTTP requests in Nodos tests
     const cameraService = TestBed.inject(CameraService);
     vi.spyOn(cameraService, 'getAllCameras').mockReturnValue(of([]));
+
+    const hostEnrollmentService = TestBed.inject(HostEnrollmentService);
+    vi.spyOn(hostEnrollmentService, 'loadActivationRequests').mockReturnValue(of([]));
 
     // Mock getHeartbeat and loadReliabilityHosts to prevent unexpected HTTP requests for tests
     const hostService = TestBed.inject(HostService);

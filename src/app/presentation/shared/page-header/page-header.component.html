@@ -1,21 +1,21 @@
 <div class="view-header mb-3">
   <div class="header-row-top d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-    <div class="d-flex align-items-center gap-3">
+    <div class="d-flex align-items-center gap-3 min-w-0">
       @if (showSidebarToggle) {
       <button type="button"
         class="btn-ghost sidebar-toggle-btn d-flex align-items-center justify-content-center transition-all"
         (click)="toggleSidebar()" aria-label="Toggle Sidebar">
         @if (isSidebarCollapsed()) {
-        <span class="icon-svg icon-sidebar-expand" style="width: 28px; height: 28px;"></span>
+        <span class="icon-svg icon-sidebar-expand" style="width: 20px; height: 20px;"></span>
         } @else {
-        <span class="icon-svg icon-sidebar-collapse" style="width: 28px; height: 28px;"></span>
+        <span class="icon-svg icon-sidebar-collapse" style="width: 20px; height: 20px;"></span>
         }
       </button>
       }
 
       <ng-content select="[header-prefix]"></ng-content>
 
-      <div class="header-identity">
+      <div class="header-identity min-w-0">
         @if (title) {
         <h2 class="fw-bold mb-0 header-page-title">{{ title }}</h2>
         }
@@ -27,7 +27,7 @@
     </div>
 
     <!-- Ranura para Acciones del Lado Derecho -->
-    <div class="d-flex align-items-center gap-3">
+    <div class="header-actions-group d-flex align-items-center flex-wrap gap-2">
       <ng-content select="[header-actions]"></ng-content>
     </div>
   </div>

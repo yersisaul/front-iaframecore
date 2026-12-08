@@ -827,38 +827,6 @@
   color: var(--text-filter-dropdown-item-hover) !important;
 }
 
-/* Sidebar Toggle button styling */
-.btn-ghost {
-  padding: 0.5rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.25s ease;
-  border-radius: 50%;
-  color: var(--text-secondary);
-  border: none;
-  background: transparent;
-}
-
-.btn-ghost .icon-svg {
-  transition: transform 0.25s, background-color 0.2s;
-}
-
-.btn-ghost:hover {
-  background-color: var(--border-color);
-  color: var(--text-primary);
-}
-
-.btn-ghost:hover .icon-svg {
-  transform: scale(1.08);
-}
-
-.sidebar-toggle-btn {
-  width: 44px;
-  height: 44px;
-}
-
 /* Card image hover & Quick Action Strip */
 .card-img-wrapper {
   cursor: default;
@@ -1049,7 +1017,7 @@
 }
 
 .btn-close-modal:hover {
-  background-color: var(--color-primary-light, rgba(43, 127, 255, 0.08));
+  background-color: var(--color-primary-light, rgba(59, 130, 246, 0.08));
   color: var(--primary);
   transform: rotate(90deg);
 }

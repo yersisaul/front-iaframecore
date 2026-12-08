@@ -64,7 +64,7 @@ describe('analytic-display.util', () => {
     expect(getAnalyticEventColor('Objeto en area')).toBe('#3b82f6');
     expect(getAnalyticEventColor('Intrusion')).toBe('#ef4444');
     expect(getAnalyticEventColor('Lectura de placa')).toBe('#00bba7');
-    expect(getAnalyticEventColor('otra cosa')).toBe('#2b7fff');
+    expect(getAnalyticEventColor('otra cosa')).toBe('#3b82f6');
   });
 
   it('etiqueta de evento: regla de escena con título, o el texto con espacios', () => {

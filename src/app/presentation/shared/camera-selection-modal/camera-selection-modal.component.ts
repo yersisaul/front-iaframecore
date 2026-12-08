@@ -1,5 +1,6 @@
-import { Component, Input, Output, EventEmitter, signal, computed, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, computed, effect, inject, signal } from '@angular/core';
 import { getAnalyticTypeShortLabel } from '../../../core/utils/analytic-display.util';
+import { createBadgeRowOverflowSync } from '../utils/badge-row-overflow.util';
 import { CommonModule } from '@angular/common';
 import { Camera } from '../../../core/domain/entities/camera.models';
 import { Host } from '../../../core/domain/entities/host.models';
@@ -13,7 +14,7 @@ import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilte
   templateUrl: './camera-selection-modal.component.html',
   styleUrl: './camera-selection-modal.component.css'
 })
-export class CameraSelectionModalComponent implements OnChanges {
+export class CameraSelectionModalComponent implements OnChanges, OnDestroy {
   readonly getAnalyticLabel = getAnalyticTypeShortLabel;
   // Reactive Backing Signals for Inputs
   readonly showSignal = signal<boolean>(false);
@@ -78,7 +79,24 @@ export class CameraSelectionModalComponent implements OnChanges {
   readonly showModalStatusDropdown = signal<boolean>(false);
   readonly modalSortDirection = signal<'asc' | 'desc'>('asc');
 
+  private readonly elRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private backdropMouseDownTarget: EventTarget | null = null;
+  private readonly badgeOverflowSync = createBadgeRowOverflowSync(this.elRef.nativeElement);
+
+  constructor() {
+    effect(() => {
+      if (!this.showSignal()) return;
+      this.activeModalTab();
+      this.expandedNodes();
+      this.filteredNodeGroupsForModal();
+      this.filteredCamerasForModal();
+      this.badgeOverflowSync.schedule();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.badgeOverflowSync.destroy();
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['show'] && this.show) {

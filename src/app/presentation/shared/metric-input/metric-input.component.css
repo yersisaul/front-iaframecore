@@ -6,7 +6,7 @@
 }
 
 .metric-input {
-  --_accent: var(--metric-accent, var(--primary, #3b82f6));
+  --_accent: var(--metric-accent, #3b82f6);
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -99,6 +99,7 @@
 
 /* ── Modo oscuro ─────────────────────────────────────────────────────────── */
 :host-context([data-bs-theme="dark"]) .metric-input {
+  --_accent: var(--metric-accent-dark, var(--metric-accent, #60a5fa));
   background-color: var(--bg-input, #202020);
   border-color: rgba(255, 255, 255, 0.12);
 }
@@ -126,5 +127,6 @@
 }
 
 :host-context([data-bs-theme="dark"]) .metric-input:focus-within .metric-input-unit {
-  color: var(--metric-accent-ink-dark, var(--metric-accent-ink, var(--_accent)));
+  background-color: color-mix(in srgb, var(--_accent) 20%, transparent);
+  color: var(--metric-accent-ink-dark, var(--metric-accent-dark, #93c5fd));
 }

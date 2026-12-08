@@ -5,7 +5,7 @@
        CABECERA — 2 FILAS (Mismo formato que Nodos)
        ══════════════════════════════════════════════════════ -->
   <!-- CABECERA REFACTORIZADA DRY -->
-  <app-page-header [showSidebarToggle]="!hostId()"
+  <app-page-header
     [title]="hostId() ? 'Cámaras del Nodo' + (currentHost()?.hostname ? ' &quot;' + currentHost()?.hostname + '&quot;' : '') : 'Todas las Cámaras'">
 
     <app-header-stats-subtitle header-subtitle [cameras]="filteredCameras()" [analytics]="filteredAnalyticsList()"
@@ -15,25 +15,31 @@
     <!-- Botón Volver a Nodos cuando está en modo nodo -->
     @if (hostId()) {
     <a header-prefix routerLink="/dashboard/nodos"
-      class="btn-ghost sidebar-toggle-btn d-flex align-items-center justify-content-center transition-all me-1"
+      class="btn-ghost sidebar-toggle-btn d-flex align-items-center justify-content-center transition-all"
       aria-label="Volver a Nodos" title="Volver a Nodos">
-      <span class="icon-svg icon-chevron-left" style="width: 24px; height: 24px;"></span>
+      <span class="icon-svg icon-chevron-left" style="width: 20px; height: 20px;"></span>
     </a>
     }
 
-    <!-- Ranura para Fila 1 Derecha (Tabs, Opciones de Nodo, Exportar, Crear Cámara) -->
+    <!-- Ranura para Fila 1 Derecha (Tabs, Exportar, Opciones de Nodo, Crear Cámara) -->
     <ng-container header-actions>
       <!-- Tabs de Vista (Tarjetas / Lista) REFACTORIZADO DRY -->
       <app-view-mode-toggle [viewMode]="viewMode()" (viewModeChange)="setViewMode($event)"></app-view-mode-toggle>
 
-      <!-- Menú Desplegable de Opciones del Nodo (A la izquierda de Exportar) -->
+      <!-- Botón de Exportar Verde (Componente Compartido DRY) -->
+      <app-export-menu title="Exportar reporte de cámaras" (exportXlsx)="exportCamarasXlsx()"
+        (exportCsv)="exportCamarasCsv()">
+      </app-export-menu>
+
+      <!-- Menú Desplegable de Opciones del Nodo (Estilo neutro secundario) -->
       @if (hostId()) {
       <div class="dropdown d-inline-block position-relative">
-        <button type="button" class="btn btn-header-node-options d-flex align-items-center gap-2"
+        <button type="button" class="btn-header-secondary btn-header-node-options d-flex align-items-center gap-2"
           (click)="toggleNodeOptionsDropdown($event)" title="Opciones y gestión del nodo"
-          [class.active]="showNodeOptionsDropdown()" aria-label="Opciones del Nodo">
+          [class.active]="showNodeOptionsDropdown()" aria-label="Opciones del Nodo"
+          aria-haspopup="menu" [attr.aria-expanded]="showNodeOptionsDropdown()">
           <span class="icon-svg icon-settings"
-            style="width: 15px; height: 15px; background-color: currentColor;"></span>
+            style="width: 14px; height: 14px; background-color: currentColor;"></span>
           <span>Opciones del Nodo</span>
           @if (unresolvedAlertsCount() > 0) {
           <span class="node-alerts-badge-dot" [title]="unresolvedAlertsCount() + ' alerta(s) pendiente(s)'"></span>
@@ -44,16 +50,16 @@
 
         @if (showNodeOptionsDropdown()) {
         <div
-          class="dropdown-menu dropdown-menu-end node-options-dropdown-menu shadow-lg show position-absolute end-0 mt-1"
-          style="z-index: 1050; min-width: 270px;" (click)="$event.stopPropagation()">
+          class="filter-dropdown-menu node-options-dropdown-menu shadow-lg position-absolute end-0 mt-1"
+          role="menu" style="z-index: 1050;" (click)="$event.stopPropagation()">
 
-          <div class="dropdown-header px-3 py-2 text-uppercase fw-bold text-mute"
+          <div class="dropdown-header px-3 py-2 text-uppercase fw-bold text-muted"
             style="font-size: 0.68rem; letter-spacing: 0.05em;">
             Gestión del Nodo {{ currentHost()?.hostname ? '· ' + currentHost()?.hostname : '' }}
           </div>
 
           <!-- 1. Alertas de Fiabilidad -->
-          <button type="button" class="dropdown-item d-flex align-items-start gap-3 py-2.5 px-3 cursor-pointer"
+          <button type="button" role="menuitem" class="dropdown-item d-flex align-items-start gap-3 py-2 px-3 cursor-pointer"
             (click)="openAlertsModal(); showNodeOptionsDropdown.set(false)">
             <span class="icon-svg icon-warning text-warning flex-shrink-0 mt-1"
               style="width: 15px; height: 15px;"></span>
@@ -72,7 +78,7 @@
 
           <!-- 2. Licencias y Cuotas -->
           @if (license()) {
-          <button type="button" class="dropdown-item d-flex align-items-start gap-3 py-2.5 px-3 cursor-pointer"
+          <button type="button" role="menuitem" class="dropdown-item d-flex align-items-start gap-3 py-2 px-3 cursor-pointer"
             (click)="openLicenseModal(); showNodeOptionsDropdown.set(false)">
             <span class="icon-svg icon-info text-primary flex-shrink-0 mt-1" style="width: 15px; height: 15px;"></span>
             <div class="d-flex flex-column">
@@ -83,7 +89,8 @@
           }
 
           <!-- 3. Refrescar Token -->
-          <button type="button" class="dropdown-item d-flex align-items-start gap-3 py-2.5 px-3 cursor-pointer"
+          @if (permissionsService.hasPermission('Hosts', 'editar')) {
+          <button type="button" role="menuitem" class="dropdown-item d-flex align-items-start gap-3 py-2 px-3 cursor-pointer"
             [disabled]="isReenrolling()" (click)="refreshHostToken(); showNodeOptionsDropdown.set(false)">
             <span class="icon-svg icon-refresh text-secondary flex-shrink-0 mt-1"
               [class.spin-animation]="isReenrolling()" style="width: 15px; height: 15px;"></span>
@@ -92,10 +99,25 @@
               <span class="text-muted small" style="font-size: 0.74rem;">Reautorizar credenciales del nodo</span>
             </div>
           </button>
+          }
+
+          <!-- 4. Configuración del Nodo -->
+          @if (permissionsService.hasPermission('Cámaras', 'editar')) {
+          <button type="button" role="menuitem" class="dropdown-item d-flex align-items-start gap-3 py-2 px-3 cursor-pointer"
+            (click)="openHostParametersModal(); showNodeOptionsDropdown.set(false)">
+            <span class="icon-svg icon-settings text-primary flex-shrink-0 mt-1"
+              style="width: 15px; height: 15px;"></span>
+            <div class="d-flex flex-column">
+              <span class="fw-semibold text-body" style="font-size: 0.84rem;">Configuración del Nodo</span>
+              <span class="text-muted small" style="font-size: 0.74rem;">Formato de modelo y grabación de video</span>
+            </div>
+          </button>
+          }
 
           <!-- 4. Eliminar Nodo -->
           @if (permissionsService.hasPermission('Hosts', 'eliminar')) {
-          <button type="button" class="dropdown-item d-flex align-items-start gap-3 py-2.5 px-3 cursor-pointer"
+          <div class="dropdown-menu-divider"></div>
+          <button type="button" role="menuitem" class="dropdown-item d-flex align-items-start gap-3 py-2 px-3 cursor-pointer"
             (click)="openDeleteHostModal(); showNodeOptionsDropdown.set(false)">
             <span class="icon-svg icon-trash text-danger flex-shrink-0 mt-1" style="width: 15px; height: 15px;"></span>
             <div class="d-flex flex-column">
@@ -109,38 +131,19 @@
       </div>
       }
 
-      <!-- Botón de Exportar Verde Oscuro (Siempre Visible, a la izquierda de Crear Cámara) -->
-      <div class="dropdown d-inline-block position-relative">
-        <button class="btn btn-export-dark-green d-flex align-items-center gap-2" type="button"
-          (click)="toggleExportDropdown($event)" title="Exportar reporte de cámaras">
-          <span class="icon-svg icon-download"
-            style="width: 15px; height: 15px; background-color: currentColor;"></span>
-          <span>Exportar</span>
-        </button>
-        @if (showExportDropdown()) {
-        <ul class="dropdown-menu dropdown-menu-end shadow-sm show position-absolute end-0 mt-1"
-          style="z-index: 1050; min-width: 200px;">
-          <li><button class="dropdown-item d-flex align-items-center gap-2 py-2 cursor-pointer" type="button"
-              (click)="exportCamarasXlsx(); showExportDropdown.set(false)"><span class="fw-bold text-success"
-                style="font-size: 0.78rem;">XLSX</span> <span>Exportar a Excel (.xlsx)</span></button></li>
-          <li><button class="dropdown-item d-flex align-items-center gap-2 py-2 cursor-pointer" type="button"
-              (click)="exportCamarasCsv(); showExportDropdown.set(false)"><span class="fw-bold text-info"
-                style="font-size: 0.78rem;">CSV</span> <span>Exportar a CSV (.csv)</span></button></li>
-        </ul>
-        }
-      </div>
-
-      <!-- Botón Crear Cámara (Fijo a la derecha del todo) -->
+      <!-- Botón Crear Cámara (CTA Primario Único a la derecha) -->
+      @if (permissionsService.hasPermission('Cámaras', 'crear')) {
       <button class="btn-header-primary btn-create-camera d-flex align-items-center gap-2"
         (click)="openCreateCameraModal()" title="Crear nueva cámara" aria-label="Crear Nueva Cámara">
         <span class="icon-svg icon-plus" style="width: 14px; height: 14px;"></span>
         <span>Crear Cámara</span>
       </button>
+      }
     </ng-container>
 
     <!-- Ranura para Fila 2 (Búsqueda + Filtros + Paginación) tanto para Nodo como para Todas las Cámaras -->
-    <div header-bottom class="header-row-bottom d-flex align-items-center gap-3 mt-4">
-      <div class="search-filter-group d-flex align-items-center shadow-sm rounded-pill border ps-3 pe-1 py-1">
+    <div header-bottom class="header-row-bottom d-flex align-items-center flex-wrap gap-3 mt-4">
+      <div class="search-filter-group d-flex align-items-center rounded-pill border">
         <app-search-input [control]="searchControl" placeholder="Buscar cámara..."></app-search-input>
         <button class="btn-ghost filter-toggle-btn d-flex align-items-center justify-content-center ms-2 flex-shrink-0"
           (click)="toggleFilterPanel()" [class.active]="hasActiveFilters()" [class.open]="showFilterPanel()"
@@ -155,7 +158,7 @@
       <!-- Botón de Alternancia de Ordenamiento A-Z / Z-A (Válido para Tarjetas y Tabla) -->
       @let currentSortLabel = (viewMode() === 'list' && sortBy() === 'host') ? 'Nodo' : 'Nombre';
       <button type="button"
-        class="btn btn-sort-toggle d-flex align-items-center gap-2 shadow-sm rounded-pill border px-3 py-1.5"
+        class="btn btn-sort-toggle d-flex align-items-center gap-2 rounded-pill border"
         (click)="toggleSortDirection()"
         [title]="sortDirection() === 'asc' ? 'Orden actual: ' + currentSortLabel + ' (A → Z) · Clic para cambiar a (Z → A)' : 'Orden actual: ' + currentSortLabel + ' (Z → A) · Clic para cambiar a (A → Z)'"
         aria-label="Alternar orden alfabético">
@@ -167,10 +170,9 @@
       <div class="flex-grow-1"></div>
 
       @if (viewMode() === 'cards') {
-      <div class="d-flex align-items-center gap-2">
-        <label for="cam-limit-select" class="text-muted small fw-medium mb-0 text-nowrap">Cámaras por página:</label>
-        <app-custom-select [options]="limitOptions()" [value]="limit()" size="sm"
-          (valueChange)="onLimitValueChange($event)">
+      <div class="d-flex align-items-center" title="Cámaras por página">
+        <app-custom-select inputId="cam-limit-select" ariaLabel="Cámaras por página" [options]="limitOptions()"
+          [value]="limit()" size="sm" labelSuffix=" / pág" (valueChange)="onLimitValueChange($event)">
         </app-custom-select>
       </div>
       }
@@ -471,6 +473,16 @@
                 <span class="version-tag flex-shrink-0">{{ camera.decoder | uppercase }}</span>
                 }
               </div>
+
+              <!-- Botón Agregar / Quitar de Monitoreo (PiP) -->
+              @let isMonitoredCard = isCameraInMonitoring(camera.id);
+              <button type="button" class="btn-card-monitor flex-shrink-0" [class.is-active]="isMonitoredCard"
+                [title]="isMonitoredCard ? 'En monitoreo (PiP) · Clic para quitar' : 'Agregar al monitoreo (PiP)'"
+                [attr.aria-label]="isMonitoredCard ? 'Quitar cámara de monitoreo' : 'Agregar cámara a monitoreo'"
+                [attr.aria-pressed]="isMonitoredCard"
+                (click)="toggleCameraMonitoring(camera, $event)">
+                <span class="icon-svg icon-eye"></span>
+              </button>
 
               <!-- Botón Eliminar reactivo en hover -->
               @if (permissionsService.hasPermission('Cámaras', 'eliminar')) {
@@ -855,6 +867,17 @@
                 </div>
 
                 <div class="table-cell-actions">
+                  @let isMonitoredDecoder = isCameraInMonitoring(camera.id);
+                  <button type="button"
+                    class="btn-cell-action btn-cell-monitor d-inline-flex align-items-center justify-content-center"
+                    [class.is-active]="isMonitoredDecoder"
+                    [title]="isMonitoredDecoder ? 'En monitoreo (PiP) · Clic para quitar' : 'Agregar al monitoreo (PiP)'"
+                    [attr.aria-label]="isMonitoredDecoder ? 'Quitar cámara de monitoreo' : 'Agregar cámara a monitoreo'"
+                    [attr.aria-pressed]="isMonitoredDecoder"
+                    (click)="toggleCameraMonitoring(camera, $event)">
+                    <span class="icon-svg icon-eye"></span>
+                  </button>
+
                   @if (canOpenInNx(camera)) {
                   <button type="button"
                     class="btn-cell-action btn-cell-nx d-inline-flex align-items-center justify-content-center"
@@ -897,6 +920,17 @@
                 </div>
 
                 <div class="table-cell-actions">
+                  @let isMonitoredStream = isCameraInMonitoring(camera.id);
+                  <button type="button"
+                    class="btn-cell-action btn-cell-monitor d-inline-flex align-items-center justify-content-center"
+                    [class.is-active]="isMonitoredStream"
+                    [title]="isMonitoredStream ? 'En monitoreo (PiP) · Clic para quitar' : 'Agregar al monitoreo (PiP)'"
+                    [attr.aria-label]="isMonitoredStream ? 'Quitar cámara de monitoreo' : 'Agregar cámara a monitoreo'"
+                    [attr.aria-pressed]="isMonitoredStream"
+                    (click)="toggleCameraMonitoring(camera, $event)">
+                    <span class="icon-svg icon-eye"></span>
+                  </button>
+
                   @if (canOpenInNx(camera)) {
                   <button type="button"
                     class="btn-cell-action btn-cell-nx d-inline-flex align-items-center justify-content-center"
@@ -922,6 +956,17 @@
             <td class="col-add-column text-center p-0">
               <div class="table-add-column-cell-inner">
                 <div class="table-cell-actions">
+                  @let isMonitoredAddCol = isCameraInMonitoring(camera.id);
+                  <button type="button"
+                    class="btn-cell-action btn-cell-monitor d-inline-flex align-items-center justify-content-center"
+                    [class.is-active]="isMonitoredAddCol"
+                    [title]="isMonitoredAddCol ? 'En monitoreo (PiP) · Clic para quitar' : 'Agregar al monitoreo (PiP)'"
+                    [attr.aria-label]="isMonitoredAddCol ? 'Quitar cámara de monitoreo' : 'Agregar cámara a monitoreo'"
+                    [attr.aria-pressed]="isMonitoredAddCol"
+                    (click)="toggleCameraMonitoring(camera, $event)">
+                    <span class="icon-svg icon-eye"></span>
+                  </button>
+
                   @if (canOpenInNx(camera)) {
                   <button type="button"
                     class="btn-cell-action btn-cell-nx d-inline-flex align-items-center justify-content-center"
@@ -1263,3 +1308,9 @@
     [preselectedHostName]="currentHost()?.hostname || ''" [hosts]="allHosts()" (close)="closeCreateCameraModal()"
     (cameraCreated)="onCameraCreated($event)">
   </app-create-camera-modal>
+
+  <!-- Modal de Configuración: Parámetros del Nodo -->
+  <app-host-parameters-modal [show]="showHostParametersModal()"
+    [host]="currentHost() ? { fingerprint: currentHost()!.fingerprint, hostname: currentHost()!.hostname } : (hostId() ? { fingerprint: hostId()! } : null)"
+    (closed)="closeHostParametersModal()">
+  </app-host-parameters-modal>

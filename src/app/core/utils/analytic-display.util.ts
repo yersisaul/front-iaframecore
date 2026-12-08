@@ -98,7 +98,7 @@ const ANALYTIC_EVENT_KEYWORD_COLORS: ReadonlyArray<readonly [RegExp, string]> = 
   [/intrusion|intrusión/, '#ef4444'],
   [/placa|plate/, '#00bba7']
 ];
-const ANALYTIC_EVENT_DEFAULT_COLOR = '#2b7fff';
+const ANALYTIC_EVENT_DEFAULT_COLOR = '#3b82f6';
 
 /** Clave normalizada del tipo de analítica (sin tildes, minúsculas, `_` como separador). */
 export function normalizeAnalyticType(type: string): string {

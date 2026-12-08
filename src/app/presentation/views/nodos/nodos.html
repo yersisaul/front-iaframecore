@@ -12,40 +12,36 @@
       <!-- Tabs de Vista (Tarjetas / Lista) REFACTORIZADO DRY -->
       <app-view-mode-toggle [viewMode]="viewMode()" (viewModeChange)="setViewMode($event)"></app-view-mode-toggle>
 
-      <!-- Botón de Exportar Verde Oscuro (Siempre Visible) -->
-      <div class="dropdown d-inline-block position-relative">
-        <button class="btn btn-export-dark-green d-flex align-items-center gap-2" type="button"
-          (click)="toggleExportDropdown($event)" title="Exportar reporte de nodos">
-          <span class="icon-svg icon-download"
-            style="width: 15px; height: 15px; background-color: currentColor;"></span>
-          <span>Exportar</span>
-        </button>
-        @if (showExportDropdown()) {
-        <ul class="dropdown-menu dropdown-menu-end shadow-sm show position-absolute end-0 mt-1"
-          style="z-index: 1050; min-width: 200px;">
-          <li><button class="dropdown-item d-flex align-items-center gap-2 py-2 cursor-pointer" type="button"
-              (click)="exportNodosXlsx(); showExportDropdown.set(false)"><span class="fw-bold text-success"
-                style="font-size: 0.78rem;">XLSX</span> <span>Exportar a Excel (.xlsx)</span></button></li>
-          <li><button class="dropdown-item d-flex align-items-center gap-2 py-2 cursor-pointer" type="button"
-              (click)="exportNodosCsv(); showExportDropdown.set(false)"><span class="fw-bold text-info"
-                style="font-size: 0.78rem;">CSV</span> <span>Exportar a CSV (.csv)</span></button></li>
-        </ul>
+      <!-- Botón de Exportar Verde (Componente Compartido DRY) -->
+      <app-export-menu title="Exportar reporte de nodos" (exportXlsx)="exportNodosXlsx()"
+        (exportCsv)="exportNodosCsv()">
+      </app-export-menu>
+
+      <!-- Botón de Enrolamiento y Licencias -->
+      @if (permissionsService.hasPermission('Hosts', 'ver')) {
+      <button type="button" class="btn-header-secondary btn-host-enrollment" (click)="openEnrollmentModal()"
+        title="Gestionar tokens de enrolamiento y solicitudes de licencia">
+        <span class="icon-svg icon-shield" style="width: 14px; height: 14px; background-color: currentColor;"></span>
+        <span>Enrolamiento y Licencias</span>
+        @if (pendingLicenseRequestsCount() > 0) {
+        <span class="enrollment-pending-pill">{{ pendingLicenseRequestsCount() }}</span>
         }
-      </div>
+      </button>
+      }
 
       <!-- Botón de Migrar Configuración -->
       @if (permissionsService.hasPermission('Hosts', 'editar')) {
       <button class="btn-header-primary btn-migrate-config" (click)="openMigrateModal()">
-        <span class="icon-svg icon-migrate-arrows" style="width: 15px; height: 15px;"></span>
+        <span class="icon-svg icon-migrate-arrows" style="width: 14px; height: 14px;"></span>
         <span>Migrar Configuración</span>
       </button>
       }
     </ng-container>
 
     <!-- Ranura para Fila 2 (Búsqueda + Paginación) -->
-    <div header-bottom class="header-row-bottom d-flex align-items-center gap-3 mt-4">
+    <div header-bottom class="header-row-bottom d-flex align-items-center flex-wrap gap-3 mt-4">
       <!-- Barra de Búsqueda + Botón de Filtros -->
-      <div class="search-filter-group d-flex align-items-center shadow-sm rounded-pill border ps-3 pe-1 py-1">
+      <div class="search-filter-group d-flex align-items-center rounded-pill border">
         <app-search-input [control]="searchControl" placeholder="Buscar nodo..."></app-search-input>
         <button class="btn-ghost filter-toggle-btn d-flex align-items-center justify-content-center ms-2 flex-shrink-0"
           (click)="toggleFilterPanel()" [class.active]="hasActiveFilters()" [class.open]="showFilterPanel()"
@@ -59,7 +55,7 @@
 
       <!-- Botón de Alternancia de Ordenamiento A-Z / Z-A (Válido para Tarjetas y Tabla) -->
       <button type="button"
-        class="btn btn-sort-toggle d-flex align-items-center gap-2 shadow-sm rounded-pill border px-3 py-1.5"
+        class="btn btn-sort-toggle d-flex align-items-center gap-2 rounded-pill border"
         (click)="toggleSortDirection()"
         [title]="sortDirection() === 'asc' ? 'Orden actual: Hostname (A → Z) · Clic para cambiar a (Z → A)' : 'Orden actual: Hostname (Z → A) · Clic para cambiar a (A → Z)'"
         aria-label="Alternar orden alfabético">
@@ -73,10 +69,9 @@
 
       <!-- Selector de Nodos por Página (Solo en modo tarjetas) -->
       @if (viewMode() === 'cards') {
-      <div class="d-flex align-items-center gap-2">
-        <label for="limit-select" class="text-muted small fw-medium mb-0 text-nowrap">Nodos por página:</label>
-        <app-custom-select [options]="limitOptions()" [value]="limit()" size="sm"
-          (valueChange)="onLimitValueChange($event)">
+      <div class="d-flex align-items-center" title="Nodos por página">
+        <app-custom-select inputId="limit-select" ariaLabel="Nodos por página" [options]="limitOptions()"
+          [value]="limit()" size="sm" labelSuffix=" / pág" (valueChange)="onLimitValueChange($event)">
         </app-custom-select>
       </div>
       }
@@ -351,7 +346,14 @@
                 }
               </div>
 
-              <!-- Botón Eliminar reactivo en hover -->
+              <!-- Botones Configuración y Eliminar reactivos en hover -->
+              @if (permissionsService.hasPermission('Cámaras', 'editar')) {
+              <button type="button" class="btn-card-config flex-shrink-0" title="Configurar parámetros del nodo"
+                aria-label="Configurar parámetros del nodo" (click)="openHostParametersModal(host, $event)">
+                <span class="icon-svg icon-settings"></span>
+              </button>
+              }
+
               @if (permissionsService.hasPermission('Hosts', 'eliminar')) {
               <button type="button" class="btn-card-delete flex-shrink-0" title="Eliminar nodo"
                 (click)="openDeleteHostModal(host, $event)">
@@ -751,14 +753,25 @@
                   }
                 </div>
 
-                @if (permissionsService.hasPermission('Hosts', 'eliminar')) {
-                <button type="button"
-                  class="btn-cell-delete btn-table-delete d-inline-flex align-items-center justify-content-center"
-                  (click)="$event.stopPropagation(); openDeleteHostModal(host, $event)" title="Eliminar nodo"
-                  aria-label="Eliminar nodo">
-                  <span class="icon-svg icon-trash"></span>
-                </button>
-                }
+                <div class="table-cell-actions">
+                  @if (permissionsService.hasPermission('Cámaras', 'editar')) {
+                  <button type="button"
+                    class="btn-cell-action btn-cell-config d-inline-flex align-items-center justify-content-center"
+                    (click)="$event.stopPropagation(); openHostParametersModal(host, $event)"
+                    title="Configurar parámetros del nodo" aria-label="Configurar parámetros del nodo">
+                    <span class="icon-svg icon-settings"></span>
+                  </button>
+                  }
+
+                  @if (permissionsService.hasPermission('Hosts', 'eliminar')) {
+                  <button type="button"
+                    class="btn-cell-action btn-cell-delete btn-table-delete d-inline-flex align-items-center justify-content-center"
+                    (click)="$event.stopPropagation(); openDeleteHostModal(host, $event)" title="Eliminar nodo"
+                    aria-label="Eliminar nodo">
+                    <span class="icon-svg icon-trash"></span>
+                  </button>
+                  }
+                </div>
               </div>
             </td>
           </tr>
@@ -789,11 +802,11 @@
     <div class="modal-card-custom modal-card-custom--large p-4 rounded-4 shadow-lg border"
       (click)="$event.stopPropagation()">
       <!-- Modal Header -->
-      <div class="d-flex justify-content-between align-items-start">
-        <div>
+      <div class="d-flex justify-content-between align-items-start gap-3">
+        <div class="min-w-0">
           <div class="d-flex align-items-center gap-2">
             <span class="icon-svg icon-migrate-arrows"
-              style="width: 20px; height: 20px; background-color: var(--primary, #0d6efd);"></span>
+              style="width: 20px; height: 20px; background-color: var(--primary, #3b82f6);"></span>
             <h5 class="fw-bold mb-0 text-body fs-6 ms-1">
               {{ migrateTab() === 'nodo' ? 'Migrar Configuración de Nodo' : 'Migrar Cámaras a Nodo Receptor' }}
             </h5>
@@ -803,6 +816,25 @@
             ? 'Transfiere configuraciones y cámaras desde un nodo emisor (Origen) a un receptor compatible (Destino).'
             : 'Selecciona una o más cámaras de cualquier nodo y transfiérelas a un nodo de cómputo receptor.' }}
           </p>
+        </div>
+        <div class="app-modal-header-actions">
+          <button type="button" class="app-modal-btn-cancel" (click)="closeMigrateModal()" [disabled]="isMigrating()">
+            Cancelar
+          </button>
+          <button type="button" class="app-modal-btn-primary"
+            (click)="migrateTab() === 'nodo' ? executeMigration() : executeCameraMigration()"
+            [disabled]="isConfirmDisabled()">
+            @if (isMigrating()) {
+            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+            <span>
+              {{ migrationProgress()
+              ? ('Migrando ' + migrationProgress()!.current + ' de ' + migrationProgress()!.total + '...')
+              : 'Migrando...' }}
+            </span>
+            } @else {
+            <span>{{ confirmButtonLabel() }}</span>
+            }
+          </button>
         </div>
       </div>
 
@@ -1095,28 +1127,6 @@
           <span class="app-alert-text" [title]="errMsg">{{ errMsg }}</span>
         </div>
         }
-
-        <!-- Modal Footer Actions -->
-        <div class="nm-footer-actions mt-4">
-          <button class="btn btn-outline-secondary btn-flat-cancel" (click)="closeMigrateModal()"
-            [disabled]="isMigrating()">
-            Cancelar
-          </button>
-          <button class="btn btn-primary btn-flat-confirm d-flex align-items-center justify-content-center gap-2"
-            (click)="migrateTab() === 'nodo' ? executeMigration() : executeCameraMigration()"
-            [disabled]="isConfirmDisabled()">
-            @if (isMigrating()) {
-            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-            <span>
-              {{ migrationProgress()
-              ? ('Migrando ' + migrationProgress()!.current + ' de ' + migrationProgress()!.total + '...')
-              : 'Migrando...' }}
-            </span>
-            } @else {
-            <span>{{ confirmButtonLabel() }}</span>
-            }
-          </button>
-        </div>
       </div>
     </div>
   </div>
@@ -1128,6 +1138,11 @@
     messageSuffix="? Esta acción desconectará y eliminará de forma permanente el nodo y todas sus cámaras asociadas."
     [isDeleting]="isDeletingHost()" (confirm)="confirmDeleteHost()" (cancel)="closeDeleteHostModal()">
   </app-confirm-delete-modal>
+
+  <!-- Modal de Configuración: Parámetros del Nodo -->
+  <app-host-parameters-modal [show]="showHostParametersModal()" [host]="hostToConfigure()"
+    (closed)="closeHostParametersModal()">
+  </app-host-parameters-modal>
 
   <!-- Popover Flotante Global: Observabilidad de GPU (Single Column HUD) -->
   @if (activeGpuPopover(); as popover) {
@@ -1232,4 +1247,10 @@
     }
   </div>
   }
+
+  <!-- Modal de Enrolamiento y Licencias de Hosts -->
+  <app-host-enrollment-modal [show]="showEnrollmentModal()"
+    [initialTab]="pendingLicenseRequestsCount() > 0 ? 'requests' : 'tokens'"
+    (close)="closeEnrollmentModal()">
+  </app-host-enrollment-modal>
 </div>

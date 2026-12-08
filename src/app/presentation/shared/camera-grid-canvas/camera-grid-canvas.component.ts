@@ -17,7 +17,14 @@ import { getAnalyticEventColor, getAnalyticEventLabel } from '../../../core/util
 import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { MonitoringStateService, GridSlot } from '../../../core/services/monitoring-state.service';
-import { Camera } from '../../../core/domain/entities/camera.models';
+import { CameraService } from '../../../core/services/camera.service';
+import {
+  Camera,
+  CameraVisualization,
+  CameraVisualizationKey,
+  buildCameraVisualizationPatch,
+  resolveCameraVisualization
+} from '../../../core/domain/entities/camera.models';
 import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilterLabel } from '../../../core/utils/camera-status.utils';
 import { parseUtcDate } from '../../../core/utils/date-utils';
 import { MediaUrlPipe } from '../pipes/media-url.pipe';
@@ -36,6 +43,7 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   readonly getAnalyticLabel = getAnalyticEventLabel;
   private readonly logger = inject(LoggerService);
   public monitoringStateService = inject(MonitoringStateService);
+  private readonly cameraService = inject(CameraService);
   private elementRef = inject(ElementRef);
 
   // --- Modos de Operación ---
@@ -47,6 +55,8 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   @Input() showCellActions: boolean = true;
   @Input() showExpanders: boolean = true;
   @Input() isExpanding: boolean = false;
+  @Input() canEditVisualization: boolean = false;
+  @Input() pendingVisualizationCameraIds: ReadonlySet<string> = new Set();
 
   // --- Estados visuales propagados desde el padre ---
   @Input() activeHoveredExpander: string | null = null;
@@ -60,7 +70,7 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   @Input() pausedFeeds: Record<string, boolean> = {};
   @Input() activeAiOverlays: Record<string, boolean> = {};
   @Input() aiBoundingBoxes: Record<string, any> = {};
-  @Input() draggingDropTargets: { col: number; row: number; spanX: number; spanY: number; isValid: boolean }[] = [];
+  @Input() draggingDropTargets: { col: number; row: number; spanX: number; spanY: number; isValid: boolean; isSwap?: boolean }[] = [];
   @Input() swapPulseSlotId: string | null = null;
 
   // LOD y Compensación de escala
@@ -86,12 +96,14 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   // --- Eventos Emitidos hacia el Padre ---
   @Output() slotClick = new EventEmitter<{ slot: GridSlot; event: MouseEvent }>();
   @Output() slotDblClick = new EventEmitter<{ slot: GridSlot; event: MouseEvent }>();
+  @Output() slotContextMenu = new EventEmitter<{ slot: GridSlot; event: MouseEvent }>();
   @Output() slotMouseDown = new EventEmitter<{ slot: GridSlot; event: MouseEvent; index: number }>();
   @Output() slotMouseEnter = new EventEmitter<HTMLElement>();
   @Output() slotMouseLeave = new EventEmitter<HTMLElement>();
   @Output() slotRefreshStream = new EventEmitter<GridSlot>();
   @Output() slotTakeSnapshot = new EventEmitter<GridSlot>();
   @Output() slotToggleLock = new EventEmitter<GridSlot>();
+  @Output() slotToggleVisualization = new EventEmitter<{ slot: GridSlot; key: CameraVisualizationKey }>();
   @Output() slotRemoveCamera = new EventEmitter<{ col: number; row: number; event: MouseEvent }>();
   @Output() slotResizeInit = new EventEmitter<{ slot: GridSlot; event: MouseEvent; element: HTMLElement }>();
   @Output() expanderClick = new EventEmitter<{ col: number; row: number; type: 'add-column' | 'add-row' }>();
@@ -111,7 +123,22 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   readonly webRtcDebugInfo = this.monitoringStateService.webRtcDebugInfo;
   readonly livePlayingSlots = this.monitoringStateService.livePlayingSlots;
 
+  private readonly cameraById = computed(() => {
+    const map = new Map<string, Camera>();
+    for (const cam of this.cameraService.cameras()) {
+      map.set(cam.id, cam);
+    }
+    return map;
+  });
+
   readonly isCanvasMode = computed(() => this.gridSlots().some(s => s.camera !== null));
+  private readonly slotCameraSignature = computed(() =>
+    this.gridSlots()
+      .filter(s => s.camera !== null)
+      .map(s => `${s.id}:${s.camera!.id}`)
+      .sort()
+      .join('|')
+  );
 
   // Réplica exacta 1:1 de los slots visibles y vacíos en la cuadrícula
   readonly visibleGridSlots = computed(() => {
@@ -157,9 +184,9 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
 
   constructor() {
     effect(() => {
-      // Reaccionar cuando cambien los slots para vincular y sincronizar elementos de video
-      const slots = this.gridSlots();
-      if (slots.length > 0) {
+      // Reaccionar solo cuando cambien las asignaciones de cámaras en slots (evita reconectar por lock o metadata)
+      const sig = this.slotCameraSignature();
+      if (sig) {
         setTimeout(() => {
           this.attachAllLiveVideos();
         }, 100);
@@ -302,9 +329,14 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
         const videoEl = document.getElementById(videoId) as HTMLVideoElement;
         if (videoEl) {
           const connKey = `${slot.id}_${slot.camera.id}`;
+          const currentState = this.monitoringStateService.webRtcStates()[slot.id];
           if (this.monitoringStateService.mediaStreamsMap.has(slot.id)) {
             this.monitoringStateService.attachStreamToVideo(slot.id, videoEl);
-          } else if (!this.monitoringStateService.isMonitoringPaused()) {
+          } else if (
+            !this.monitoringStateService.isMonitoringPaused() &&
+            currentState !== 'connecting' &&
+            currentState !== 'failed'
+          ) {
             this.monitoringStateService.startWebRtcStreamByKey(slot, connKey, videoEl);
           }
         }
@@ -467,6 +499,11 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
     this.slotDblClick.emit({ slot, event });
   }
 
+  onSlotContextMenu(slot: GridSlot, event: MouseEvent): void {
+    if (!this.isInteractive || slot.isEmpty || !slot.camera) return;
+    this.slotContextMenu.emit({ slot, event });
+  }
+
   onSlotMouseDown(slot: GridSlot, event: MouseEvent, index: number): void {
     this.slotMouseDown.emit({ slot, event, index });
   }
@@ -484,6 +521,24 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   onToggleLockSlot(slot: GridSlot, event: MouseEvent): void {
     event.stopPropagation();
     this.slotToggleLock.emit(slot);
+  }
+
+  getCameraVisualization(camera: Camera | null | undefined): CameraVisualization {
+    if (!camera) return resolveCameraVisualization(null);
+    const live = this.cameraById().get(camera.id);
+    return resolveCameraVisualization(live?.visualizacion ?? camera.visualizacion);
+  }
+
+  isCameraVisualizationPending(cameraId: string | undefined): boolean {
+    return !!cameraId && this.pendingVisualizationCameraIds.has(cameraId);
+  }
+
+  onToggleVisualization(slot: GridSlot, key: CameraVisualizationKey, event: MouseEvent): void {
+    event.stopPropagation();
+    if (!slot.camera || this.isCameraVisualizationPending(slot.camera.id)) return;
+    const viz = this.getCameraVisualization(slot.camera);
+    if (!buildCameraVisualizationPatch(viz, key)) return;
+    this.slotToggleVisualization.emit({ slot, key });
   }
 
   onRemoveCameraFromSlot(col: number, row: number, event: MouseEvent): void {

@@ -15,7 +15,8 @@ import {
   AfterViewInit,
   OnDestroy,
   Injector,
-  afterNextRender
+  afterNextRender,
+  effect
 } from '@angular/core';
 import { LoggerService } from '../../../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
@@ -27,6 +28,8 @@ import { Camera, PtzPreset, DigitalOutput } from '../../../../../core/domain/ent
 import { Host } from '../../../../../core/domain/entities/host.models';
 import { Analytic } from '../../../../../core/domain/entities/analytic.models';
 import { getCameraEffectiveStatus, getCameraStatusCssClass } from '../../../../../core/utils/camera-status.utils';
+import { getAnalyticTypeShortLabel } from '../../../../../core/utils/analytic-display.util';
+import { createBadgeRowOverflowSync } from '../../../utils/badge-row-overflow.util';
 import { Observable, asyncScheduler, forkJoin, of } from 'rxjs';
 import { map, observeOn } from 'rxjs/operators';
 import { SendToApiStatus } from '../../../../../core/utils/scheduled-actions-validation.util';
@@ -67,6 +70,20 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
   private hostService = inject(HostService);
   private analyticService = inject(AnalyticService);
   private elementRef = inject(ElementRef);
+  private readonly badgeOverflowSync = createBadgeRowOverflowSync(this.elementRef.nativeElement);
+
+  constructor() {
+    effect(() => {
+      if (!this.isSelectModalOpen()) return;
+      this.activeModalTab();
+      this.selectedNode();
+      this.selectedCamera();
+      this.nodeCameras();
+      this.allCamerasList();
+      this.cameraAnalytics();
+      this.badgeOverflowSync.schedule();
+    });
+  }
 
   @ViewChildren(SendToApiActionComponent) private sendToApiActions?: QueryList<SendToApiActionComponent>;
 
@@ -366,6 +383,7 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
   }
 
   ngOnDestroy(): void {
+    this.badgeOverflowSync.destroy();
     if (this.scrollContainerCleanup) {
       this.scrollContainerCleanup();
       this.scrollContainerCleanup = null;
@@ -1269,46 +1287,10 @@ export class AnalyticActionsBuilderComponent implements OnChanges, AfterViewInit
       return true;
     });
 
-    const badges = Array.from(new Set(analytics.map(a => a.type || 'Analítica'))).sort();
+    const badges = Array.from(
+      new Set(analytics.map(a => getAnalyticTypeShortLabel(a.type || 'Analítica')))
+    ).sort();
     return badges;
-  }
-
-  getCameraAnalyticsBadgesInfo(camera: Camera): { visible: string[]; remainingCount: number; remainingTooltip: string } {
-    const allBadges = this.getCameraAnalyticsBadges(camera);
-    const maxVisible = 2;
-    if (allBadges.length <= maxVisible) {
-      return {
-        visible: allBadges,
-        remainingCount: 0,
-        remainingTooltip: ''
-      };
-    }
-    const visible = allBadges.slice(0, maxVisible);
-    const remaining = allBadges.slice(maxVisible);
-    return {
-      visible,
-      remainingCount: remaining.length,
-      remainingTooltip: remaining.join(', ')
-    };
-  }
-
-  getAnalyticClassesInfo(analytic: Analytic): { visible: string[]; remainingCount: number; remainingTooltip: string } {
-    const classes = analytic.detectionClasses || [];
-    const maxVisible = 3;
-    if (classes.length <= maxVisible) {
-      return {
-        visible: classes,
-        remainingCount: 0,
-        remainingTooltip: ''
-      };
-    }
-    const visible = classes.slice(0, maxVisible);
-    const remaining = classes.slice(maxVisible);
-    return {
-      visible,
-      remainingCount: remaining.length,
-      remainingTooltip: remaining.join(', ')
-    };
   }
 
   isLinuxHost(host: Host): boolean {

@@ -199,7 +199,7 @@ app-monitoring-events-sidebar,
   padding: 0.2rem 0.55rem;
   border-radius: 1rem;
   background: var(--bg-surface, #ffffff);
-  border: 1px solid var(--chip-color, var(--primary, #2b7fff));
+  border: 1px solid var(--chip-color, var(--primary, #3b82f6));
   color: var(--text-primary, #0f172a);
   font-size: 0.65rem;
   font-weight: 700;
@@ -213,8 +213,8 @@ app-monitoring-events-sidebar,
 
 @supports (color: color-mix(in srgb, red 10%, blue)) {
   .vms-analytic-chip {
-    background: color-mix(in srgb, var(--chip-color, #2b7fff) 14%, var(--bg-surface, #ffffff));
-    border-color: color-mix(in srgb, var(--chip-color, #2b7fff) 40%, transparent);
+    background: color-mix(in srgb, var(--chip-color, #3b82f6) 14%, var(--bg-surface, #ffffff));
+    border-color: color-mix(in srgb, var(--chip-color, #3b82f6) 40%, transparent);
   }
 }
 
@@ -222,8 +222,8 @@ app-monitoring-events-sidebar,
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 50%;
-  background-color: var(--chip-color, var(--primary, #2b7fff));
-  box-shadow: 0 0 6px var(--chip-color, var(--primary, #2b7fff));
+  background-color: var(--chip-color, var(--primary, #3b82f6));
+  box-shadow: 0 0 6px var(--chip-color, var(--primary, #3b82f6));
   flex-shrink: 0;
   display: inline-block;
   align-self: center;
@@ -336,9 +336,9 @@ app-monitoring-events-sidebar,
 }
 
 .vms-evt-card:hover {
-  border-color: var(--primary, #2b7fff);
+  border-color: var(--primary, #3b82f6);
   box-shadow: 0 0.25rem 0.85rem rgba(0, 0, 0, 0.07);
-  background: var(--bg-card-hover, rgba(43, 127, 255, 0.02));
+  background: var(--bg-card-hover, rgba(59, 130, 246, 0.02));
 }
 
 @keyframes evtCardStackIn {
@@ -364,10 +364,10 @@ app-monitoring-events-sidebar,
 
 @keyframes vmsFreshGlow {
   0% {
-    border-color: var(--primary, #2b7fff);
+    border-color: var(--primary, #3b82f6);
     box-shadow:
-      0 0 0 1px var(--primary, #2b7fff),
-      0 0.35rem 1.1rem rgba(43, 127, 255, 0.3);
+      0 0 0 1px var(--primary, #3b82f6),
+      0 0.35rem 1.1rem rgba(59, 130, 246, 0.3);
   }
   100% {
     border-color: var(--border-color, #e2e8f0);
@@ -428,7 +428,7 @@ app-monitoring-events-sidebar,
   min-height: clamp(5rem, 11vh, 6.5rem);
   border-radius: 0.4rem;
   overflow: hidden;
-  background: #0c1221;
+  background: var(--bg-dark-surface, #171717);
   position: relative;
   display: flex;
   align-items: center;
@@ -527,7 +527,7 @@ app-monitoring-events-sidebar,
 .vms-stamp__icon {
   width: 0.72rem;
   height: 0.72rem;
-  color: var(--primary, #2b7fff);
+  color: var(--primary, #3b82f6);
   opacity: 0.85;
   flex-shrink: 0;
 }
@@ -557,7 +557,7 @@ app-monitoring-events-sidebar,
    TEMA OSCURO
    ========================================================================= */
 [data-bs-theme="dark"] .vms-evt-card {
-  background: var(--bg-surface, #1e293b);
+  background: var(--bg-surface, var(--surface-1, #171717));
   border-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -583,7 +583,7 @@ app-monitoring-events-sidebar,
 }
 
 [data-bs-theme="dark"] .vms-evt-card:hover {
-  border-color: var(--primary, #2b7fff);
+  border-color: var(--primary, #3b82f6);
   box-shadow: 0 0.25rem 0.85rem rgba(0, 0, 0, 0.25);
   background: rgba(255, 255, 255, 0.02);
 }

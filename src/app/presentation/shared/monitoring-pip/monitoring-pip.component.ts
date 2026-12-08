@@ -154,9 +154,11 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
   });
 
   constructor() {
-    // Sincronizar elementos de video y vista del lienzo cuando el PiP se hace visible
+    // Sincronizar elementos de video y vista del lienzo cuando el PiP se hace visible o cambian sus cámaras
     effect(() => {
-      if (this.isVisible()) {
+      const visible = this.isVisible();
+      this.gridSlots();
+      if (visible) {
         setTimeout(() => {
           if (!this.stateService.hasPipUserInteracted()) {
             this.stateService.syncMonitoreoToPip();
@@ -526,9 +528,10 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
         const videoEl = document.getElementById(`pip-video-feed-${slot.id}`) as HTMLVideoElement;
         if (videoEl) {
           const connKey = `${slot.id}_${slot.camera.id}`;
+          const currentState = this.stateService.webRtcStates()[slot.id];
           if (this.stateService.mediaStreamsMap.has(slot.id)) {
             this.stateService.attachStreamToVideo(slot.id, videoEl);
-          } else if (!this.isPaused()) {
+          } else if (!this.isPaused() && currentState !== 'connecting' && currentState !== 'failed') {
             this.stateService.startWebRtcStreamByKey(slot, connKey, videoEl);
           }
         }

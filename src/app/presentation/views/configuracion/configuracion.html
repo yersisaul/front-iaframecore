@@ -1,0 +1,239 @@
+<div class="config-view-container container-fluid py-4 position-relative">
+  <!-- Encabezado global con tabs extensibles a la derecha -->
+  <app-page-header title="Configuración" [subtitle]="activeTabInfo().subtitle">
+    <ng-container header-actions>
+      <div class="view-tabs-group d-flex align-items-center gap-1" role="tablist" aria-label="Secciones de configuración">
+        @for (tab of tabs; track tab.id) {
+        <button type="button" role="tab" class="btn-premium-tab" [class.active]="activeTab() === tab.id"
+          [attr.aria-selected]="activeTab() === tab.id" (click)="setTab(tab.id)">
+          <span class="icon-svg" [ngClass]="tab.icon" style="width: 14px; height: 14px;"></span>
+          <span class="d-none d-sm-inline">{{ tab.label }}</span>
+          <span class="d-inline d-sm-none">{{ tab.shortLabel }}</span>
+        </button>
+        }
+      </div>
+    </ng-container>
+  </app-page-header>
+
+  @if (errorMessage(); as errMsg) {
+  <div class="app-alert is-danger mb-3" role="alert">
+    <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+    <span class="app-alert-text" [title]="errMsg">{{ errMsg }}</span>
+    <div class="app-alert-actions">
+      <button type="button" class="app-alert-action" (click)="loadParameters()" [disabled]="isLoading()">
+        Reintentar
+      </button>
+    </div>
+    <button type="button" class="app-alert-close" (click)="dismissError()" aria-label="Cerrar aviso">
+      <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+    </button>
+  </div>
+  }
+
+  @if (successMessage(); as okMsg) {
+  <div class="app-alert is-success mb-3" role="status">
+    <span class="icon-svg icon-check app-alert-icon" aria-hidden="true"></span>
+    <span class="app-alert-text" [title]="okMsg">{{ okMsg }}</span>
+    <button type="button" class="app-alert-close" (click)="dismissSuccess()" aria-label="Cerrar aviso">
+      <span class="icon-svg icon-close app-alert-icon" aria-hidden="true"></span>
+    </button>
+  </div>
+  }
+
+  <!-- TAB: PARÁMETROS DEL SISTEMA -->
+  @if (activeTab() === 'parametros') {
+    @if (isLoading() && !parameters()) {
+    <div class="text-center py-5">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">Cargando parámetros del sistema...</span>
+      </div>
+    </div>
+    } @else {
+    @if (!canEdit()) {
+    <div class="app-alert is-info mb-3" role="status">
+      <span class="icon-svg icon-info-circle app-alert-icon" aria-hidden="true"></span>
+      <span class="app-alert-text">
+        Modo solo lectura. Se requiere permiso de actualización para modificar estos parámetros.
+      </span>
+    </div>
+    }
+
+    <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+      <!-- Barra superior limpia (sin caja): metadata + restaurar a la izquierda, guardar/descartar a la derecha -->
+      <div class="config-tab-bar">
+        <div class="config-bar-left">
+          <div class="config-meta-info">
+            <span class="icon-svg icon-clock config-meta-icon" aria-hidden="true"></span>
+            @if (updatedAt()) {
+            <span>
+              Actualizado el <strong>{{ updatedAt() | date:'dd/MM/yyyy HH:mm' }}</strong>
+              @if (updatedBy()) {
+              <span> · {{ updatedBy() }}</span>
+              }
+            </span>
+            } @else {
+            <span>Valores predeterminados activos</span>
+            }
+          </div>
+
+          @if (canEdit()) {
+          <span class="config-bar-divider" aria-hidden="true"></span>
+          <button type="button" class="btn-config-reset" (click)="openResetModal()"
+            [disabled]="isSaving() || isLoading() || isAlreadyDefault()">
+            <span class="icon-svg icon-undo" style="width: 14px; height: 14px;"></span>
+            <span>Restaurar por defecto</span>
+          </button>
+          }
+        </div>
+
+        @if (canEdit()) {
+        <div class="config-submit-pair">
+          <button type="button" class="btn-config-cancel" (click)="discardChanges()"
+            [disabled]="!hasChanges() || isSaving()">
+            Descartar
+          </button>
+
+          <button type="submit" class="btn-config-save"
+            [disabled]="!hasChanges() || form.invalid || isSaving() || isLoading()">
+            @if (isSaving()) {
+            <span class="config-btn-spinner"></span>
+            <span>Guardando...</span>
+            } @else {
+            <span class="icon-svg icon-save" style="width: 14px; height: 14px;"></span>
+            <span>Guardar cambios</span>
+            }
+          </button>
+        </div>
+        }
+      </div>
+
+      <!-- Bento 2 columnas: Detección y Seguimiento | Clips de Eventos -->
+      <div class="row g-4 align-items-stretch">
+        <div class="col-12 col-lg-7">
+          <section class="form-section-card section-accent-primary card p-4 border shadow-sm h-100">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-4">
+              <div class="d-flex align-items-center gap-2">
+                <span class="section-badge-dot bg-primary"></span>
+                <h5 class="form-section-title text-uppercase fw-bold text-muted mb-0">
+                  Detección y Seguimiento
+                </h5>
+              </div>
+              <span class="text-muted config-section-hint">Umbrales globales de análisis</span>
+            </div>
+
+            <div class="d-flex flex-column gap-4">
+              @for (meta of detectionParams; track meta.key) {
+              <ng-container *ngTemplateOutlet="paramField; context: { $implicit: meta }"></ng-container>
+              }
+            </div>
+          </section>
+        </div>
+
+        <div class="col-12 col-lg-5">
+          <section class="form-section-card section-accent-purple card p-4 border shadow-sm h-100 d-flex flex-column">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-4">
+              <div class="d-flex align-items-center gap-2">
+                <span class="section-badge-dot" style="background-color: #8b5cf6;"></span>
+                <h5 class="form-section-title text-uppercase fw-bold text-muted mb-0">
+                  Clips de Eventos
+                </h5>
+              </div>
+              <span class="config-clip-total font-monospace">
+                Total: {{ totalClipSeconds() }} seg
+              </span>
+            </div>
+
+            <div class="d-flex flex-column gap-4">
+              @for (meta of clipParams; track meta.key) {
+              <ng-container *ngTemplateOutlet="paramField; context: { $implicit: meta }"></ng-container>
+              }
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Plantilla compartida de control Inspector Style (MetricInput + Custom Slider) -->
+      <ng-template #paramField let-meta>
+        <div class="slider-field-group">
+          <div class="d-flex justify-content-between align-items-center gap-3 mb-1">
+            <label class="slider-field-label d-inline-flex align-items-center gap-2 mb-0" [for]="'param-' + meta.key">
+              <span>{{ meta.label }}</span>
+              @if (isFieldModified(meta.key)) {
+              <span class="param-modified-dot" title="Modificado"></span>
+              }
+            </label>
+
+            <app-metric-input class="config-metric-input" [inputId]="'param-' + meta.key" [ariaLabel]="meta.label"
+              [unit]="meta.unit" [min]="meta.min" [max]="meta.max" [step]="1" [invalid]="!!getFieldError(meta)"
+              [formControlName]="meta.key">
+            </app-metric-input>
+          </div>
+
+          <input type="range" class="form-range custom-slider" [min]="meta.min" [max]="meta.max" step="1"
+            [value]="getControlValue(meta.key)" [disabled]="!canEdit()" [attr.aria-label]="meta.label"
+            (input)="onRangeInput(meta.key, $event)" />
+
+          <div class="config-param-meta">
+            <span class="config-param-desc">{{ meta.description }}</span>
+            <span class="config-param-bounds font-monospace">{{ meta.min }} – {{ meta.max }}</span>
+          </div>
+
+          @if (getFieldError(meta); as fieldErr) {
+          <div class="app-field-error" role="alert">{{ fieldErr }}</div>
+          }
+        </div>
+      </ng-template>
+    </form>
+    }
+  }
+
+  <!-- MODAL DE CONFIRMACIÓN PARA RESTAURAR VALORES POR DEFECTO -->
+  @if (showResetModal()) {
+  <div class="reset-modal-overlay" (mousedown)="onBackdropMouseDown($event)" (mouseup)="onBackdropMouseUp($event)"
+    role="dialog" aria-modal="true" aria-labelledby="reset-defaults-modal-title">
+    <div class="reset-modal-card" (click)="$event.stopPropagation()">
+      <div class="reset-modal-icon-wrap">
+        <span class="icon-svg icon-warning" style="width: 28px; height: 28px;"></span>
+      </div>
+
+      <h5 id="reset-defaults-modal-title" class="reset-modal-title">
+        Restaurar valores por defecto
+      </h5>
+
+      <p class="reset-modal-message">
+        Los parámetros modificados de esta pestaña volverán a sus valores predeterminados y se aplicarán de inmediato en el sistema.
+      </p>
+
+      @if (changedDefaultsPreview().length > 0) {
+      <div class="reset-modal-summary">
+        @for (item of changedDefaultsPreview(); track item.meta.key) {
+        <div class="reset-modal-summary-row">
+          <span class="reset-summary-label">{{ item.meta.label }}</span>
+          <span class="reset-summary-diff font-monospace">
+            <span class="text-muted">{{ item.currentValue }}</span>
+            <span class="reset-summary-arrow">→</span>
+            <strong>{{ item.meta.defaultValue }} {{ item.meta.unit }}</strong>
+          </span>
+        </div>
+        }
+      </div>
+      }
+
+      <div class="reset-modal-actions">
+        <button type="button" class="reset-modal-btn-cancel" (click)="closeResetModal()" [disabled]="isSaving()">
+          Cancelar
+        </button>
+        <button type="button" class="reset-modal-btn-confirm" (click)="confirmResetDefaults()" [disabled]="isSaving()">
+          @if (isSaving()) {
+          <span class="config-btn-spinner"></span>
+          <span>Restaurando...</span>
+          } @else {
+          <span class="icon-svg icon-undo" style="width: 14px; height: 14px;"></span>
+          <span>Restaurar</span>
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+  }
+</div>

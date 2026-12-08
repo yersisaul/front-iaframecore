@@ -83,6 +83,8 @@ describe('WebsocketService Handlers', () => {
       activeHostFingerprint: vi.fn().mockReturnValue('host-123'),
       getCamerasByHost: vi.fn().mockReturnValue(of([])),
       updateCameraStatusLocal: vi.fn(),
+      updateCameraVisualizationLocal: vi.fn(),
+      refreshCamera: vi.fn(),
       deleteCameraLocal: vi.fn(),
       isViewActive: vi.fn().mockReturnValue(true),
       markAsNew: vi.fn(),
@@ -226,6 +228,7 @@ describe('WebsocketService Handlers', () => {
 
     websocketConnectionServiceSpy = {
       messages$: new Subject<any>(),
+      connected$: new Subject<void>(),
       send: vi.fn()
     };
 
@@ -380,6 +383,24 @@ describe('WebsocketService Handlers', () => {
     expect(cameraServiceSpy.updateCameraStatusLocal).toHaveBeenCalledWith('cam-xyz', 'online');
     expect(cameraServiceSpy.markAsStatusActive).toHaveBeenCalledWith('cam-xyz');
     expect(cameraServiceSpy.getCamerasByHost).not.toHaveBeenCalled();
+  });
+
+  it('should process "camera_visualization_updated" and patch local visualization state', () => {
+    const payload = {
+      action: 'camera_visualization_updated',
+      body: {
+        camera_id: 'cam-xyz',
+        visualizacion: { detecciones: true, configuracion: true, escalados: false }
+      }
+    };
+
+    (service as any).handleMessage(payload);
+
+    expect(cameraServiceSpy.updateCameraVisualizationLocal).toHaveBeenCalledWith('cam-xyz', {
+      detecciones: true,
+      configuracion: true,
+      escalados: false
+    });
   });
 
   it('should process "analytic_created" and "analytic_updated" by triggering a list refresh if active', () => {
@@ -889,5 +910,93 @@ describe('WebsocketService Handlers', () => {
       body: { camera_id: 'cam-1', fingerprint_host: 'fp-1' }
     });
     expect(service.isWebRtcActive('cam-1')).toBe(false);
+  });
+
+  it('should send ptz_move, ptz_stop and ptz_goto_preset with clamped values and emit ptz_result', () => {
+    const receivedResults: any[] = [];
+    const sub = service.ptzResult$.subscribe(r => receivedResults.push(r));
+
+    service.sendPtzMove('cam-ptz-1', { pan: 1.8, tilt: -0.6, zoom: Number.NaN }, { modo: 'continuo', requestId: 'req-move-1' });
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledWith({
+      action: 'ptz_move',
+      body: {
+        camera_id: 'cam-ptz-1',
+        pan: 1,
+        tilt: -0.6,
+        zoom: 0,
+        modo: 'continuo',
+        request_id: 'req-move-1'
+      }
+    });
+
+    service.sendPtzStop('cam-ptz-1', 'req-stop-1');
+    expect(websocketConnectionServiceSpy.send).toHaveBeenLastCalledWith({
+      action: 'ptz_stop',
+      body: {
+        camera_id: 'cam-ptz-1',
+        request_id: 'req-stop-1'
+      }
+    });
+
+    service.sendPtzGotoPreset('cam-ptz-1', '2', 'req-preset-1');
+    expect(websocketConnectionServiceSpy.send).toHaveBeenLastCalledWith({
+      action: 'ptz_goto_preset',
+      body: {
+        camera_id: 'cam-ptz-1',
+        preset_token: '2',
+        request_id: 'req-preset-1'
+      }
+    });
+
+    (service as any).handleMessage({
+      action: 'ptz_result',
+      body: {
+        camera_id: 'cam-ptz-1',
+        comando: 'ptz_move',
+        ok: false,
+        codigo: 'host_desconectado',
+        error: 'El host de la cámara no está conectado',
+        request_id: 'req-move-1',
+        user_id: '42',
+        fingerprint_host: 'HOST-ABC'
+      }
+    });
+
+    expect(receivedResults).toEqual([
+      {
+        camera_id: 'cam-ptz-1',
+        comando: 'ptz_move',
+        ok: false,
+        codigo: 'host_desconectado',
+        error: 'El host de la cámara no está conectado',
+        request_id: 'req-move-1',
+        user_id: '42',
+        fingerprint_host: 'HOST-ABC'
+      }
+    ]);
+
+    sub.unsubscribe();
+  });
+
+  it('should re-emit webrtc_start on socket open/reconnect only for streams still active', () => {
+    websocketConnectionServiceSpy.send.mockReturnValueOnce(false).mockReturnValue(true);
+
+    service.sendWebRtcStart('cam-reconnect-1', 'fp-99');
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(1);
+
+    // Al abrirse/reconectarse el WebSocket vuelve a emitir webrtc_start
+    websocketConnectionServiceSpy.connected$.next();
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(2);
+    expect(websocketConnectionServiceSpy.send).toHaveBeenLastCalledWith({
+      action: 'webrtc_start',
+      body: { camera_id: 'cam-reconnect-1', fingerprint_host: 'fp-99' }
+    });
+
+    // Tras detenerla, una nueva reconexión ya no vuelve a emitir webrtc_start
+    service.sendWebRtcStop('cam-reconnect-1', 'fp-99');
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(3);
+
+    websocketConnectionServiceSpy.connected$.next();
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(3);
   });
 });

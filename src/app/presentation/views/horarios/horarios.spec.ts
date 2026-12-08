@@ -24,6 +24,24 @@ import { of } from 'rxjs';
 
 class MockHostRepository {
   getAll() { return of([]); }
+  getParameters() {
+    return of({
+      host_id: '',
+      fingerprint: '',
+      parameters: { formato_modelo: 'yolo', grabacion_de_video: true },
+      configured: true,
+      restart_required: false
+    });
+  }
+  updateParameters() {
+    return of({
+      host_id: '',
+      fingerprint: '',
+      parameters: { formato_modelo: 'yolo', grabacion_de_video: true },
+      configured: true,
+      restart_required: false
+    });
+  }
 }
 class MockCameraRepository {
   getAll() { return of([]); }

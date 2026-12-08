@@ -3,7 +3,13 @@ import { createEntityStore } from '../utils/entity-store.util';
 import { LoggerService } from '../../core/services/logger.service';
 import { Observable, of, Subject, from } from 'rxjs';
 import { tap, catchError, concatMap, reduce } from 'rxjs/operators';
-import { Host, HostMetrics, ReliabilityHostStatusDTO } from '../domain/entities/host.models';
+import {
+  Host,
+  HostMetrics,
+  HostParametersResponse,
+  HostParametersUpdatePayload,
+  ReliabilityHostStatusDTO
+} from '../domain/entities/host.models';
 import { IHostRepository } from '../domain/repositories/host.repository';
 
 export interface BatchMigrationProgress {
@@ -330,6 +336,17 @@ export class HostService {
 
   allowReenroll(fingerprint: string): Observable<any> {
     return this.hostRepository.allowReenroll(fingerprint);
+  }
+
+  getHostParameters(fingerprint: string): Observable<HostParametersResponse> {
+    return this.hostRepository.getParameters(fingerprint);
+  }
+
+  updateHostParameters(
+    fingerprint: string,
+    payload: HostParametersUpdatePayload
+  ): Observable<HostParametersResponse> {
+    return this.hostRepository.updateParameters(fingerprint, payload);
   }
 
   deleteHost(fingerprint: string): Observable<void> {

@@ -90,7 +90,7 @@
 .btn-new-report-type:hover:not(:disabled) {
   background-color: var(--primary-hover);
   border-color: var(--primary-hover);
-  box-shadow: 0 4px 12px rgba(var(--primary-rgb, 43, 127, 255), 0.25);
+  box-shadow: 0 4px 12px rgba(var(--primary-rgb, 59, 130, 246), 0.25);
 }
 
 .btn-new-report-type:disabled {
@@ -217,9 +217,9 @@
 
 /* Opción seleccionada con el color del badge de su clasificación (el borde del badge se dibuja con inset box-shadow) */
 .btn-segmented.is-deteccion.active {
-  background-color: rgba(43, 127, 255, 0.1) !important;
-  color: var(--azor-blue-700, #1447e6) !important;
-  box-shadow: inset 0 0 0 1px rgba(43, 127, 255, 0.3) !important;
+  background-color: rgba(59, 130, 246, 0.1) !important;
+  color: var(--azor-blue-700, #2563eb) !important;
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.3) !important;
 }
 
 .btn-segmented.is-reconocimiento.active {
@@ -229,9 +229,9 @@
 }
 
 :host-context([data-bs-theme="dark"]) .btn-segmented.is-deteccion.active {
-  background-color: rgba(43, 127, 255, 0.16) !important;
+  background-color: rgba(59, 130, 246, 0.16) !important;
   color: #8ec5ff !important;
-  box-shadow: inset 0 0 0 1px rgba(43, 127, 255, 0.3) !important;
+  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.3) !important;
 }
 
 :host-context([data-bs-theme="dark"]) .btn-segmented.is-reconocimiento.active {
@@ -243,10 +243,10 @@
 .modal-search-wrapper {
   flex: 1 1 auto;
   background-color: var(--bg-input, var(--bg-surface));
-  border: 1.5px solid var(--border-color) !important;
+  border: 1px solid var(--border-color) !important;
   border-radius: 99px !important;
-  padding: 0 14px 0 18px !important;
-  height: 42px !important;
+  padding: 0 14px !important;
+  height: var(--header-control-height, 38px) !important;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -402,9 +402,9 @@
 }
 
 .classification-badge.is-deteccion {
-  background-color: rgba(43, 127, 255, 0.1);
-  border-color: rgba(43, 127, 255, 0.3);
-  color: var(--azor-blue-700, #1447e6);
+  background-color: rgba(59, 130, 246, 0.1);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: var(--azor-blue-700, #2563eb);
 }
 
 .classification-badge.is-reconocimiento {
@@ -420,7 +420,7 @@
 }
 
 :host-context([data-bs-theme="dark"]) .classification-badge.is-deteccion {
-  background-color: rgba(43, 127, 255, 0.16);
+  background-color: rgba(59, 130, 246, 0.16);
   color: #8ec5ff;
 }
 
@@ -650,7 +650,7 @@
 .btn-premium-confirm:hover:not(:disabled) {
   background-color: var(--primary-hover);
   border-color: var(--primary-hover);
-  box-shadow: 0 4px 12px rgba(43, 127, 255, 0.2);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
 }
 
 .btn-premium-footer:disabled {

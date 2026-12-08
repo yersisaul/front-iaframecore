@@ -12,6 +12,49 @@ export type PtzMode = 'auto' | 'completa' | 'solo_zoom' | 'desactivado';
 export type ProveedorDetecciones = 'servidor' | 'camara';
 export type ProbeType = 'nx_list_cameras' | 'onvif_profiles' | 'validate_stream' | 'validate_file';
 
+export interface CameraVisualization {
+  detecciones: boolean;
+  configuracion: boolean;
+  escalados: boolean;
+}
+
+export type CameraVisualizationKey = keyof CameraVisualization;
+export type CameraVisualizationUpdateRequest = Partial<CameraVisualization>;
+
+export const DEFAULT_CAMERA_VISUALIZATION: Readonly<CameraVisualization> = {
+  detecciones: true,
+  configuracion: false,
+  escalados: false
+};
+
+export function resolveCameraVisualization(vis?: Partial<CameraVisualization> | null): CameraVisualization {
+  return {
+    detecciones: vis?.detecciones ?? DEFAULT_CAMERA_VISUALIZATION.detecciones,
+    configuracion: vis?.configuracion ?? DEFAULT_CAMERA_VISUALIZATION.configuracion,
+    escalados: vis?.escalados ?? DEFAULT_CAMERA_VISUALIZATION.escalados
+  };
+}
+
+export function buildCameraVisualizationPatch(
+  current: CameraVisualization,
+  key: CameraVisualizationKey
+): CameraVisualizationUpdateRequest | null {
+  if (key === 'escalados' && !current.detecciones) {
+    return null;
+  }
+  if (key === 'detecciones') {
+    const nextDetecciones = !current.detecciones;
+    if (!nextDetecciones && current.escalados) {
+      return { detecciones: false, escalados: false };
+    }
+    return { detecciones: nextDetecciones };
+  }
+  if (key === 'configuracion') {
+    return { configuracion: !current.configuracion };
+  }
+  return { escalados: !current.escalados };
+}
+
 export interface OnvifProfileInfo {
   codec: string;
   fps: number;
@@ -72,6 +115,7 @@ export interface Camera {
   ptzMode?: PtzMode;
   proveedorDetecciones?: ProveedorDetecciones;
   sceneZones?: SceneZoneMap | null;
+  visualizacion?: CameraVisualization | null;
 }
 
 export interface CameraDTO {
@@ -101,6 +145,7 @@ export interface CameraDTO {
   ptz_mode?: string;
   proveedor_detecciones?: string;
   scene_zones?: SceneZoneMap | null;
+  visualizacion?: CameraVisualization | null;
 }
 
 export interface CameraFrontendCreateRequest {
@@ -188,7 +233,8 @@ export class CameraMapper {
       selectedProfileToken: dto.selected_profile_token || dto.selectedProfileToken || undefined,
       ptzMode: dto.ptz_mode || dto.ptzMode || undefined,
       proveedorDetecciones: dto.proveedor_detecciones || dto.proveedorDetecciones || undefined,
-      sceneZones: dto.scene_zones
+      sceneZones: dto.scene_zones,
+      visualizacion: dto.visualizacion ? resolveCameraVisualization(dto.visualizacion) : undefined
     };
   }
 }

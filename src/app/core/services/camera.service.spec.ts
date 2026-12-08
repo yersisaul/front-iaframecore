@@ -5,7 +5,14 @@ import { GetCamerasUseCase } from '../domain/use-cases/get-cameras.use-case';
 import { ISceneRuleRepository } from '../domain/repositories/scene-rule.repository';
 import { SceneZoneMap } from '../domain/entities/scene-rule.models';
 import { of, throwError } from 'rxjs';
-import { Camera, CameraProbeRequest, CameraRegisterRequest, CameraUpdateRequest } from '../domain/entities/camera.models';
+import {
+  Camera,
+  CameraProbeRequest,
+  CameraRegisterRequest,
+  CameraUpdateRequest,
+  buildCameraVisualizationPatch,
+  resolveCameraVisualization
+} from '../domain/entities/camera.models';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 describe('CameraService', () => {
@@ -46,6 +53,7 @@ describe('CameraService', () => {
       register: vi.fn().mockReturnValue(of(dummyCam1)),
       update: vi.fn().mockReturnValue(of(dummyCam1)),
       updateSceneZones: vi.fn().mockReturnValue(of(dummyCam1)),
+      updateVisualization: vi.fn().mockReturnValue(of(dummyCam1)),
       probe: vi.fn().mockReturnValue(of({ data: { valido: true } })),
       delete: vi.fn().mockReturnValue(of(void 0))
     };
@@ -181,6 +189,63 @@ describe('CameraService', () => {
       let caught: unknown;
       service.saveSceneZones('cam-01', zoneMap, renames, { propagateRenames: true }).subscribe({ error: e => (caught = e) });
       expect(caught).toBe(patchErr);
+    });
+  });
+
+  describe('updateCameraVisualization', () => {
+    it('envía cambios parciales y sincroniza visualizacion en el store', () => {
+      service.cameras.set([dummyCam1]);
+      const updated = {
+        ...dummyCam1,
+        visualizacion: { detecciones: true, configuracion: true, escalados: true }
+      };
+      mockRepo.updateVisualization.mockReturnValue(of(updated));
+
+      let result: Camera | undefined;
+      service.updateCameraVisualization('cam-01', { configuracion: true, escalados: true }).subscribe(r => (result = r));
+
+      expect(mockRepo.updateVisualization).toHaveBeenCalledWith('cam-01', { configuracion: true, escalados: true });
+      expect(result?.visualizacion).toEqual({ detecciones: true, configuracion: true, escalados: true });
+      expect(service.cameras()[0].visualizacion).toEqual({ detecciones: true, configuracion: true, escalados: true });
+    });
+
+    it('updateCameraVisualizationLocal parchea visualizacion localmente', () => {
+      service.cameras.set([dummyCam1]);
+      service.updateCameraVisualizationLocal('cam-01', { detecciones: false, configuracion: true, escalados: false });
+      expect(service.cameras()[0].visualizacion).toEqual({ detecciones: false, configuracion: true, escalados: false });
+    });
+
+    it('resolveCameraVisualization normaliza valores por defecto y buildCameraVisualizationPatch aplica regla escalados -> detecciones', () => {
+      expect(resolveCameraVisualization(null)).toEqual({
+        detecciones: true,
+        configuracion: false,
+        escalados: false
+      });
+      expect(resolveCameraVisualization({ configuracion: true })).toEqual({
+        detecciones: true,
+        configuracion: true,
+        escalados: false
+      });
+
+      // Bloquea escalados si detecciones está en false
+      expect(buildCameraVisualizationPatch({ detecciones: false, configuracion: false, escalados: false }, 'escalados')).toBeNull();
+      // Permite toggle de escalados si detecciones está en true
+      expect(buildCameraVisualizationPatch({ detecciones: true, configuracion: false, escalados: false }, 'escalados')).toEqual({
+        escalados: true
+      });
+      // Apagar detecciones con escalados activo apaga ambos en el PATCH
+      expect(buildCameraVisualizationPatch({ detecciones: true, configuracion: true, escalados: true }, 'detecciones')).toEqual({
+        detecciones: false,
+        escalados: false
+      });
+      // Apagar detecciones sin escalados activo envía solo detecciones
+      expect(buildCameraVisualizationPatch({ detecciones: true, configuracion: false, escalados: false }, 'detecciones')).toEqual({
+        detecciones: false
+      });
+      // Toggle configuracion independiente de detecciones
+      expect(buildCameraVisualizationPatch({ detecciones: false, configuracion: false, escalados: false }, 'configuracion')).toEqual({
+        configuracion: true
+      });
     });
   });
 });

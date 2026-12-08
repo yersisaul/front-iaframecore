@@ -50,13 +50,13 @@
 
 .btn-reliability-trigger:hover {
   transform: translateY(-2px) scale(1.05);
-  color: var(--primary, #0d6efd);
-  border-color: rgba(var(--primary-rgb, 13, 110, 253), 0.35);
-  box-shadow: 0 12px 28px -4px rgba(var(--primary-rgb, 13, 110, 253), 0.2), 0 4px 10px rgba(0, 0, 0, 0.08);
+  color: var(--primary, #3b82f6);
+  border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.35);
+  box-shadow: 0 12px 28px -4px rgba(var(--primary-rgb, 59, 130, 246), 0.2), 0 4px 10px rgba(0, 0, 0, 0.08);
 }
 
 .btn-reliability-trigger.has-unresolved {
-  color: var(--primary, #0d6efd);
+  color: var(--primary, #3b82f6);
 }
 
 .bell-icon {
@@ -113,7 +113,7 @@
    Tema Oscuro (Dark Theme)
    ========================================================================== */
 :host-context([data-bs-theme="dark"]) .btn-reliability-trigger {
-  background: #1e293b;
+  background: var(--surface-3, #242424);
   border-color: rgba(255, 255, 255, 0.12);
   color: #94a3b8;
   box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.4);
@@ -126,5 +126,5 @@
 }
 
 :host-context([data-bs-theme="dark"]) .trigger-badge {
-  border-color: #1e293b;
+  border-color: var(--surface-3, #242424);
 }

@@ -4,8 +4,8 @@
   <app-page-header title="Monitoreo de cámaras" subtitle="Monitoreo de cámaras y eventos en tiempo real">
     <ng-container header-actions>
       <!-- Barra de Búsqueda + Botón de Filtros -->
-      <div class="search-filter-group d-flex align-items-center shadow-sm rounded-pill border ps-3 pe-1 py-1"
-        (click)="$event.stopPropagation()" style="width: clamp(11rem, 20vw, 16rem); margin-right: 0.5rem;">
+      <div class="search-filter-group d-flex align-items-center rounded-pill border" (click)="$event.stopPropagation()"
+        style="width: clamp(11rem, 20vw, 16rem);">
         <app-search-input [control]="eventSearchControl" placeholder="Filtrar por cámara..."></app-search-input>
         <button class="btn-ghost filter-toggle-btn d-flex align-items-center justify-content-center ms-2 flex-shrink-0"
           [class.active]="hasActiveSidebarFilters()" [class.open]="showSidebarFilters()"
@@ -17,10 +17,10 @@
         </button>
       </div>
 
-      <button class="btn-manage-cameras d-flex align-items-center gap-2"
+      <button class="btn-header-primary d-flex align-items-center gap-2"
         (click)="openSelectionModal(null, null, 'general')">
-        <span class="icon-svg icon-camara" style="width: 14px; height: 14px; background-color: currentColor;"></span>
-        Gestionar Cámaras
+        <span class="icon-svg icon-camara" style="width: 14px; height: 14px;"></span>
+        <span>Gestionar Cámaras</span>
       </button>
     </ng-container>
   </app-page-header>
@@ -103,10 +103,14 @@
           [emptySlotCompensatedScale]="emptySlotCompensatedScale()" [getCameraAnalyticsFn]="getCameraAnalyticsBound"
           [isSlotInPlaybackModeFn]="isSlotInPlaybackModeBound" [isFeedPausedFn]="isFeedPausedBound"
           [isSlotDimmedFn]="isSlotDimmedBound" (slotClick)="onSharedSlotClick($event)"
-          (slotDblClick)="onSharedSlotDblClick($event)" (slotMouseDown)="onSharedSlotMouseDown($event)"
+          (slotDblClick)="onSharedSlotDblClick($event)" (slotContextMenu)="onSharedSlotContextMenu($event)"
+          (slotMouseDown)="onSharedSlotMouseDown($event)"
           (slotMouseEnter)="onSlotMouseEnter($event)" (slotMouseLeave)="onSlotMouseLeave($event)"
           (slotRefreshStream)="refreshCameraStream($event)" (slotTakeSnapshot)="takeSnapshot($event)"
           (slotToggleLock)="toggleLockSlot($event)"
+          [canEditVisualization]="canEditCameraVisualization()"
+          [pendingVisualizationCameraIds]="pendingVisualizationCameraIds()"
+          (slotToggleVisualization)="toggleCameraVisualization($event.slot, $event.key)"
           (slotRemoveCamera)="removeCameraFromSlot($event.col, $event.row, $event.event)"
           (slotResizeInit)="initResize($event.slot, $event.event, $event.element)"
           (expanderClick)="onSharedExpanderClick($event)">
@@ -249,6 +253,43 @@
         </div>
         }
 
+        <!-- HUD COMPACTO DE CONTROL PTZ (VISIBLE AL SELECCIONAR 1 CÁMARA O MOSTRAR RESULTADO PTZ) -->
+        @if (isPtzKeyboardEnabled() || ptzHudFeedback()) {
+        @let ptzCam = activePtzCamera();
+        @let ptzFb = ptzHudFeedback();
+        <div class="ptz-hud-pill" [class.has-feedback]="!!ptzFb" (mousedown)="$event.stopPropagation()"
+          (click)="$event.stopPropagation()">
+          @if (isPtzKeyboardEnabled() && ptzCam) {
+          <div class="ptz-hud-camera">
+            <span class="icon-svg icon-target" style="width: 12px; height: 12px;"></span>
+            <span class="ptz-hud-cam-name text-truncate" [title]="ptzCam.name">{{ ptzCam.name }}</span>
+          </div>
+          <div class="ptz-hud-keys" aria-label="Atajos de control PTZ">
+            @if (ptzCam.ptzMode !== 'solo_zoom') {
+            <span class="ptz-hud-key-group" title="Mover cámara (pulso o mantener para continuo)">
+              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('w')">W</kbd>
+              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('a')">A</kbd>
+              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('s')">S</kbd>
+              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('d')">D</kbd>
+            </span>
+            }
+            <span class="ptz-hud-key-group" title="Z: Acercar (Zoom In) · X: Alejar (Zoom Out)">
+              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('z')">Z</kbd>
+              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('x')">X</kbd>
+              <span class="ptz-hud-hint-text">Zoom</span>
+            </span>
+            <span class="ptz-hud-hint-text d-none d-md-inline">Clic der. Presets</span>
+          </div>
+          }
+          @if (ptzFb) {
+          <div class="ptz-hud-feedback" [class.is-danger]="ptzFb.type === 'danger'"
+            [class.is-success]="ptzFb.type === 'success'" role="status">
+            <span>{{ ptzFb.text }}</span>
+          </div>
+          }
+        </div>
+        }
+
       </div>
 
       <!-- =========================================================================
@@ -309,7 +350,8 @@
 
     <!-- Área de Contenido del Feed (Video WebRTC / Imagen Playback / Imagen Evento) -->
     <div
-      class="fullscreen-video-container flex-grow-1 position-relative d-flex align-items-center justify-content-center overflow-hidden bg-black">
+      class="fullscreen-video-container flex-grow-1 position-relative d-flex align-items-center justify-content-center overflow-hidden bg-black"
+      (contextmenu)="onFullscreenContextMenu(fslot, $event)">
       <!-- Header flotante del Slot dentro de la imagen -->
       <div class="fullscreen-slot-header d-flex align-items-center w-100 position-absolute top-0 start-0"
         style="z-index: 10;">
@@ -379,3 +421,22 @@
   </div>
 </div>
 }
+
+<!-- =========================================================================
+     POPOVER CONTEXTUAL DE PRESETS PTZ (CLIC DERECHO EN CÁMARA)
+     ========================================================================= -->
+<app-ptz-presets-popover
+  [show]="!!ptzPresetsMenu()"
+  [camera]="ptzPresetsMenu()?.camera || null"
+  [x]="ptzPresetsMenu()?.x || 0"
+  [y]="ptzPresetsMenu()?.y || 0"
+  [presets]="ptzPresetsList()"
+  [clasePtz]="ptzPresetsClase()"
+  [isLoading]="ptzPresetsLoading()"
+  [errorMessage]="ptzPresetsError()"
+  [activePresetToken]="ptzSendingPresetToken()"
+  [feedbackMessage]="ptzPopoverFeedback()"
+  (selectPreset)="onSelectPtzPreset($event)"
+  (refresh)="refreshPtzPresetsMenu()"
+  (close)="closePtzPresetsMenu()">
+</app-ptz-presets-popover>

@@ -157,7 +157,7 @@ export class MonitoringEventsSidebarComponent {
     if (this.getAnalyticColor) {
       return this.getAnalyticColor(analitica);
     }
-    return getAnalyticEventColor(analitica, 'var(--primary, #2b7fff)');
+    return getAnalyticEventColor(analitica, 'var(--primary, #3b82f6)');
   }
 
   formatDatePart(date: any): string {
