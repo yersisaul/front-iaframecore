@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IEventRepository } from '../domain/repositories/event.repository';
+import { WebRtcResultBody } from '../domain/entities/webrtc.models';
 import { CameraFrameCaptureService } from './camera-frame-capture.service';
 import { MediaFileService } from './media-file.service';
 import { MonitoringStateService } from './monitoring-state.service';
@@ -11,7 +12,14 @@ import { WebsocketService } from './websocket.service';
 
 describe('CameraFrameCaptureService', () => {
   let service: CameraFrameCaptureService;
-  const websocket = { isWebRtcActive: vi.fn(), sendWebRtcStart: vi.fn(), sendWebRtcStop: vi.fn() };
+  let webrtcResult$: Subject<WebRtcResultBody>;
+  let sentRequestId: string;
+  const websocket = {
+    isWebRtcActive: vi.fn(),
+    sendWebRtcStart: vi.fn(),
+    sendWebRtcStop: vi.fn(),
+    webrtcResult$: new Subject<WebRtcResultBody>()
+  };
   const webRtc = { startStream: vi.fn(), stopStream: vi.fn() };
   const monitoring = { gridSlots: signal<any[]>([]), mediaStreamsMap: new Map<string, MediaStream>() };
   const events = { search: vi.fn() };
@@ -20,7 +28,13 @@ describe('CameraFrameCaptureService', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    webrtcResult$ = new Subject<WebRtcResultBody>();
+    websocket.webrtcResult$ = webrtcResult$;
     websocket.isWebRtcActive.mockReturnValue(false);
+    websocket.sendWebRtcStart.mockImplementation((_camId: string, opts?: { requestId?: string }) => {
+      sentRequestId = opts?.requestId || 'rtc-req-1';
+      return sentRequestId;
+    });
     webRtc.startStream.mockResolvedValue({ id: 'pc' });
     monitoring.gridSlots.set([]);
     monitoring.mediaStreamsMap.clear();
@@ -39,17 +53,55 @@ describe('CameraFrameCaptureService', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it('sin stream en ninguna parte abre uno propio y lo cierra al cancelar', async () => {
+  it('espera webrtc_result ok=true antes de abrir MediaMTX y lo cierra al cancelar', async () => {
     const sub = service.captureLiveFrame('cam-1', 'HOST-1').subscribe();
     await Promise.resolve();
-    expect(websocket.sendWebRtcStart).toHaveBeenCalledWith('cam-1', 'HOST-1');
-    expect(webRtc.startStream).toHaveBeenCalledWith('cam-1', expect.any(HTMLVideoElement));
+    expect(websocket.sendWebRtcStart).toHaveBeenCalledWith(
+      'cam-1',
+      expect.objectContaining({ requestId: expect.any(String), incrementRef: true })
+    );
+    expect(webRtc.startStream).not.toHaveBeenCalled();
+
+    webrtcResult$.next({
+      camera_id: 'cam-1',
+      request_id: sentRequestId,
+      ok: true,
+      codigo: 'conectado'
+    });
+    await Promise.resolve();
+
+    expect(webRtc.startStream).toHaveBeenCalledWith(
+      'cam-1',
+      expect.any(HTMLVideoElement),
+      undefined,
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(document.querySelectorAll('video').length).toBe(1);
 
     sub.unsubscribe();
     expect(webRtc.stopStream).toHaveBeenCalledWith({ id: 'pc' });
-    expect(websocket.sendWebRtcStop).toHaveBeenCalledWith('cam-1', 'HOST-1');
+    expect(websocket.sendWebRtcStop).toHaveBeenCalledWith('cam-1');
     expect(document.querySelectorAll('video').length).toBe(0);
+  });
+
+  it('aborta de inmediato sin conectar MediaMTX si llega webrtc_result ok=false', async () => {
+    const values: string[] = [];
+    let completed = false;
+    service.captureLiveFrame('cam-1', 'HOST-1').subscribe({ next: v => values.push(v), complete: () => (completed = true) });
+
+    webrtcResult$.next({
+      camera_id: 'cam-1',
+      request_id: sentRequestId,
+      ok: false,
+      codigo: 'tiempo_agotado',
+      error: 'Sin SRT'
+    });
+    await Promise.resolve();
+
+    expect(webRtc.startStream).not.toHaveBeenCalled();
+    expect(values).toEqual([]);
+    expect(completed).toBe(true);
+    expect(websocket.sendWebRtcStop).toHaveBeenCalledWith('cam-1');
   });
 
   it('si el monitoreo ya muestra la cámara reutiliza su stream sin abrir otra conexión', () => {
@@ -69,6 +121,12 @@ describe('CameraFrameCaptureService', () => {
     const values: string[] = [];
     let completed = false;
     service.captureLiveFrame('cam-1', 'HOST-1').subscribe({ next: v => values.push(v), complete: () => (completed = true) });
+    webrtcResult$.next({
+      camera_id: 'cam-1',
+      request_id: sentRequestId,
+      ok: true,
+      codigo: 'conectado'
+    });
     await Promise.resolve();
     vi.advanceTimersByTime(300 * 60);
     expect(values).toEqual([]);

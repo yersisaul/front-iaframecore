@@ -86,9 +86,12 @@ export interface ReportTypeQueryParams {
   search?: string;
   name?: string;
   description?: string;
+  /** UUID o múltiples UUIDs separados por coma. */
   classification?: string;
+  /** UUID o múltiples UUIDs separados por coma. */
+  source?: string;
   id?: string;
-  /** true: solo tipos con al menos 1 reporte registrado. El repositorio envía false por defecto (todos los tipos). */
+  /** Omitido (undefined): todos los tipos. true: solo con reportes registrados. false: solo sin reportes. */
   hasReports?: boolean;
 }
 

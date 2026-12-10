@@ -27,8 +27,9 @@ export class ReportTypeHttpRepository implements IReportTypeRepository {
   getReportTypes(proxyBase: string, params?: ReportTypeQueryParams): Observable<ReportTypePage> {
     let httpParams = new HttpParams();
 
-    // hasReports=false por defecto: lista todos los tipos, tengan o no reportes registrados
-    const query: ReportTypeQueryParams = { hasReports: false, ...params };
+    // Si hasReports se omite (undefined), azor-backend devuelve todos los tipos (con y sin reportes).
+    // Solo se envía cuando el consumidor pasa explícitamente true (con reportes) o false (sin reportes).
+    const query: ReportTypeQueryParams = params ?? {};
     (Object.keys(query) as (keyof ReportTypeQueryParams)[]).forEach(key => {
       const value = query[key];
       if (value !== undefined && value !== null && String(value).trim() !== '') {

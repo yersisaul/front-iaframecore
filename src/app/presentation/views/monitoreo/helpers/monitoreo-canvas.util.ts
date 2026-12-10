@@ -51,6 +51,24 @@ export function computeCanvasLodMode(isCanvasMode: boolean, zoom: number): 'comp
   return 'normal';
 }
 
+/**
+ * Determina si una celda tiene espacio visual suficiente en pantalla para mostrar
+ * la barra horizontal de acciones (`.feed-actions-dock`) sin solaparse ni volverse ilegible.
+ */
+export function shouldShowSlotActionDock(
+  isCanvas: boolean,
+  zoom: number,
+  slotScreenW: number,
+  slotScreenH: number,
+  hasVisualizationActions: boolean
+): boolean {
+  if (!isCanvas) return true;
+  if (zoom < 0.65) return false;
+  const minWidth = hasVisualizationActions ? 220 : 120;
+  const minHeight = hasVisualizationActions ? 125 : 135;
+  return slotScreenW >= minWidth && slotScreenH >= minHeight;
+}
+
 export function constrainCanvasPan(
   panX: number,
   panY: number,
@@ -173,6 +191,68 @@ export function computeMinimapViewportRect(
     top: Math.max(0, Math.min(100, ((vpMinY - world.minY) / world.height) * 100)),
     width: Math.max(2, Math.min(100, ((vpMaxX - vpMinX) / world.width) * 100)),
     height: Math.max(2, Math.min(100, ((vpMaxY - vpMinY) / world.height) * 100))
+  };
+}
+
+export interface ExpanderDimensions {
+  width: number;
+  height: number;
+  contentScale: number;
+  borderRadius: number;
+  borderWidth: number;
+  showVertLabel: boolean;
+  showHorizLabel: boolean;
+}
+
+const EXPANDER_TARGET_SCREEN_THICKNESS = 38;
+const EXPANDER_TARGET_SCREEN_RADIUS = 10;
+const EXPANDER_TARGET_SCREEN_BORDER = 1.5;
+
+/**
+ * Calcula las dimensiones en unidades de lienzo de los botones +Columna y +Fila para mantener
+ * tamaño visual, borde, icono y tipografía estables en pantalla ante cualquier zoom.
+ */
+export function computeExpanderDimensions(
+  isCanvas: boolean,
+  zoom: number,
+  cellW: number,
+  cellH: number,
+  cols: number,
+  rows: number
+): ExpanderDimensions {
+  if (!isCanvas) {
+    return {
+      width: EXPANDER_TARGET_SCREEN_THICKNESS,
+      height: EXPANDER_TARGET_SCREEN_THICKNESS,
+      contentScale: 1,
+      borderRadius: EXPANDER_TARGET_SCREEN_RADIUS,
+      borderWidth: EXPANDER_TARGET_SCREEN_BORDER,
+      showVertLabel: true,
+      showHorizLabel: true
+    };
+  }
+
+  const safeZoom = Math.max(0.05, zoom || 1);
+  const maxCanvasThickness = Math.max(44, Math.min(220, Math.round(Math.min(cellW, cellH) * 0.7)));
+  const rawThickness = EXPANDER_TARGET_SCREEN_THICKNESS / safeZoom;
+  const thickness = Math.round(Math.min(maxCanvasThickness, rawThickness) * 100) / 100;
+
+  // Mantiene icono y texto a 1.0x en pantalla (y proporcionales si el grosor llega al tope en zoom-out extremo)
+  const contentScale = Math.round((thickness / EXPANDER_TARGET_SCREEN_THICKNESS) * 1000) / 1000;
+  const borderRadius = Math.round(Math.min(thickness * 0.35, EXPANDER_TARGET_SCREEN_RADIUS / safeZoom) * 100) / 100;
+  const borderWidth = Math.round((EXPANDER_TARGET_SCREEN_BORDER / safeZoom) * 100) / 100;
+
+  const vertScreenLength = (Math.max(1, rows) * cellH + Math.max(0, rows - 1) * 12) * safeZoom;
+  const horizScreenLength = (Math.max(1, cols) * cellW + Math.max(0, cols - 1) * 12) * safeZoom;
+
+  return {
+    width: thickness,
+    height: thickness,
+    contentScale,
+    borderRadius,
+    borderWidth,
+    showVertLabel: vertScreenLength >= 104,
+    showHorizLabel: horizScreenLength >= 84
   };
 }
 

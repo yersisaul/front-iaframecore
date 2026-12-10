@@ -10,6 +10,7 @@ import { Subject, merge, of, Observable, timer } from 'rxjs';
 import { switchMap, tap, takeUntil, map, filter, finalize } from 'rxjs/operators';
 import * as L from 'leaflet';
 import { CameraService } from '../../../core/services/camera.service';
+import { HostService } from '../../../core/services/host.service';
 import { Host } from '../../../core/domain/entities/host.models';
 import {
   Camera,
@@ -46,6 +47,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
   private readonly logger = inject(LoggerService);
   private fb = inject(FormBuilder);
   private cameraService = inject(CameraService);
+  private hostService = inject(HostService);
   private destroyRef = inject(DestroyRef);
 
   @Input() mode: 'create' | 'edit' = 'create';
@@ -1528,10 +1530,35 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
         updatePayload.forced_fps = f.forced_fps !== null && f.forced_fps !== '' ? Number(f.forced_fps) : null;
       }
 
-      this.cameraService.updateCamera(targetCam.id, updatePayload).subscribe({
-        next: (updatedCam) => {
+      const initialHostFingerprint = (initial.hostFingerprint || '').trim();
+      const nextHostFingerprint = (f.fingerprint_host || '').trim();
+      const hasHostChanged = !!nextHostFingerprint && nextHostFingerprint !== initialHostFingerprint;
+      const hasFieldChanges = Object.keys(updatePayload).length > 0;
+
+      const migrateToHost$ = (baseCam: Camera): Observable<Camera> =>
+        this.hostService.migrateCamera(targetCam.id, nextHostFingerprint).pipe(
+          tap(() => this.cameraService.migrateCamerasLocal([targetCam.id], nextHostFingerprint)),
+          map(() => ({ ...baseCam, hostFingerprint: nextHostFingerprint }))
+        );
+
+      let save$: Observable<Camera>;
+      if (!hasHostChanged) {
+        save$ = this.cameraService.updateCamera(targetCam.id, updatePayload);
+      } else if (!hasFieldChanges) {
+        save$ = migrateToHost$(targetCam);
+      } else {
+        save$ = this.cameraService.updateCamera(targetCam.id, updatePayload).pipe(
+          tap(updatedCam => {
+            this.editingCameraSnapshot = updatedCam;
+          }),
+          switchMap(updatedCam => migrateToHost$(updatedCam))
+        );
+      }
+
+      save$.subscribe({
+        next: (finalCam) => {
           this.isSubmitting.set(false);
-          this.cameraUpdated.emit(updatedCam);
+          this.cameraUpdated.emit(finalCam);
           this.close.emit();
         },
         error: (err) => {

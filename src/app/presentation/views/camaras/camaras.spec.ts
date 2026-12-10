@@ -634,7 +634,10 @@ describe('Camaras', () => {
     expect(component.isCameraInMonitoring('cam-1')).toBe(true);
     expect(component.monitoredCameraIds().has('cam-1')).toBe(true);
     expect(cardBtn?.classList.contains('is-active')).toBe(true);
-    expect(mockWebsocketService.sendWebRtcStart).toHaveBeenCalledWith('cam-1', 'HOST-ABC123XYZ');
+    expect(mockWebsocketService.sendWebRtcStart).toHaveBeenCalledWith(
+      'cam-1',
+      expect.objectContaining({ requestId: expect.any(String), incrementRef: true })
+    );
 
     component.viewMode.set('list');
     fixture.detectChanges();
@@ -649,6 +652,6 @@ describe('Camaras', () => {
     expect(component.isCameraInMonitoring('cam-1')).toBe(false);
     expect(component.monitoredCameraIds().has('cam-1')).toBe(false);
     expect(cellBtn?.classList.contains('is-active')).toBe(false);
-    expect(mockWebsocketService.sendWebRtcStop).toHaveBeenCalledWith('cam-1', 'HOST-ABC123XYZ');
+    expect(mockWebsocketService.sendWebRtcStop).toHaveBeenCalledWith('cam-1');
   });
 });

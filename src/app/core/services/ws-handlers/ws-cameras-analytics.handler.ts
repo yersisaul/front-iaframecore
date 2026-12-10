@@ -7,6 +7,7 @@ import { AnalyticService } from '../analytic.service';
 import { SceneRuleService } from '../scene-rule.service';
 import { SceneRuleStatusWsBody } from '../../domain/entities/scene-rule.models';
 import { PtzResultBody } from '../../domain/entities/ptz.models';
+import { WebRtcResultBody } from '../../domain/entities/webrtc.models';
 import { WsExitRemover } from './ws-monitoring-events.handler';
 
 /**
@@ -21,8 +22,10 @@ export class WsCamerasAnalyticsHandler {
   private readonly analyticService = inject(AnalyticService);
   private readonly sceneRuleService = inject(SceneRuleService);
   private readonly ptzResultSubject = new Subject<PtzResultBody>();
+  private readonly webrtcResultSubject = new Subject<WebRtcResultBody>();
 
   readonly ptzResult$ = this.ptzResultSubject.asObservable();
+  readonly webrtcResult$ = this.webrtcResultSubject.asObservable();
 
   handle(action: string, body: any, msg: any, removeWithExit: WsExitRemover): boolean {
     switch (action) {
@@ -170,6 +173,31 @@ export class WsCamerasAnalyticsHandler {
         };
         this.logger.debug('[WebSocket] Resultado PTZ:', result);
         this.ptzResultSubject.next(result);
+        return true;
+      }
+
+      case 'webrtc_result': {
+        const cameraId = body.camera_id || msg.camera_id;
+        if (!cameraId) return true;
+        const rawRequestId = body.request_id !== undefined ? body.request_id : msg.request_id;
+        const requestId =
+          rawRequestId === null || rawRequestId === undefined || rawRequestId === ''
+            ? null
+            : String(rawRequestId);
+        const ok = Boolean(body.ok ?? msg.ok);
+        const result: WebRtcResultBody = {
+          camera_id: String(cameraId),
+          request_id: requestId,
+          user_id: body.user_id ?? msg.user_id,
+          ok,
+          codigo: String(body.codigo ?? msg.codigo ?? (ok ? 'conectado' : 'error_interno')),
+          error: body.error ?? msg.error,
+          fingerprint_host: body.fingerprint_host ?? msg.fingerprint_host
+        };
+        this.logger.debug(
+          `[WebSocket] Resultado WebRTC (${result.camera_id}): ok=${result.ok}, codigo=${result.codigo}, request_id=${result.request_id}`
+        );
+        this.webrtcResultSubject.next(result);
         return true;
       }
 

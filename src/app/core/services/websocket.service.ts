@@ -1,5 +1,5 @@
 import { Injectable, OnDestroy, inject, signal } from '@angular/core';
-import { Subscription, timer } from 'rxjs';
+import { Subject, Subscription, timer } from 'rxjs';
 import { LoggerService } from './logger.service';
 import { WebsocketConnectionService } from './websocket-connection.service';
 import { WsMonitoringEventsHandler, WsExitRemover } from './ws-handlers/ws-monitoring-events.handler';
@@ -15,6 +15,13 @@ import {
   clampPtzAxis,
   sanitizePtzRequestId
 } from '../domain/entities/ptz.models';
+import {
+  WebRtcResyncEvent,
+  WebRtcStartBody,
+  WebRtcStopBody,
+  createWebRtcRequestId,
+  sanitizeWebRtcRequestId
+} from '../domain/entities/webrtc.models';
 
 /** Duración de la animación de salida de una tarjeta o fila (coincide con la transición CSS de baja). */
 export const CRUD_EXIT_ANIMATION_MS = 450;
@@ -39,11 +46,14 @@ export class WebsocketService implements OnDestroy {
 
   private subscription: Subscription | null = null;
   private connectedSubscription: Subscription | null = null;
-  private readonly webRtcStreams = new Map<string, { refCount: number; hostFingerprint: string }>();
+  private readonly webRtcStreams = new Map<string, { refCount: number; lastRequestId: string }>();
+  private readonly webRtcResyncSubject = new Subject<WebRtcResyncEvent>();
 
   // Registro global en tiempo real de cámaras con streaming WebRTC activo (Eficiencia O(1))
   readonly activeWebRtcStreams = signal<Set<string>>(new Set());
   readonly ptzResult$ = this.camerasAnalyticsHandler.ptzResult$;
+  readonly webrtcResult$ = this.camerasAnalyticsHandler.webrtcResult$;
+  readonly webRtcResync$ = this.webRtcResyncSubject.asObservable();
 
   private readonly exitRemover: WsExitRemover = (viewActive, markDeleting, remove) => {
     this.removeWithExitAnimation(viewActive, markDeleting, remove);
@@ -106,55 +116,72 @@ export class WebsocketService implements OnDestroy {
   private resyncActiveWebRtcStreams(): void {
     for (const [cameraId, info] of this.webRtcStreams.entries()) {
       if (info.refCount > 0) {
+        const requestId = createWebRtcRequestId('rtc');
+        info.lastRequestId = requestId;
+        const body: WebRtcStartBody = {
+          camera_id: cameraId,
+          request_id: requestId
+        };
         this.connectionService.send({
           action: 'webrtc_start',
-          body: {
-            camera_id: cameraId,
-            fingerprint_host: info.hostFingerprint
-          }
+          body
         });
+        this.webRtcResyncSubject.next({ cameraId, requestId });
       }
     }
   }
 
   /**
-   * Notifica por WebSocket el inicio de transmisión WebRTC para una cámara y registra su estado activo.
-   * Usa contador de referencias para no duplicar envíos ni cortar streams compartidos.
+   * Solicita por WebSocket el inicio de transmisión WebRTC para una cámara con `request_id` único
+   * y registra consumidores locales para emitir `webrtc_stop` solo al salir el último.
    */
-  sendWebRtcStart(cameraId: string, hostFingerprint: string): void {
-    if (!cameraId) return;
+  sendWebRtcStart(
+    cameraId: string,
+    optionsOrHostFingerprint?: string | { requestId?: string; incrementRef?: boolean }
+  ): string | null {
+    if (!cameraId) return null;
+    const options = typeof optionsOrHostFingerprint === 'object' ? optionsOrHostFingerprint : undefined;
+    const incrementRef = options?.incrementRef ?? true;
+    const requestId = sanitizeWebRtcRequestId(options?.requestId) ?? createWebRtcRequestId('rtc');
+
     const existing = this.webRtcStreams.get(cameraId);
-    const nextCount = (existing?.refCount ?? 0) + 1;
+    const nextCount = incrementRef
+      ? (existing?.refCount ?? 0) + 1
+      : Math.max(1, existing?.refCount ?? 1);
+
     this.webRtcStreams.set(cameraId, {
       refCount: nextCount,
-      hostFingerprint: hostFingerprint || existing?.hostFingerprint || ''
+      lastRequestId: requestId
     });
-    if (nextCount > 1) return;
 
     const current = new Set(this.activeWebRtcStreams());
     current.add(cameraId);
     this.activeWebRtcStreams.set(current);
 
+    const body: WebRtcStartBody = {
+      camera_id: cameraId,
+      request_id: requestId
+    };
+
     this.connectionService.send({
       action: 'webrtc_start',
-      body: {
-        camera_id: cameraId,
-        fingerprint_host: hostFingerprint || ''
-      }
+      body
     });
+
+    return requestId;
   }
 
   /**
    * Notifica por WebSocket la detención de transmisión WebRTC cuando el último consumidor libera la cámara.
    */
-  sendWebRtcStop(cameraId: string, hostFingerprint: string): void {
+  sendWebRtcStop(cameraId: string, _hostFingerprint?: string): void {
     if (!cameraId) return;
     const existing = this.webRtcStreams.get(cameraId);
     const currentCount = existing?.refCount ?? 0;
     if (currentCount > 1) {
       this.webRtcStreams.set(cameraId, {
         refCount: currentCount - 1,
-        hostFingerprint: existing?.hostFingerprint || hostFingerprint || ''
+        lastRequestId: existing?.lastRequestId || ''
       });
       return;
     }
@@ -164,12 +191,13 @@ export class WebsocketService implements OnDestroy {
     current.delete(cameraId);
     this.activeWebRtcStreams.set(current);
 
+    const body: WebRtcStopBody = {
+      camera_id: cameraId
+    };
+
     this.connectionService.send({
       action: 'webrtc_stop',
-      body: {
-        camera_id: cameraId,
-        fingerprint_host: hostFingerprint || ''
-      }
+      body
     });
   }
 

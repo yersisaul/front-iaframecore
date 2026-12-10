@@ -238,3 +238,62 @@ export function createPtzKeyboardController(
   };
 }
 
+export interface PtzPopoverFeedback {
+  text: string;
+  type: 'success' | 'danger';
+}
+
+export const DEFAULT_PTZ_POPOVER_WIDTH_PX = 256;
+export const DEFAULT_PTZ_POPOVER_HEIGHT_PX = 160;
+const PTZ_POPOVER_CURSOR_OFFSET_PX = 6;
+const PTZ_POPOVER_VIEWPORT_MARGIN_PX = 10;
+
+/** Calcula la posición anclada al cursor del popover de presets, volteando si toca los bordes del contenedor. */
+export function computeCursorAnchoredPosition(params: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  viewportWidth: number;
+  viewportHeight: number;
+}): { left: number; top: number; transformOrigin: string } {
+  const width = Math.max(120, params.width);
+  const height = Math.max(48, params.height);
+  const maxLeft = Math.max(PTZ_POPOVER_VIEWPORT_MARGIN_PX, params.viewportWidth - width - PTZ_POPOVER_VIEWPORT_MARGIN_PX);
+  const maxTop = Math.max(PTZ_POPOVER_VIEWPORT_MARGIN_PX, params.viewportHeight - height - PTZ_POPOVER_VIEWPORT_MARGIN_PX);
+
+  let left = params.x + PTZ_POPOVER_CURSOR_OFFSET_PX;
+  let originX: 'left' | 'right' = 'left';
+  if (left + width > params.viewportWidth - PTZ_POPOVER_VIEWPORT_MARGIN_PX) {
+    const flippedLeft = params.x - width - PTZ_POPOVER_CURSOR_OFFSET_PX;
+    if (flippedLeft >= PTZ_POPOVER_VIEWPORT_MARGIN_PX) {
+      left = flippedLeft;
+      originX = 'right';
+    } else {
+      left = Math.min(Math.max(PTZ_POPOVER_VIEWPORT_MARGIN_PX, left), maxLeft);
+    }
+  } else if (left < PTZ_POPOVER_VIEWPORT_MARGIN_PX) {
+    left = PTZ_POPOVER_VIEWPORT_MARGIN_PX;
+  }
+
+  let top = params.y + PTZ_POPOVER_CURSOR_OFFSET_PX;
+  let originY: 'top' | 'bottom' = 'top';
+  if (top + height > params.viewportHeight - PTZ_POPOVER_VIEWPORT_MARGIN_PX) {
+    const flippedTop = params.y - height - PTZ_POPOVER_CURSOR_OFFSET_PX;
+    if (flippedTop >= PTZ_POPOVER_VIEWPORT_MARGIN_PX) {
+      top = flippedTop;
+      originY = 'bottom';
+    } else {
+      top = Math.min(Math.max(PTZ_POPOVER_VIEWPORT_MARGIN_PX, top), maxTop);
+    }
+  } else if (top < PTZ_POPOVER_VIEWPORT_MARGIN_PX) {
+    top = PTZ_POPOVER_VIEWPORT_MARGIN_PX;
+  }
+
+  return {
+    left: Math.round(left),
+    top: Math.round(top),
+    transformOrigin: `${originY} ${originX}`
+  };
+}
+

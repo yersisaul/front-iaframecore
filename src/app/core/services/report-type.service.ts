@@ -7,6 +7,7 @@ import { catchError, expand, finalize, map, reduce, shareReplay, tap } from 'rxj
 import { IReportTypeRepository } from '../domain/repositories/report-type.repository';
 import {
   AzorPanelInvalidResponseError,
+  REPORT_TYPE_CLASSIFICATIONS,
   ReportType,
   ReportTypeFormData,
   isSupportedReportTypeClassification
@@ -64,6 +65,7 @@ export class ReportTypeService {
 
   private static readonly PAGE_LIMIT = 100;
   private static readonly UNREACHABLE_STATUSES = [0, 502, 503, 504];
+  private static readonly SUPPORTED_CLASSIFICATIONS_QUERY = REPORT_TYPE_CLASSIFICATIONS.map(c => c.id).join(',');
 
   /** Consultas por dominio, indexadas por la clave limpia del dominio (AzorDomain.key). */
   readonly lookups = signal<Record<string, AzorDomainLookup>>({});
@@ -216,19 +218,20 @@ export class ReportTypeService {
   /** Descarga todas las páginas del dominio por un esquema. Nunca falla: devuelve el error como resultado. */
   private attempt(candidate: AzorCandidateOrigin): Observable<AttemptResult> {
     const limit = ReportTypeService.PAGE_LIMIT;
-    return this.reportTypeRepository.getReportTypes(candidate.proxyBase, { page: 1, limit }).pipe(
+    const classification = ReportTypeService.SUPPORTED_CLASSIFICATIONS_QUERY;
+    return this.reportTypeRepository.getReportTypes(candidate.proxyBase, { page: 1, limit, classification }).pipe(
       // El número de página se calcula por índice para no depender del "page" de la respuesta
       expand((pageRes, index) => {
         const nextPage = index + 2;
         return pageRes.items.length > 0 && nextPage <= pageRes.totalPages
-          ? this.reportTypeRepository.getReportTypes(candidate.proxyBase, { page: nextPage, limit })
+          ? this.reportTypeRepository.getReportTypes(candidate.proxyBase, { page: nextPage, limit, classification })
           : EMPTY;
       }),
       reduce((acc, pageRes) => [...acc, ...pageRes.items], [] as ReportType[]),
       map(items => ({
         ok: true as const,
         candidate,
-        // Solo Detección IA y Reconocimiento IA; el backend no permite filtrar por varias clasificaciones a la vez
+        // Solo Detección IA y Reconocimiento IA (respaldo local además del filtro por query en azor-backend)
         items: this.dedupeById(items).filter(item => isSupportedReportTypeClassification(item.classification))
       })),
       catchError(error => of({ ok: false as const, candidate, error }))

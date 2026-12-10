@@ -23,23 +23,21 @@ export class MonitoringStreamService {
   readonly flashEffects = signal<Record<string, boolean>>({});
 
   /**
-   * Refresca el flujo WebRTC de una cámara específica: notifica al host por WebSocket
-   * y reinicia la sesión WebRTC local (recupera también slots que quedaron en estado 'failed').
+   * Refresca o reintenta el flujo WebRTC de una cámara específica esperando `webrtc_result` antes de conectar MediaMTX.
    */
   refreshCameraStream(slot: GridSlot, event?: MouseEvent): void {
     if (event) event.stopPropagation();
-    if (!slot.camera?.id) return;
+    if (!slot.camera?.id || this.monitoringStateService.isMonitoringPaused()) return;
 
     const camId = slot.camera.id;
     const hostFp = slot.camera.hostFingerprint || '';
-    const connKey = `${slot.id}_${camId}`;
+    const isConnected = this.monitoringStateService.webRtcStates()[slot.id] === 'connected';
 
-    this.logger.debug(`[MonitoringStreamService] Refrescando flujo de cámara "${slot.camera.name}" (ID: ${camId}, Host: ${hostFp}). Emitiendo camera_stream_refresh...`);
-    this.websocketService.sendCameraStreamRefresh(camId, hostFp);
-    this.stopWebRtcStreamByKey(connKey);
-    if (!this.monitoringStateService.isMonitoringPaused()) {
-      void this.startWebRtcStreamByKey(slot, connKey);
+    if (isConnected) {
+      this.logger.debug(`[MonitoringStreamService] Refrescando flujo activo de cámara "${slot.camera.name}" (ID: ${camId}).`);
+      this.websocketService.sendCameraStreamRefresh(camId, hostFp);
     }
+    this.monitoringStateService.retryCameraStream(slot);
   }
 
   /**
@@ -198,8 +196,8 @@ export class MonitoringStreamService {
   }
 
   /**
-   * Sincroniza las conexiones WebRTC activas con los slots del lienzo. Se llama tras pintar la vista
-   * (afterRenderEffect del monitoreo), así que los <video> de los slots ya existen.
+   * Sincroniza las conexiones WebRTC activas con los slots del lienzo: detiene los que salieron del lienzo
+   * y re-adjunta `MediaStream` ya confirmados a sus elementos `<video>`. No inicia MediaMTX sin `webrtc_result`.
    */
   syncWebRtcConnections(
     slots: GridSlot[],
@@ -220,53 +218,66 @@ export class MonitoringStreamService {
       }
     }
 
-    // 2. Iniciar conexiones para slots que no tengan conexión activa ni estén en proceso de conexión
+    // 2. Re-adjuntar streams ya conectados si cambió el nodo <video> en el DOM
     occupiedSlots.forEach(s => {
-      const connKey = `${s.id}_${s.camera!.id}`;
-      const currentWebRtcState = this.monitoringStateService.webRtcStates()[s.id];
-      const hasActiveConn = this.monitoringStateService.activeWebRtcConnections.has(connKey);
-
-      if (!hasActiveConn && currentWebRtcState !== 'connecting' && currentWebRtcState !== 'failed') {
-        this.startWebRtcStreamByKey(s, connKey);
+      if (this.monitoringStateService.mediaStreamsMap.has(s.id)) {
+        this.monitoringStateService.attachStreamToSlotVideos(s.id);
       }
     });
   }
 
   /**
-   * Sincroniza eventos WebSocket (webrtc_start y webrtc_stop) con las cámaras de la cuadrícula
+   * Sincroniza el ciclo WebSocket (`webrtc_start` / `webrtc_stop`) cuando cambian las cámaras de la cuadrícula.
    */
   syncWebSocketCameras(slots: GridSlot[]): void {
+    const occupied = slots.filter((s): s is GridSlot & { camera: NonNullable<GridSlot['camera']> } => !!s.camera?.id);
     const nextGridCamerasMap = new Map<string, { cameraId: string; hostFingerprint: string }>();
 
-    for (const slot of slots) {
-      if (slot.camera && slot.camera.id) {
-        nextGridCamerasMap.set(slot.camera.id, {
-          cameraId: slot.camera.id,
-          hostFingerprint: slot.camera.hostFingerprint || ''
-        });
-      }
+    for (const slot of occupied) {
+      nextGridCamerasMap.set(slot.camera.id, {
+        cameraId: slot.camera.id,
+        hostFingerprint: slot.camera.hostFingerprint || ''
+      });
     }
 
     // 1. Detectar cámaras eliminadas
-    for (const [camId, info] of this.monitoringStateService.activeGridCamerasMap.entries()) {
+    for (const [camId, info] of Array.from(this.monitoringStateService.activeGridCamerasMap.entries())) {
       if (!nextGridCamerasMap.has(camId)) {
         this.logger.debug(`[MonitoringStreamService WebSocket] Cámara eliminada: ${camId}. Emitiendo webrtc_stop`);
-        this.websocketService.sendWebRtcStop(info.cameraId, info.hostFingerprint);
+        this.monitoringStateService.clearPendingRequestsForCamera(camId);
+        this.websocketService.sendWebRtcStop(info.cameraId);
+        this.monitoringStateService.activeGridCamerasMap.delete(camId);
+        for (const connKey of Array.from(this.monitoringStateService.activeWebRtcConnections.keys())) {
+          if (connKey.endsWith(`_${camId}`)) {
+            this.stopWebRtcStreamByKey(connKey);
+          }
+        }
       }
     }
 
-    // 2. Detectar cámaras agregadas
-    for (const [camId, info] of nextGridCamerasMap.entries()) {
-      if (!this.monitoringStateService.activeGridCamerasMap.has(camId)) {
-        this.logger.debug(`[MonitoringStreamService WebSocket] Nueva cámara agregada: ${camId}. Emitiendo webrtc_start`);
-        this.websocketService.sendWebRtcStart(info.cameraId, info.hostFingerprint);
-      }
+    if (this.monitoringStateService.isMonitoringPaused()) {
+      return;
     }
 
-    // Actualizar mapa activo en el servicio singleton
-    this.monitoringStateService.activeGridCamerasMap.clear();
-    for (const [k, v] of nextGridCamerasMap.entries()) {
-      this.monitoringStateService.activeGridCamerasMap.set(k, v);
+    // 2. Detectar cámaras agregadas (y slots nuevos sin estado aún)
+    for (const camId of nextGridCamerasMap.keys()) {
+      const wasTracked = this.monitoringStateService.activeGridCamerasMap.has(camId);
+      const matchingSlots = occupied.filter(s => s.camera.id === camId);
+
+      if (!wasTracked) {
+        this.logger.debug(`[MonitoringStreamService WebSocket] Nueva cámara agregada: ${camId}. Solicitando webrtc_start...`);
+        matchingSlots.forEach((slot, idx) => {
+          this.monitoringStateService.requestSlotStream(slot, { incrementRef: idx === 0 });
+        });
+      } else {
+        matchingSlots.forEach(slot => {
+          const state = this.monitoringStateService.webRtcStates()[slot.id];
+          const connKey = `${slot.id}_${camId}`;
+          if (!state && !this.monitoringStateService.activeWebRtcConnections.has(connKey)) {
+            this.monitoringStateService.requestSlotStream(slot, { incrementRef: false });
+          }
+        });
+      }
     }
   }
 }

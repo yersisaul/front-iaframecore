@@ -60,7 +60,10 @@ describe('ReportTypeService (por dominio)', () => {
 
     const https = expectGet(HTTPS_BASE);
     const httpReq = expectGet(HTTP_BASE);
-    expect(https.request.params.get('hasReports')).toBe('false');
+    expect(https.request.params.has('hasReports')).toBe(false);
+    expect(https.request.params.get('classification')).toBe(
+      `${REPORT_TYPE_CLASSIFICATION_DETECCION_IA},${REPORT_TYPE_CLASSIFICATION_RECONOCIMIENTO_IA}`
+    );
     expect(https.request.params.get('limit')).toBe('100');
 
     httpReq.flush(page([dto('h', 'Por HTTP')]));
@@ -280,6 +283,33 @@ describe('ReportTypeService (por dominio)', () => {
     service.createReportType('sin-verificar.com', { name: 'X', description: '', classification: '' })
       .subscribe({ error: e => (error = e) });
     expect(error?.message).toBe('Dominio no verificado.');
+  });
+
+  it('should omit hasReports by default and forward explicit hasReports / multi-value classification or source', () => {
+    const repo = TestBed.inject(IReportTypeRepository);
+
+    repo.getReportTypes('/azor-proxy/https/panel.com/443').subscribe();
+    const defaultReq = http.expectOne(r => r.method === 'GET' && r.url === HTTPS_BASE);
+    expect(defaultReq.request.params.has('hasReports')).toBe(false);
+    defaultReq.flush(page([]));
+
+    repo.getReportTypes('/azor-proxy/https/panel.com/443', {
+      hasReports: true,
+      classification: `${REPORT_TYPE_CLASSIFICATION_DETECCION_IA},${REPORT_TYPE_CLASSIFICATION_RECONOCIMIENTO_IA}`,
+      source: 'src-1,src-2'
+    }).subscribe();
+    const trueReq = http.expectOne(r => r.method === 'GET' && r.url === HTTPS_BASE);
+    expect(trueReq.request.params.get('hasReports')).toBe('true');
+    expect(trueReq.request.params.get('classification')).toBe(
+      `${REPORT_TYPE_CLASSIFICATION_DETECCION_IA},${REPORT_TYPE_CLASSIFICATION_RECONOCIMIENTO_IA}`
+    );
+    expect(trueReq.request.params.get('source')).toBe('src-1,src-2');
+    trueReq.flush(page([]));
+
+    repo.getReportTypes('/azor-proxy/https/panel.com/443', { hasReports: false }).subscribe();
+    const falseReq = http.expectOne(r => r.method === 'GET' && r.url === HTTPS_BASE);
+    expect(falseReq.request.params.get('hasReports')).toBe('false');
+    falseReq.flush(page([]));
   });
 
   it('should not expose a delete operation', () => {

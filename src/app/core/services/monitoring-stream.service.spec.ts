@@ -8,15 +8,21 @@ import { WebsocketService } from './websocket.service';
 import { WebsocketConnectionService } from './websocket-connection.service';
 import { IEventRepository } from '../domain/repositories/event.repository';
 import { Camera } from '../domain/entities/camera.models';
+import { WebRtcResyncEvent, WebRtcResultBody } from '../domain/entities/webrtc.models';
 
 describe('MonitoringStreamService & WebRTC lifecycle', () => {
   let streamService: MonitoringStreamService;
   let stateService: MonitoringStateService;
   let webRtcSpy: { startStream: ReturnType<typeof vi.fn>; stopStream: ReturnType<typeof vi.fn> };
+  let webrtcResult$: Subject<WebRtcResultBody>;
+  let webRtcResync$: Subject<WebRtcResyncEvent>;
+  let wsMessages$: Subject<any>;
   let websocketSpy: {
     sendCameraStreamRefresh: ReturnType<typeof vi.fn>;
     sendWebRtcStart: ReturnType<typeof vi.fn>;
     sendWebRtcStop: ReturnType<typeof vi.fn>;
+    webrtcResult$: Subject<WebRtcResultBody>;
+    webRtcResync$: Subject<WebRtcResyncEvent>;
   };
 
   const sampleCamera: Camera = {
@@ -45,10 +51,16 @@ describe('MonitoringStreamService & WebRTC lifecycle', () => {
       stopStream: vi.fn()
     };
 
+    webrtcResult$ = new Subject<WebRtcResultBody>();
+    webRtcResync$ = new Subject<WebRtcResyncEvent>();
+    wsMessages$ = new Subject<any>();
+
     websocketSpy = {
       sendCameraStreamRefresh: vi.fn(),
-      sendWebRtcStart: vi.fn(),
-      sendWebRtcStop: vi.fn()
+      sendWebRtcStart: vi.fn((_camId: string, opts?: { requestId?: string }) => opts?.requestId || 'rtc-req-1'),
+      sendWebRtcStop: vi.fn(),
+      webrtcResult$,
+      webRtcResync$
     };
 
     TestBed.configureTestingModule({
@@ -57,7 +69,7 @@ describe('MonitoringStreamService & WebRTC lifecycle', () => {
         MonitoringStateService,
         { provide: WebRtcService, useValue: webRtcSpy },
         { provide: WebsocketService, useValue: websocketSpy },
-        { provide: WebsocketConnectionService, useValue: { messages$: new Subject() } },
+        { provide: WebsocketConnectionService, useValue: { messages$: wsMessages$ } },
         { provide: IEventRepository, useValue: { getById: vi.fn() } }
       ]
     });
@@ -70,7 +82,7 @@ describe('MonitoringStreamService & WebRTC lifecycle', () => {
     document.body.innerHTML = '';
   });
 
-  it('refreshCameraStream limpia un slot en estado failed, emite camera_stream_refresh y reinicia la conexión WebRTC', async () => {
+  it('refreshCameraStream en un slot failed re-solicita webrtc_start y conecta a MediaMTX solo al llegar ok=true', async () => {
     const videoEl = document.createElement('video');
     videoEl.id = `video-feed-${sampleSlot.id}`;
     document.body.appendChild(videoEl);
@@ -83,18 +95,52 @@ describe('MonitoringStreamService & WebRTC lifecycle', () => {
     } as unknown as RTCPeerConnection;
 
     webRtcSpy.startStream.mockResolvedValue(fakePc);
+    stateService.gridSlots.set([sampleSlot]);
     stateService.webRtcStates.set({ [sampleSlot.id]: 'failed' });
 
     streamService.refreshCameraStream(sampleSlot);
 
-    expect(websocketSpy.sendCameraStreamRefresh).toHaveBeenCalledWith('cam-1', 'HOST-1');
-    // Esperar a que resuelva startStream
+    expect(websocketSpy.sendCameraStreamRefresh).not.toHaveBeenCalled();
+    expect(websocketSpy.sendWebRtcStart).toHaveBeenCalledWith(
+      'cam-1',
+      expect.objectContaining({ requestId: expect.any(String), incrementRef: false })
+    );
+    expect(stateService.webRtcStates()[sampleSlot.id]).toBe('connecting');
+    expect(webRtcSpy.startStream).not.toHaveBeenCalled();
+
+    const requestId = websocketSpy.sendWebRtcStart.mock.lastCall?.[1]?.requestId;
+    webrtcResult$.next({
+      camera_id: 'cam-1',
+      request_id: requestId,
+      ok: true,
+      codigo: 'conectado'
+    });
+
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(webRtcSpy.startStream).toHaveBeenCalledWith('cam-1', videoEl, expect.any(Function));
+    expect(webRtcSpy.startStream).toHaveBeenCalledWith(
+      'cam-1',
+      videoEl,
+      expect.any(Function),
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
     expect(stateService.webRtcStates()[sampleSlot.id]).toBe('connected');
     expect(stateService.activeWebRtcConnections.has(`${sampleSlot.id}_cam-1`)).toBe(true);
+  });
+
+  it('refreshCameraStream en un slot connected sí emite camera_stream_refresh antes de reiniciar vía webrtc_result', () => {
+    stateService.gridSlots.set([sampleSlot]);
+    stateService.webRtcStates.set({ [sampleSlot.id]: 'connected' });
+
+    streamService.refreshCameraStream(sampleSlot);
+
+    expect(websocketSpy.sendCameraStreamRefresh).toHaveBeenCalledWith('cam-1', 'HOST-1');
+    expect(websocketSpy.sendWebRtcStart).toHaveBeenCalledWith(
+      'cam-1',
+      expect.objectContaining({ requestId: expect.any(String), incrementRef: false })
+    );
+    expect(webRtcSpy.startStream).not.toHaveBeenCalled();
   });
 
   it('cuando una conexión entra en failed tras conectarse, la detiene, la saca de activeWebRtcConnections y marca failed', async () => {
@@ -207,7 +253,10 @@ describe('MonitoringStreamService & WebRTC lifecycle', () => {
     expect(stateService.isPipActive()).toBe(true);
     expect(stateService.isPipMinimized()).toBe(false);
     expect(stateService.isPipVisible()).toBe(true);
-    expect(ws.sendWebRtcStart).toHaveBeenCalledWith('cam-pip-1', 'host-1');
+    expect(ws.sendWebRtcStart).toHaveBeenCalledWith(
+      'cam-pip-1',
+      expect.objectContaining({ requestId: expect.any(String), incrementRef: true })
+    );
 
     const firstSlotId = stateService.gridSlots().find((s) => s.camera?.id === 'cam-pip-1')?.id;
     expect(firstSlotId).toBeDefined();
@@ -218,18 +267,21 @@ describe('MonitoringStreamService & WebRTC lifecycle', () => {
     expect(stateService.monitoredCameraIds().has('cam-pip-2')).toBe(true);
     const preservedSlot = stateService.gridSlots().find((s) => s.id === firstSlotId);
     expect(preservedSlot?.camera?.id).toBe('cam-pip-1');
-    expect(ws.sendWebRtcStart).toHaveBeenCalledWith('cam-pip-2', 'host-1');
+    expect(ws.sendWebRtcStart).toHaveBeenCalledWith(
+      'cam-pip-2',
+      expect.objectContaining({ requestId: expect.any(String), incrementRef: true })
+    );
 
     stateService.removeCameraFromMonitoring('cam-pip-1');
 
-    expect(ws.sendWebRtcStop).toHaveBeenCalledWith('cam-pip-1', 'host-1');
+    expect(ws.sendWebRtcStop).toHaveBeenCalledWith('cam-pip-1');
     expect(stateService.isCameraInMonitoring('cam-pip-1')).toBe(false);
     expect(stateService.isCameraInMonitoring('cam-pip-2')).toBe(true);
     expect(stateService.isPipVisible()).toBe(true);
 
     stateService.toggleCameraInMonitoring(cam2);
 
-    expect(ws.sendWebRtcStop).toHaveBeenCalledWith('cam-pip-2', 'host-1');
+    expect(ws.sendWebRtcStop).toHaveBeenCalledWith('cam-pip-2');
     expect(stateService.isCameraInMonitoring('cam-pip-2')).toBe(false);
     expect(stateService.isPipActive()).toBe(false);
     expect(stateService.isPipVisible()).toBe(false);

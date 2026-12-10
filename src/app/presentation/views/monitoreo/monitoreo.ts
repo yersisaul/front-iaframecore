@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, AfterViewInit, inject, signal, computed, effect, HostListener, ChangeDetectorRef, afterRenderEffect, untracked } from '@angular/core';
+import { Component, OnInit, OnDestroy, AfterViewInit, inject, signal, computed, effect, HostListener, ChangeDetectorRef, afterRenderEffect, untracked, ViewChild, ElementRef } from '@angular/core';
 import { getAnalyticEventColor, getAnalyticEventLabel } from '../../../core/utils/analytic-display.util';
 import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
@@ -35,21 +35,26 @@ import { CameraGridCanvasComponent } from '../../shared/camera-grid-canvas/camer
 import { CameraSelectionModalComponent } from '../../shared/camera-selection-modal/camera-selection-modal.component';
 import { MonitoringTimelineComponent } from '../../shared/monitoring-timeline/monitoring-timeline.component';
 import { MonitoringEventsSidebarComponent } from '../../shared/monitoring-events-sidebar/monitoring-events-sidebar.component';
-import { PtzPresetsPopoverComponent, PtzPopoverFeedback } from '../../shared/ptz-presets-popover/ptz-presets-popover.component';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
 import { MonitoringStateService, GridSlot, CanvasStateSnapshot } from '../../../core/services/monitoring-state.service';
 import { MonitoringStreamService } from '../../../core/services/monitoring-stream.service';
 import {
+  DEFAULT_PTZ_POPOVER_HEIGHT_PX,
+  DEFAULT_PTZ_POPOVER_WIDTH_PX,
   PtzControlKey,
+  PtzPopoverFeedback,
+  computeCursorAnchoredPosition,
   createPtzKeyboardController,
   mapKeyboardEventToPtzKey
 } from './helpers/monitoreo-ptz.util';
 import {
+  ExpanderDimensions,
   computeBadgeCompensatedScale,
   computeCanvasLodMode,
   computeDockCompensatedScale,
   computeEmptySlotCompensatedScale,
+  computeExpanderDimensions,
   computeFitCanvasTransform,
   computeMinimapSlotRect,
   computeMinimapViewportRect,
@@ -70,7 +75,7 @@ export type { GridSlot, CanvasStateSnapshot };
 @Component({
   selector: 'app-monitoreo',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, EventDetailModalComponent, PageHeaderComponent, SearchInputComponent, CameraGridCanvasComponent, CameraSelectionModalComponent, MonitoringTimelineComponent, MonitoringEventsSidebarComponent, PtzPresetsPopoverComponent, MediaUrlPipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, EventDetailModalComponent, PageHeaderComponent, SearchInputComponent, CameraGridCanvasComponent, CameraSelectionModalComponent, MonitoringTimelineComponent, MonitoringEventsSidebarComponent, MediaUrlPipe],
   templateUrl: './monitoreo.html',
   styleUrl: './monitoreo.css'
 })
@@ -106,6 +111,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   private get activeWebRtcConnections() { return this.monitoringStateService.activeWebRtcConnections; }
   private get activeGridCamerasMap() { return this.monitoringStateService.activeGridCamerasMap; }
   readonly webRtcStates = this.monitoringStateService.webRtcStates;
+  readonly webRtcErrors = this.monitoringStateService.webRtcErrors;
   readonly webRtcDebugInfo = this.monitoringStateService.webRtcDebugInfo;
 
   // Layout Grid States (Coordinate slots) - Persistentes en MonitoringStateService
@@ -217,8 +223,46 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
 
   readonly activePtzKeys = signal<Set<PtzControlKey>>(new Set());
   readonly ptzHudFeedback = signal<{ text: string; type: 'success' | 'danger' | 'info' } | null>(null);
+  readonly ptzKnobTransform = computed<string>(() => {
+    const keys = this.activePtzKeys();
+    const dx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+    const dy = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
+    return `translate(${dx * 7}px, ${dy * 7}px)`;
+  });
+  private readonly ptzPointerPressedKeys = new Set<PtzControlKey>();
 
-  readonly ptzPresetsMenu = signal<{ camera: Camera; x: number; y: number } | null>(null);
+  @ViewChild('monitoringCanvasEl') monitoringCanvasElRef?: ElementRef<HTMLElement>;
+  @ViewChild('ptzPresetsPopoverEl') ptzPresetsPopoverElRef?: ElementRef<HTMLElement>;
+
+  readonly ptzPresetsMenu = signal<{
+    camera: Camera;
+    x: number;
+    y: number;
+    boundsWidth: number;
+    boundsHeight: number;
+    host: 'canvas' | 'fullscreen';
+  } | null>(null);
+  readonly ptzPopoverMeasuredSize = signal<{ width: number; height: number }>({
+    width: DEFAULT_PTZ_POPOVER_WIDTH_PX,
+    height: DEFAULT_PTZ_POPOVER_HEIGHT_PX
+  });
+  readonly ptzPopoverPlacement = computed<{ left: number; top: number; transformOrigin: string }>(() => {
+    const menu = this.ptzPresetsMenu();
+    if (!menu) return { left: 0, top: 0, transformOrigin: 'top left' };
+    const size = this.ptzPopoverMeasuredSize();
+    return computeCursorAnchoredPosition({
+      x: menu.x,
+      y: menu.y,
+      width: size.width,
+      height: size.height,
+      viewportWidth: menu.boundsWidth,
+      viewportHeight: menu.boundsHeight
+    });
+  });
+  readonly isPtzPopoverDisabled = computed<boolean>(() => {
+    const cam = this.ptzPresetsMenu()?.camera;
+    return (this.ptzPresetsClase() || cam?.ptzMode) === 'desactivado';
+  });
   readonly ptzPresetsList = signal<PtzPreset[]>([]);
   readonly ptzPresetsClase = signal<string | null>(null);
   readonly ptzPresetsLoading = signal<boolean>(false);
@@ -561,6 +605,11 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     this.streamService.refreshCameraStream(slot, event);
   }
 
+  retryCameraStream(slot: GridSlot, event?: MouseEvent): void {
+    if (event) event.stopPropagation();
+    this.monitoringStateService.retryCameraStream(slot);
+  }
+
 
 
   // Highlight effect
@@ -847,6 +896,25 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
         }
       });
     }, { allowSignalWrites: true });
+
+    // Medir dimensiones reales del popover de presets tras renderizar para anclarlo junto al cursor
+    afterRenderEffect(() => {
+      const menu = this.ptzPresetsMenu();
+      this.ptzPresetsLoading();
+      this.ptzPresetsList();
+      this.ptzPresetsError();
+      this.ptzPopoverFeedback();
+      const el = this.ptzPresetsPopoverElRef?.nativeElement;
+      if (!menu || !el) return;
+      untracked(() => {
+        const w = el.offsetWidth || DEFAULT_PTZ_POPOVER_WIDTH_PX;
+        const h = el.offsetHeight || DEFAULT_PTZ_POPOVER_HEIGHT_PX;
+        const cur = this.ptzPopoverMeasuredSize();
+        if (cur.width !== w || cur.height !== h) {
+          this.ptzPopoverMeasuredSize.set({ width: w, height: h });
+        }
+      });
+    });
   }
 
   readonly liveTickerClock = signal<Date>(new Date());
@@ -1161,26 +1229,11 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     return { cellW, cellH };
   }
 
-  getExtenderDimensions(): { width: number; height: number; fontSize: number; iconSize: number } {
+  getExtenderDimensions(): ExpanderDimensions {
     const isCanvas = this.isCanvasMode();
-    if (!isCanvas) {
-      return { width: 44, height: 44, fontSize: 11, iconSize: 14 };
-    }
     const z = Math.max(0.05, this.canvasZoom());
-    const { cellW } = this.getCellDimensions();
-
-    // Amortiguación moderada: evita distorsiones drásticas de la cuadrícula
-    const scaleFactor = 1 / Math.pow(z, 0.4);
-
-    // Bounding estricto del grosor del track en canvas (entre 32px y 56px, máx 22% de celda)
-    const maxThickness = Math.max(40, Math.min(56, Math.round(cellW * 0.22)));
-    const thickness = Math.max(32, Math.min(maxThickness, Math.round(44 * Math.min(scaleFactor, 1.25))));
-
-    // Tipografía e icono legibles y acotados
-    const fontSize = Math.max(10, Math.min(13, Math.round(11 * Math.min(scaleFactor, 1.2))));
-    const iconSize = Math.max(13, Math.min(18, Math.round(14 * Math.min(scaleFactor, 1.25))));
-
-    return { width: thickness, height: thickness, fontSize, iconSize };
+    const { cellW, cellH } = this.getCellDimensions();
+    return computeExpanderDimensions(isCanvas, z, cellW, cellH, this.cols(), this.rows());
   }
 
   getCanvasDimensions(): { width: number; height: number } {
@@ -1191,8 +1244,8 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     const showColExpander = this.isCanvasMode() && !this.isCanvasPinned() && this.activeHoveredExpander() !== 'column' && this.activeHoveredExpander() !== 'both';
     const showRowExpander = this.isCanvasMode() && !this.isCanvasPinned() && this.activeHoveredExpander() !== 'row' && this.activeHoveredExpander() !== 'both';
     const extDim = this.getExtenderDimensions();
-    const draggingOffsetW = showColExpander ? extDim.width : 0;
-    const draggingOffsetH = showRowExpander ? extDim.height : 0;
+    const draggingOffsetW = showColExpander ? extDim.width + 12 : 0;
+    const draggingOffsetH = showRowExpander ? extDim.height + 12 : 0;
 
     const width = colsVal * cellW + (colsVal - 1) * 12 + 20 + draggingOffsetW;
     const height = rowsVal * cellH + (rowsVal - 1) * 12 + 20 + draggingOffsetH;
@@ -1852,22 +1905,43 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     if (!data.slot.camera) return;
 
     this.selectedCanvasSlotIds.set(new Set([data.slot.id]));
-    this.openPtzPresetsMenu(data.slot.camera, data.event.clientX, data.event.clientY);
+    const canvasEl = this.monitoringCanvasElRef?.nativeElement;
+    const rect = canvasEl?.getBoundingClientRect();
+    const localX = rect ? data.event.clientX - rect.left + (canvasEl?.scrollLeft || 0) : data.event.clientX;
+    const localY = rect ? data.event.clientY - rect.top + (canvasEl?.scrollTop || 0) : data.event.clientY;
+    const boundsWidth = rect?.width ?? (typeof window !== 'undefined' ? window.innerWidth : 1280);
+    const boundsHeight = rect?.height ?? (typeof window !== 'undefined' ? window.innerHeight : 720);
+
+    this.openPtzPresetsMenu(data.slot.camera, localX, localY, { boundsWidth, boundsHeight, host: 'canvas' });
   }
 
   onFullscreenContextMenu(slot: GridSlot, event: MouseEvent): void {
     event.preventDefault();
     event.stopPropagation();
     if (!slot.camera) return;
-    this.openPtzPresetsMenu(slot.camera, event.clientX, event.clientY);
+
+    const fsContainer = event.currentTarget as HTMLElement | null;
+    const rect = fsContainer?.getBoundingClientRect();
+    const localX = rect ? event.clientX - rect.left : event.clientX;
+    const localY = rect ? event.clientY - rect.top : event.clientY;
+    const boundsWidth = rect?.width ?? (typeof window !== 'undefined' ? window.innerWidth : 1280);
+    const boundsHeight = rect?.height ?? (typeof window !== 'undefined' ? window.innerHeight : 720);
+
+    this.openPtzPresetsMenu(slot.camera, localX, localY, { boundsWidth, boundsHeight, host: 'fullscreen' });
   }
 
-  openPtzPresetsMenu(camera: Camera, x: number, y: number, forceRefresh = false): void {
+  openPtzPresetsMenu(
+    camera: Camera,
+    x: number,
+    y: number,
+    options: { boundsWidth: number; boundsHeight: number; host: 'canvas' | 'fullscreen'; forceRefresh?: boolean }
+  ): void {
+    const { boundsWidth, boundsHeight, host, forceRefresh = false } = options;
     this.ptzPresetsReqSub?.unsubscribe();
     this.ptzPopoverFeedback.set(null);
     this.ptzSendingPresetToken.set(null);
     this.ptzPresetsError.set(null);
-    this.ptzPresetsMenu.set({ camera, x, y });
+    this.ptzPresetsMenu.set({ camera, x, y, boundsWidth, boundsHeight, host });
 
     const cached = this.ptzPresetsCache.get(camera.id);
     if (!forceRefresh && cached && Date.now() - cached.fetchedAt < 60_000) {
@@ -1903,19 +1977,52 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
       });
   }
 
-  refreshPtzPresetsMenu(): void {
+  refreshPtzPresetsMenu(event?: MouseEvent): void {
+    event?.stopPropagation();
+    if (this.ptzPresetsLoading()) return;
     const current = this.ptzPresetsMenu();
     if (!current) return;
-    this.openPtzPresetsMenu(current.camera, current.x, current.y, true);
+    this.openPtzPresetsMenu(current.camera, current.x, current.y, {
+      boundsWidth: current.boundsWidth,
+      boundsHeight: current.boundsHeight,
+      host: current.host,
+      forceRefresh: true
+    });
   }
 
-  closePtzPresetsMenu(): void {
+  closePtzPresetsMenu(event?: MouseEvent): void {
+    event?.stopPropagation();
     this.ptzPresetsReqSub?.unsubscribe();
     this.ptzPresetsMenu.set(null);
     this.ptzPresetsLoading.set(false);
     this.ptzPresetsError.set(null);
     this.ptzSendingPresetToken.set(null);
     this.ptzPopoverFeedback.set(null);
+  }
+
+  onPtzPresetCardClick(preset: PtzPreset, event: MouseEvent): void {
+    event.stopPropagation();
+    if (this.ptzSendingPresetToken() === preset.token) return;
+    this.onSelectPtzPreset(preset);
+  }
+
+  onPtzPadPointerDown(key: PtzControlKey, event: PointerEvent): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const cam = this.activePtzCamera();
+    if (!cam || !this.isPtzKeyboardEnabled()) return;
+    if (!this.ptzPointerPressedKeys.has(key)) {
+      this.ptzPointerPressedKeys.add(key);
+      this.ptzKeyboardController.handleKeyDown(cam.id, key, cam.ptzMode);
+    }
+  }
+
+  onPtzPadPointerUp(key: PtzControlKey, event: Event): void {
+    event.stopPropagation();
+    if (this.ptzPointerPressedKeys.delete(key)) {
+      this.ptzKeyboardController.handleKeyUp(key);
+    }
   }
 
   onSelectPtzPreset(preset: PtzPreset): void {
@@ -3137,7 +3244,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   onVideoPlaying(slotId: string, event: Event): void {
     const video = event.target as HTMLVideoElement;
     this.logger.debug(`%c[Monitoreo Fullscreen Slot ${slotId}] Evento 'playing' disparado -> Dimensiones: ${video?.videoWidth}x${video?.videoHeight}, currentTime: ${video?.currentTime}`, 'color: #2ed573; font-weight: bold;');
-    if (video && (!video.paused || video.videoWidth > 0 || video.currentTime > 0 || video.readyState >= 2 || !!video.srcObject)) {
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
       this.monitoringStateService.setSlotVideoPlaying(slotId, true);
     }
   }
@@ -3145,7 +3252,7 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   onVideoLoadedData(slotId: string, event: Event): void {
     const video = event.target as HTMLVideoElement;
     this.logger.debug(`[Monitoreo Fullscreen Slot ${slotId}] Evento 'loadeddata' / frame recibido -> Dimensiones: ${video?.videoWidth}x${video?.videoHeight}`);
-    if (video && (!video.paused || video.videoWidth > 0 || video.readyState >= 2 || !!video.srcObject)) {
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
       this.monitoringStateService.setSlotVideoPlaying(slotId, true);
     }
   }

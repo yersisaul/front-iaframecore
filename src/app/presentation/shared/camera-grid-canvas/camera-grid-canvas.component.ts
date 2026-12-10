@@ -27,6 +27,11 @@ import {
 } from '../../../core/domain/entities/camera.models';
 import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilterLabel } from '../../../core/utils/camera-status.utils';
 import { parseUtcDate } from '../../../core/utils/date-utils';
+import {
+  ExpanderDimensions,
+  computeExpanderDimensions,
+  shouldShowSlotActionDock
+} from '../../views/monitoreo/helpers/monitoreo-canvas.util';
 import { MediaUrlPipe } from '../pipes/media-url.pipe';
 
 @Component({
@@ -236,21 +241,11 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
     return { cellW, cellH };
   }
 
-  getExtenderDimensions(): { width: number; height: number; fontSize: number; iconSize: number } {
+  getExtenderDimensions(): ExpanderDimensions {
     const isCanvas = this.mode === 'pip' ? true : this.isCanvasMode();
-    if (!isCanvas) {
-      return { width: 44, height: 44, fontSize: 11, iconSize: 14 };
-    }
     const z = Math.max(0.05, this.mode === 'pip' ? this.pipZoom() : this.canvasZoom());
-    const { cellW } = this.getCellDimensions();
-
-    const scaleFactor = 1 / Math.pow(z, 0.4);
-    const maxThickness = Math.max(40, Math.min(56, Math.round(cellW * 0.22)));
-    const thickness = Math.max(32, Math.min(maxThickness, Math.round(44 * Math.min(scaleFactor, 1.25))));
-    const fontSize = Math.max(10, Math.min(13, Math.round(11 * Math.min(scaleFactor, 1.2))));
-    const iconSize = Math.max(13, Math.min(18, Math.round(14 * Math.min(scaleFactor, 1.25))));
-
-    return { width: thickness, height: thickness, fontSize, iconSize };
+    const { cellW, cellH } = this.getCellDimensions();
+    return computeExpanderDimensions(isCanvas, z, cellW, cellH, this.cols(), this.rows());
   }
 
   getCanvasDimensions(): { width: number; height: number } {
@@ -263,8 +258,8 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
     const showRowExpander = this.mode === 'monitoreo' && isCanvas && !this.isCanvasPinned() && this.activeHoveredExpander !== 'row' && this.activeHoveredExpander !== 'both';
     
     const extDim = this.getExtenderDimensions();
-    const expanderW = this.isExpanding ? extDim.width : (showColExpander ? extDim.width : 0);
-    const expanderH = this.isExpanding ? extDim.height : (showRowExpander ? extDim.height : 0);
+    const expanderW = this.isExpanding || showColExpander ? extDim.width + 12 : 0;
+    const expanderH = this.isExpanding || showRowExpander ? extDim.height + 12 : 0;
 
     const width = colsVal * cellW + (colsVal - 1) * 12 + 20 + expanderW;
     const height = rowsVal * cellH + (rowsVal - 1) * 12 + 20 + expanderH;
@@ -321,24 +316,46 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   }
 
   // --- Helpers de Estado, Formateo y Video ---
+  readonly webRtcErrors = this.monitoringStateService.webRtcErrors;
+
+  hasSlotVisualizationActions(slot: GridSlot): boolean {
+    return this.canEditVisualization && this.isSlotPlayingLiveVideo(slot);
+  }
+
+  canShowSlotActionDock(slot: GridSlot): boolean {
+    if (this.mode !== 'monitoreo' || !this.showCellActions || !slot.camera) {
+      return false;
+    }
+    const isCanvas = this.isCanvasMode();
+    if (!isCanvas) return true;
+    const zoom = Math.max(0.05, this.canvasZoom());
+    const { cellW, cellH } = this.getCellDimensions();
+    const spanX = slot.spanX || 1;
+    const spanY = slot.spanY || 1;
+    const slotScreenW = (cellW * spanX + Math.max(0, spanX - 1) * 12) * zoom;
+    const slotScreenH = (cellH * spanY + Math.max(0, spanY - 1) * 12) * zoom;
+    return shouldShowSlotActionDock(
+      isCanvas,
+      zoom,
+      slotScreenW,
+      slotScreenH,
+      this.hasSlotVisualizationActions(slot)
+    );
+  }
+
+  retryCameraStream(slot: GridSlot, event?: MouseEvent): void {
+    if (event) event.stopPropagation();
+    this.monitoringStateService.retryCameraStream(slot);
+  }
+
   attachAllLiveVideos(): void {
     const slots = this.gridSlots();
     for (const slot of slots) {
-      if (slot.camera) {
+      if (slot.camera && this.monitoringStateService.mediaStreamsMap.has(slot.id)) {
         const videoId = `${this.videoIdPrefix}-${slot.id}`;
-        const videoEl = document.getElementById(videoId) as HTMLVideoElement;
+        const videoEl = document.getElementById(videoId) as HTMLVideoElement | null;
         if (videoEl) {
-          const connKey = `${slot.id}_${slot.camera.id}`;
-          const currentState = this.monitoringStateService.webRtcStates()[slot.id];
-          if (this.monitoringStateService.mediaStreamsMap.has(slot.id)) {
-            this.monitoringStateService.attachStreamToVideo(slot.id, videoEl);
-          } else if (
-            !this.monitoringStateService.isMonitoringPaused() &&
-            currentState !== 'connecting' &&
-            currentState !== 'failed'
-          ) {
-            this.monitoringStateService.startWebRtcStreamByKey(slot, connKey, videoEl);
-          }
+          this.monitoringStateService.attachStreamToVideo(slot.id, videoEl);
         }
       }
     }
@@ -366,7 +383,7 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   onVideoPlaying(slotId: string, event: Event): void {
     const video = event.target as HTMLVideoElement;
     this.logger.debug(`%c[CameraGridCanvas Slot ${slotId}] Evento 'playing' disparado -> Dimensiones de video: ${video?.videoWidth}x${video?.videoHeight}, currentTime: ${video?.currentTime}`, 'color: #2ed573; font-weight: bold;');
-    if (video && (!video.paused || video.videoWidth > 0 || video.currentTime > 0 || video.readyState >= 2 || !!video.srcObject)) {
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
       this.monitoringStateService.setSlotVideoPlaying(slotId, true);
     }
   }
@@ -374,7 +391,7 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   onVideoLoadedData(slotId: string, event: Event): void {
     const video = event.target as HTMLVideoElement;
     this.logger.debug(`[CameraGridCanvas Slot ${slotId}] Evento 'loadeddata' / frame recibido -> Dimensiones: ${video?.videoWidth}x${video?.videoHeight}`);
-    if (video && (!video.paused || video.videoWidth > 0 || video.readyState >= 2 || !!video.srcObject)) {
+    if (video && video.videoWidth > 0 && video.videoHeight > 0) {
       this.monitoringStateService.setSlotVideoPlaying(slotId, true);
     }
   }
@@ -392,6 +409,9 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   isSlotShowingEventPhoto(slot: GridSlot): boolean {
     if (!slot || !slot.camera) return false;
     if (this.isSlotPlayingLiveVideo(slot) || this.monitoringStateService.isSlotWebRtcActive(slot.id)) {
+      return false;
+    }
+    if (!this.isSlotInPlaybackMode(slot) && this.webRtcStates()[slot.id] === 'failed' && this.webRtcErrors()[slot.id]) {
       return false;
     }
     const displayedEvt = this.getDisplayedEventForSlot(slot);

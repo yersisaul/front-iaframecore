@@ -155,7 +155,7 @@ app-camera-grid-canvas {
   top: 0;
   left: 0;
   right: 0;
-  z-index: 6;
+  z-index: 9;
   padding: clamp(0.45rem, 2.5cqb, 0.85rem) clamp(0.6rem, 3.5cqb, 1.1rem) clamp(0.75rem, 5cqb, 1.4rem) clamp(0.6rem, 3.5cqb, 1.1rem);
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0.3) 65%, transparent 100%);
   pointer-events: none;
@@ -439,6 +439,134 @@ app-camera-grid-canvas {
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.slot-event-img-dimmed {
+  opacity: 0.28;
+  filter: saturate(0.5) brightness(0.65);
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+/* Overlay de error WebRTC minimalista (sin caja interior) */
+.webrtc-error-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 0.85rem;
+  background: rgba(10, 10, 12, 0.78);
+  pointer-events: auto;
+}
+
+.webrtc-error-overlay--over-photo {
+  background: rgba(10, 12, 16, 0.56);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.webrtc-error-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.28rem;
+  max-width: 85%;
+  transform: scale(var(--empty-slot-scale, min(var(--ui-scale, 1), 1)));
+  transform-origin: center center;
+}
+
+.webrtc-error-icon {
+  width: 18px;
+  height: 18px;
+  background-color: rgba(255, 255, 255, 0.45);
+  margin-bottom: 0.1rem;
+  flex-shrink: 0;
+}
+
+.webrtc-error-title {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.82);
+  line-height: 1.2;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+.webrtc-error-detail {
+  font-size: 0.64rem;
+  color: rgba(255, 255, 255, 0.5);
+  line-height: 1.25;
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.webrtc-retry-btn {
+  margin-top: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.24rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.64rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.webrtc-retry-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+}
+
+.webrtc-retry-btn:active {
+  transform: scale(0.96);
+}
+
+.webrtc-retry-icon {
+  width: 11px;
+  height: 11px;
+  background-color: currentColor;
+}
+
+.webrtc-error-overlay--compact {
+  padding: 1.1rem 0.4rem 0.5rem;
+}
+
+.webrtc-error-overlay--compact .webrtc-error-content {
+  gap: 0.18rem;
+  max-width: 92%;
+}
+
+.webrtc-error-overlay--compact .webrtc-error-icon {
+  width: 14px;
+  height: 14px;
+  margin-bottom: 0;
+}
+
+.webrtc-error-overlay--compact .webrtc-error-title {
+  font-size: 0.58rem;
+}
+
+.webrtc-error-overlay--compact .webrtc-retry-btn {
+  margin-top: 0.18rem;
+  padding: 0.16rem 0.45rem;
+  font-size: 0.56rem;
+  gap: 0.2rem;
+}
+
+.webrtc-error-overlay--compact .webrtc-retry-icon {
+  width: 9px;
+  height: 9px;
+}
+
 /* Flash y Grayscale */
 .flash-effect-overlay {
   position: absolute;
@@ -599,6 +727,24 @@ app-camera-grid-canvas {
 .grid-slot-cell:focus-within .feed-actions-dock {
   opacity: 1;
   transform: translateX(-50%) translateY(0) scale(calc(var(--dock-scale, 1.85) / 1.85));
+  pointer-events: auto;
+}
+
+.feed-actions-dock.feed-actions-dock--vertical-right {
+  top: 50%;
+  right: 8px;
+  bottom: auto;
+  left: auto;
+  flex-direction: column;
+  padding: 6px 4px;
+  transform: translateY(-50%) translateX(6px) scale(calc(var(--dock-scale, 1.85) / 1.85));
+  transform-origin: right center;
+}
+
+.grid-slot-cell:hover .feed-actions-dock.feed-actions-dock--vertical-right,
+.grid-slot-cell:focus-within .feed-actions-dock.feed-actions-dock--vertical-right {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0) scale(calc(var(--dock-scale, 1.85) / 1.85));
   pointer-events: auto;
 }
 
@@ -921,52 +1067,77 @@ body.grabbing-active .grid-slot-cell:hover .feed-actions-dock {
   100% { opacity: 1; }
 }
 
-/* Expanders de bordes (+ Columna, + Fila) */
+/* Expanders de bordes (+ Columna, + Fila) con compensación de zoom */
 .grid-cell-placeholder-vertical,
 .grid-cell-placeholder-wide {
-  border: 1.5px dashed rgba(255, 255, 255, 0.08);
-  background-color: rgba(255, 255, 255, 0.005);
-  border-radius: 10px;
+  border: var(--expander-border-w, 1.5px) dashed rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.02);
+  border-radius: var(--expander-radius, 10px);
+  color: rgba(255, 255, 255, 0.48);
   cursor: pointer;
   overflow: hidden;
   contain: layout paint;
   user-select: none;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .grid-cell-placeholder-vertical:hover,
 .grid-cell-placeholder-wide:hover,
 .grid-cell-placeholder-vertical.hover-active,
 .grid-cell-placeholder-wide.hover-active {
-  border-color: var(--primary, #3b82f6);
-  background-color: rgba(59, 130, 246, 0.08);
-  color: var(--primary, #3b82f6) !important;
+  border-color: rgba(255, 255, 255, 0.36);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff !important;
 }
 
 .expander-content {
-  transition: transform 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transform: scale(var(--expander-content-scale, 1));
+  transform-origin: center center;
+  transition: transform 0.18s ease, color 0.18s ease;
   white-space: nowrap;
+  color: inherit;
+}
+
+.grid-cell-placeholder-vertical .expander-content {
+  flex-direction: column;
+}
+
+.grid-cell-placeholder-wide .expander-content {
+  flex-direction: row;
 }
 
 .grid-cell-placeholder-vertical:hover .expander-content,
 .grid-cell-placeholder-wide:hover .expander-content,
 .grid-cell-placeholder-vertical.hover-active .expander-content,
 .grid-cell-placeholder-wide.hover-active .expander-content {
-  transform: scale(1.08);
-  color: var(--primary, #3b82f6) !important;
+  transform: scale(calc(var(--expander-content-scale, 1) * 1.06));
+  color: #ffffff !important;
+}
+
+.expander-plus-icon {
+  width: 13px;
+  height: 13px;
+  background-color: currentColor;
+  flex-shrink: 0;
 }
 
 .vms-expander-label-vert {
-  font-size: 0.6rem;
+  font-size: 10.5px;
   writing-mode: vertical-lr;
-  letter-spacing: 0.05em;
-  font-weight: bold;
+  letter-spacing: 0.1em;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .vms-expander-label-horiz {
-  font-size: 0.6rem;
-  letter-spacing: 0.05em;
-  font-weight: bold;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  font-weight: 600;
+  line-height: 1;
 }
 
 /* LOD Levels */

@@ -64,8 +64,8 @@
     <div class="monitoring-left-panel">
 
       <!-- Grid de Celdas Dinámico por Coordenadas (Lienzo Infinito) -->
-      <div class="monitoring-grid-container flex-grow-1 position-relative" [class.canvas-viewport]="isCanvasMode()"
-        (mousedown)="onCanvasMouseDown($event); resetCanvasActivityTimer()"
+      <div #monitoringCanvasEl class="monitoring-grid-container flex-grow-1 position-relative"
+        [class.canvas-viewport]="isCanvasMode()" (mousedown)="onCanvasMouseDown($event); resetCanvasActivityTimer()"
         (wheel)="onCanvasWheel($event); resetCanvasActivityTimer()" (contextmenu)="onCanvasContextMenu($event)"
         (mousemove)="handleZenTopMouseMove($event); resetCanvasActivityTimer()"
         (mouseleave)="resetCanvasActivityTimer(2500)">
@@ -104,10 +104,9 @@
           [isSlotInPlaybackModeFn]="isSlotInPlaybackModeBound" [isFeedPausedFn]="isFeedPausedBound"
           [isSlotDimmedFn]="isSlotDimmedBound" (slotClick)="onSharedSlotClick($event)"
           (slotDblClick)="onSharedSlotDblClick($event)" (slotContextMenu)="onSharedSlotContextMenu($event)"
-          (slotMouseDown)="onSharedSlotMouseDown($event)"
-          (slotMouseEnter)="onSlotMouseEnter($event)" (slotMouseLeave)="onSlotMouseLeave($event)"
-          (slotRefreshStream)="refreshCameraStream($event)" (slotTakeSnapshot)="takeSnapshot($event)"
-          (slotToggleLock)="toggleLockSlot($event)"
+          (slotMouseDown)="onSharedSlotMouseDown($event)" (slotMouseEnter)="onSlotMouseEnter($event)"
+          (slotMouseLeave)="onSlotMouseLeave($event)" (slotRefreshStream)="refreshCameraStream($event)"
+          (slotTakeSnapshot)="takeSnapshot($event)" (slotToggleLock)="toggleLockSlot($event)"
           [canEditVisualization]="canEditCameraVisualization()"
           [pendingVisualizationCameraIds]="pendingVisualizationCameraIds()"
           (slotToggleVisualization)="toggleCameraVisualization($event.slot, $event.key)"
@@ -253,41 +252,127 @@
         </div>
         }
 
-        <!-- HUD COMPACTO DE CONTROL PTZ (VISIBLE AL SELECCIONAR 1 CÁMARA O MOSTRAR RESULTADO PTZ) -->
+        <!-- CONTROLADOR CIRCULAR TRANSLÚCIDO DE CONTROL PTZ (EXCLUSIVO DE MONITOREO) -->
         @if (isPtzKeyboardEnabled() || ptzHudFeedback()) {
         @let ptzCam = activePtzCamera();
+        @let ptzKeys = activePtzKeys();
         @let ptzFb = ptzHudFeedback();
-        <div class="ptz-hud-pill" [class.has-feedback]="!!ptzFb" (mousedown)="$event.stopPropagation()"
+        <div class="ptz-hud-dock" [class.is-active]="ptzKeys.size > 0" (mousedown)="$event.stopPropagation()"
           (click)="$event.stopPropagation()">
           @if (isPtzKeyboardEnabled() && ptzCam) {
-          <div class="ptz-hud-camera">
-            <span class="icon-svg icon-target" style="width: 12px; height: 12px;"></span>
-            <span class="ptz-hud-cam-name text-truncate" [title]="ptzCam.name">{{ ptzCam.name }}</span>
-          </div>
-          <div class="ptz-hud-keys" aria-label="Atajos de control PTZ">
+          <div class="ptz-hud-controls" aria-label="Controlador PTZ">
             @if (ptzCam.ptzMode !== 'solo_zoom') {
-            <span class="ptz-hud-key-group" title="Mover cámara (pulso o mantener para continuo)">
-              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('w')">W</kbd>
-              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('a')">A</kbd>
-              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('s')">S</kbd>
-              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('d')">D</kbd>
-            </span>
+            <div class="ptz-dial" role="group" aria-label="Direcciones PTZ">
+              <!-- Arriba (W) -->
+              <button type="button" class="ptz-wedge is-up" [class.is-pressed]="ptzKeys.has('w')" title="Arriba (W)"
+                aria-label="Mover cámara arriba (W)" [attr.aria-pressed]="ptzKeys.has('w')"
+                (pointerdown)="onPtzPadPointerDown('w', $event)" (pointerup)="onPtzPadPointerUp('w', $event)"
+                (pointercancel)="onPtzPadPointerUp('w', $event)" (pointerleave)="onPtzPadPointerUp('w', $event)">
+                <span class="ptz-wedge-content">
+                  <svg viewBox="0 0 16 16" class="ptz-chevron" aria-hidden="true">
+                    <path d="M4.2 10L8 6.2 11.8 10" fill="none" stroke="currentColor" stroke-width="1.75"
+                      stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span class="ptz-key-cap"></span>
+                </span>
+              </button>
+
+              <!-- Derecha (D) -->
+              <button type="button" class="ptz-wedge is-right" [class.is-pressed]="ptzKeys.has('d')" title="Derecha (D)"
+                aria-label="Mover cámara a la derecha (D)" [attr.aria-pressed]="ptzKeys.has('d')"
+                (pointerdown)="onPtzPadPointerDown('d', $event)" (pointerup)="onPtzPadPointerUp('d', $event)"
+                (pointercancel)="onPtzPadPointerUp('d', $event)" (pointerleave)="onPtzPadPointerUp('d', $event)">
+                <span class="ptz-wedge-content">
+                  <span class="ptz-key-cap"></span>
+                  <svg viewBox="0 0 16 16" class="ptz-chevron" aria-hidden="true">
+                    <path d="M6 4.2L9.8 8 6 11.8" fill="none" stroke="currentColor" stroke-width="1.75"
+                      stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+              </button>
+
+              <!-- Abajo (S) -->
+              <button type="button" class="ptz-wedge is-down" [class.is-pressed]="ptzKeys.has('s')" title="Abajo (S)"
+                aria-label="Mover cámara abajo (S)" [attr.aria-pressed]="ptzKeys.has('s')"
+                (pointerdown)="onPtzPadPointerDown('s', $event)" (pointerup)="onPtzPadPointerUp('s', $event)"
+                (pointercancel)="onPtzPadPointerUp('s', $event)" (pointerleave)="onPtzPadPointerUp('s', $event)">
+                <span class="ptz-wedge-content">
+                  <span class="ptz-key-cap"></span>
+                  <svg viewBox="0 0 16 16" class="ptz-chevron" aria-hidden="true">
+                    <path d="M4.2 6L8 9.8 11.8 6" fill="none" stroke="currentColor" stroke-width="1.75"
+                      stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+              </button>
+
+              <!-- Izquierda (A) -->
+              <button type="button" class="ptz-wedge is-left" [class.is-pressed]="ptzKeys.has('a')"
+                title="Izquierda (A)" aria-label="Mover cámara a la izquierda (A)"
+                [attr.aria-pressed]="ptzKeys.has('a')" (pointerdown)="onPtzPadPointerDown('a', $event)"
+                (pointerup)="onPtzPadPointerUp('a', $event)" (pointercancel)="onPtzPadPointerUp('a', $event)"
+                (pointerleave)="onPtzPadPointerUp('a', $event)">
+                <span class="ptz-wedge-content">
+                  <svg viewBox="0 0 16 16" class="ptz-chevron" aria-hidden="true">
+                    <path d="M10 4.2L6.2 8 10 11.8" fill="none" stroke="currentColor" stroke-width="1.75"
+                      stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span class="ptz-key-cap"></span>
+                </span>
+              </button>
+
+              <!-- Líneas divisorias en X -->
+              <svg class="ptz-dial-x" viewBox="0 0 100 100" aria-hidden="true">
+                <line x1="0" y1="0" x2="100" y2="100" />
+                <line x1="100" y1="0" x2="0" y2="100" />
+              </svg>
+
+              <!-- Núcleo central con desplazamiento vectorial en tiempo real -->
+              <div class="ptz-dial-hub" aria-hidden="true">
+                <span class="ptz-dial-puck"
+                  [class.is-moving]="ptzKeys.has('w') || ptzKeys.has('a') || ptzKeys.has('s') || ptzKeys.has('d')"
+                  [style.transform]="ptzKnobTransform()"></span>
+              </div>
+            </div>
             }
-            <span class="ptz-hud-key-group" title="Z: Acercar (Zoom In) · X: Alejar (Zoom Out)">
-              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('z')">Z</kbd>
-              <kbd class="ptz-hud-key" [class.is-pressed]="activePtzKeys().has('x')">X</kbd>
-              <span class="ptz-hud-hint-text">Zoom</span>
-            </span>
-            <span class="ptz-hud-hint-text d-none d-md-inline">Clic der. Presets</span>
+
+            <!-- Cápsula horizontal de Zoom debajo del círculo (X / Z) -->
+            <div class="ptz-zoom-bar" role="group" aria-label="Zoom PTZ">
+              <button type="button" class="ptz-zoom-half" [class.is-pressed]="ptzKeys.has('x')" title="Alejar Zoom (X)"
+                aria-label="Alejar zoom (X)" [attr.aria-pressed]="ptzKeys.has('x')"
+                (pointerdown)="onPtzPadPointerDown('x', $event)" (pointerup)="onPtzPadPointerUp('x', $event)"
+                (pointercancel)="onPtzPadPointerUp('x', $event)" (pointerleave)="onPtzPadPointerUp('x', $event)">
+                <svg viewBox="0 0 16 16" class="ptz-zoom-icon" aria-hidden="true">
+                  <path d="M3.8 8h8.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                </svg>
+                <span class="ptz-key-cap"></span>
+              </button>
+              <span class="ptz-zoom-divider" aria-hidden="true"></span>
+              <button type="button" class="ptz-zoom-half" [class.is-pressed]="ptzKeys.has('z')" title="Acercar Zoom (Z)"
+                aria-label="Acercar zoom (Z)" [attr.aria-pressed]="ptzKeys.has('z')"
+                (pointerdown)="onPtzPadPointerDown('z', $event)" (pointerup)="onPtzPadPointerUp('z', $event)"
+                (pointercancel)="onPtzPadPointerUp('z', $event)" (pointerleave)="onPtzPadPointerUp('z', $event)">
+                <span class="ptz-key-cap"></span>
+                <svg viewBox="0 0 16 16" class="ptz-zoom-icon" aria-hidden="true">
+                  <path d="M8 3.8v8.4M3.8 8h8.4" fill="none" stroke="currentColor" stroke-width="1.7"
+                    stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
           </div>
           }
+
           @if (ptzFb) {
-          <div class="ptz-hud-feedback" [class.is-danger]="ptzFb.type === 'danger'"
+          <div class="ptz-hud-toast" [class.is-danger]="ptzFb.type === 'danger'"
             [class.is-success]="ptzFb.type === 'success'" role="status">
-            <span>{{ ptzFb.text }}</span>
+            <span class="ptz-hud-toast-text" [title]="ptzFb.text">{{ ptzFb.text }}</span>
           </div>
           }
         </div>
+        }
+
+        <!-- POPOVER CONTEXTUAL DE PRESETS PTZ DENTRO DEL LIENZO -->
+        @if (ptzPresetsMenu()?.host === 'canvas') {
+        <ng-container *ngTemplateOutlet="ptzPresetsPopoverTpl"></ng-container>
         }
 
       </div>
@@ -380,13 +465,47 @@
       @let displayImgEvent = getDisplayedEventForSlot(fslot);
       @let rawFslotTarget = displayImgEvent?.imgMinioObjectName || displayImgEvent?.urlImg;
       @let resolvedFslotImgUrl = rawFslotTarget ? (rawFslotTarget | mediaUrl | async) : null;
+      @let fsWebRtcState = webRtcStates()[fslot.id];
+      @let fsWebRtcError = webRtcErrors()[fslot.id];
+      @let showFsWebRtcError = !isSlotInPlaybackMode(fslot) && !isSlotPlayingLiveVideo(fslot) && fsWebRtcState === 'failed' && !!fsWebRtcError;
+
       @if (resolvedFslotImgUrl) {
       <img [src]="resolvedFslotImgUrl" (load)="onImageLoad($event)" (error)="onImageError($event)"
         [attr.data-src]="resolvedFslotImgUrl" [attr.data-minio-object]="displayImgEvent?.imgMinioObjectName"
         [attr.data-raw-src]="rawFslotTarget" class="w-100 h-100 object-fit-contain position-absolute top-0 start-0"
+        [class.slot-event-img-dimmed]="showFsWebRtcError"
         style="z-index: 4;" [class.feed-paused-grayscale]="isFeedPaused(fslot.camera.name)" alt="" draggable="false" />
-      } @else if (!isSlotPlayingLiveVideo(fslot)) {
-      @if (webRtcStates()[fslot.id] === 'connecting' || isLoadingEvents()) {
+      }
+
+      @if (showFsWebRtcError && fsWebRtcError) {
+      <div
+        class="webrtc-error-overlay webrtc-error-overlay--fullscreen"
+        [class.webrtc-error-overlay--over-photo]="!!resolvedFslotImgUrl"
+        [attr.data-webrtc-error-code]="fsWebRtcError.code"
+        [title]="fsWebRtcError.message"
+        role="alert"
+        (dblclick)="$event.stopPropagation()"
+        style="z-index: 7;">
+        <div class="webrtc-error-content">
+          <span class="icon-svg icon-warning webrtc-error-icon" aria-hidden="true"></span>
+          <span class="webrtc-error-title">{{ fsWebRtcError.title }}</span>
+          @if (fsWebRtcError.detail) {
+          <span class="webrtc-error-detail">{{ fsWebRtcError.detail }}</span>
+          }
+          @if (fsWebRtcError.retryable) {
+          <button
+            type="button"
+            class="webrtc-retry-btn"
+            (dblclick)="$event.stopPropagation()"
+            (click)="retryCameraStream(fslot, $event)">
+            <span class="icon-svg icon-refresh webrtc-retry-icon" aria-hidden="true"></span>
+            <span>Reintentar</span>
+          </button>
+          }
+        </div>
+      </div>
+      } @else if (!resolvedFslotImgUrl && !isSlotPlayingLiveVideo(fslot)) {
+      @if (fsWebRtcState === 'connecting' || isLoadingEvents()) {
       <div
         class="waiting-event-placeholder d-flex flex-column align-items-center justify-content-center text-white-50 position-absolute top-0 start-0 w-100 h-100"
         style="z-index: 3;">
@@ -412,6 +531,11 @@
       }
       }
       }
+
+      <!-- POPOVER CONTEXTUAL DE PRESETS PTZ EN PANTALLA COMPLETA -->
+      @if (ptzPresetsMenu()?.host === 'fullscreen') {
+      <ng-container *ngTemplateOutlet="ptzPresetsPopoverTpl"></ng-container>
+      }
     </div>
 
     <!-- Pie de Indicaciones -->
@@ -422,21 +546,110 @@
 </div>
 }
 
-<!-- =========================================================================
-     POPOVER CONTEXTUAL DE PRESETS PTZ (CLIC DERECHO EN CÁMARA)
-     ========================================================================= -->
-<app-ptz-presets-popover
-  [show]="!!ptzPresetsMenu()"
-  [camera]="ptzPresetsMenu()?.camera || null"
-  [x]="ptzPresetsMenu()?.x || 0"
-  [y]="ptzPresetsMenu()?.y || 0"
-  [presets]="ptzPresetsList()"
-  [clasePtz]="ptzPresetsClase()"
-  [isLoading]="ptzPresetsLoading()"
-  [errorMessage]="ptzPresetsError()"
-  [activePresetToken]="ptzSendingPresetToken()"
-  [feedbackMessage]="ptzPopoverFeedback()"
-  (selectPreset)="onSelectPtzPreset($event)"
-  (refresh)="refreshPtzPresetsMenu()"
-  (close)="closePtzPresetsMenu()">
-</app-ptz-presets-popover>
+<!-- Plantilla única del Popover Contextual de Presets PTZ (Lienzo / Fullscreen) -->
+<ng-template #ptzPresetsPopoverTpl>
+  @if (ptzPresetsMenu(); as menu) {
+  @let placement = ptzPopoverPlacement();
+  @let cam = menu.camera;
+  <div #ptzPresetsPopoverEl class="ptz-presets-popover shadow-lg" role="dialog" aria-modal="false"
+    [attr.aria-label]="'Presets PTZ de ' + cam.name" [style.left.px]="placement.left" [style.top.px]="placement.top"
+    [style.transformOrigin]="placement.transformOrigin" (mousedown)="$event.stopPropagation()"
+    (click)="$event.stopPropagation()" (contextmenu)="$event.preventDefault(); $event.stopPropagation()"
+    (wheel)="$event.stopPropagation()">
+
+    <!-- Cabecera -->
+    <div class="ptz-popover-header">
+      <div class="ptz-popover-title-wrap">
+        <div class="ptz-popover-icon-box" aria-hidden="true">
+          <span class="icon-svg icon-target" style="width: 14px; height: 14px;"></span>
+        </div>
+        <div class="ptz-popover-title-meta">
+          <div class="ptz-popover-cam-name" [title]="cam.name">{{ cam.name }}</div>
+          <div class="ptz-popover-subtitle">
+            <span>Presets PTZ</span>
+            @if (ptzPresetsClase(); as clase) {
+            <span class="ptz-clase-pill">{{ clase }}</span>
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="ptz-popover-header-actions">
+        <button type="button" class="ptz-icon-btn" (click)="refreshPtzPresetsMenu($event)"
+          [disabled]="ptzPresetsLoading()" title="Actualizar presets" aria-label="Actualizar presets">
+          <span class="icon-svg icon-refresh" [class.is-spinning]="ptzPresetsLoading()"
+            style="width: 13px; height: 13px;"></span>
+        </button>
+        <button type="button" class="ptz-icon-btn" (click)="closePtzPresetsMenu($event)" title="Cerrar (Esc)"
+          aria-label="Cerrar presets">
+          <span class="icon-svg icon-close-simple" style="width: 12px; height: 12px;"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Feedback de comando enviado / error -->
+    @if (ptzPopoverFeedback(); as fb) {
+    <div class="ptz-popover-feedback" [class.is-danger]="fb.type === 'danger'"
+      [class.is-success]="fb.type === 'success'" role="status">
+      <span class="icon-svg" [class.icon-warning]="fb.type === 'danger'" [class.icon-target]="fb.type === 'success'"
+        style="width: 12px; height: 12px; flex-shrink: 0;"></span>
+      <span class="ptz-popover-feedback-text" [title]="fb.text">{{ fb.text }}</span>
+    </div>
+    }
+
+    <!-- Cuerpo con cards de presets -->
+    <div class="ptz-popover-body custom-scrollbar">
+      @if (ptzPresetsLoading()) {
+      <div class="ptz-popover-state">
+        <span class="spinner-border spinner-border-sm text-secondary" role="status" aria-hidden="true"></span>
+        <span>Cargando presets...</span>
+      </div>
+      } @else if (ptzPresetsError(); as errMsg) {
+      <div class="ptz-popover-state is-error">
+        <span class="icon-svg icon-warning" style="width: 18px; height: 18px;"></span>
+        <span>{{ errMsg }}</span>
+        <button type="button" class="ptz-retry-btn" (click)="refreshPtzPresetsMenu($event)">
+          Reintentar
+        </button>
+      </div>
+      } @else if (isPtzPopoverDisabled() && ptzPresetsList().length === 0) {
+      <div class="ptz-popover-state">
+        <span class="icon-svg icon-warning" style="width: 18px; height: 18px;"></span>
+        <span>El control PTZ está desactivado en esta cámara.</span>
+      </div>
+      } @else if (ptzPresetsList().length === 0) {
+      <div class="ptz-popover-state">
+        <span class="icon-svg icon-target opacity-50" style="width: 18px; height: 18px;"></span>
+        <span>Sin presets configurados en esta cámara.</span>
+      </div>
+      } @else {
+      <div class="ptz-presets-list" role="listbox" [attr.aria-label]="'Lista de presets de ' + cam.name">
+        @for (preset of ptzPresetsList(); track preset.token + ':' + $index) {
+        @let isSending = ptzSendingPresetToken() === preset.token;
+        <button type="button" class="ptz-preset-card" [class.is-sending]="isSending" [disabled]="isSending"
+          (click)="onPtzPresetCardClick(preset, $event)">
+          <div class="ptz-preset-card-left">
+            <span class="ptz-preset-dot" aria-hidden="true"></span>
+            <div class="ptz-preset-text">
+              <span class="ptz-preset-name" [title]="preset.name || ('Preset ' + preset.token)">
+                {{ preset.name || ('Preset ' + preset.token) }}
+              </span>
+              <span class="ptz-preset-token font-monospace" [title]="'Token #' + preset.token">Token #{{ preset.token
+                }}</span>
+            </div>
+          </div>
+          <div class="ptz-preset-card-right">
+            @if (isSending) {
+            <span class="spinner-border spinner-border-sm text-secondary" role="status" aria-hidden="true"></span>
+            } @else {
+            <span class="icon-svg icon-chevron-right" style="width: 11px; height: 11px;"></span>
+            }
+          </div>
+        </button>
+        }
+      </div>
+      }
+    </div>
+  </div>
+  }
+</ng-template>

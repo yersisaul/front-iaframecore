@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PTZ_HOLD_THRESHOLD_MS,
   PtzControlKey,
+  computeCursorAnchoredPosition,
   computePtzVector,
   createPtzKeyboardController,
   isPtzKeyAllowedForMode,
@@ -115,6 +116,47 @@ describe('monitoreo-ptz.util', () => {
     expect(onStop).toHaveBeenCalledWith('cam-1');
     expect(ctrl.getActiveKeys().size).toBe(0);
     expect(activeSnapshots[activeSnapshots.length - 1]).toEqual([]);
+  });
+
+  it('posiciona el popover de presets pegado al cursor y voltea cuando está cerca de los bordes del lienzo', () => {
+    expect(computeCursorAnchoredPosition({
+      x: 300,
+      y: 250,
+      width: 256,
+      height: 150,
+      viewportWidth: 1280,
+      viewportHeight: 800
+    })).toEqual({
+      left: 306,
+      top: 256,
+      transformOrigin: 'top left'
+    });
+
+    expect(computeCursorAnchoredPosition({
+      x: 400,
+      y: 740,
+      width: 256,
+      height: 140,
+      viewportWidth: 1280,
+      viewportHeight: 800
+    })).toEqual({
+      left: 406,
+      top: 594,
+      transformOrigin: 'bottom left'
+    });
+
+    expect(computeCursorAnchoredPosition({
+      x: 760,
+      y: 480,
+      width: 256,
+      height: 160,
+      viewportWidth: 800,
+      viewportHeight: 520
+    })).toEqual({
+      left: 760 - 256 - 6,
+      top: 480 - 160 - 6,
+      transformOrigin: 'bottom right'
+    });
   });
 });
 

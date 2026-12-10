@@ -888,28 +888,93 @@ describe('WebsocketService Handlers', () => {
     expect(hostServiceSpy.loadReliabilityHosts).toHaveBeenCalledTimes(2);
   });
 
-  it('should reference-count webrtc_start and webrtc_stop across multiple consumers', () => {
-    service.sendWebRtcStart('cam-1', 'fp-1');
-    service.sendWebRtcStart('cam-1', 'fp-1');
+  it('should send webrtc_start with request_id and reference-count webrtc_stop across multiple consumers', () => {
+    const req1 = service.sendWebRtcStart('cam-1', 'fp-1');
+    const req2 = service.sendWebRtcStart('cam-1', { incrementRef: false });
 
-    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(1);
-    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledWith({
+    expect(req1).toBeTruthy();
+    expect(req2).toBeTruthy();
+    expect(req2).not.toBe(req1);
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(2);
+    expect(websocketConnectionServiceSpy.send).toHaveBeenNthCalledWith(1, {
       action: 'webrtc_start',
-      body: { camera_id: 'cam-1', fingerprint_host: 'fp-1' }
+      body: { camera_id: 'cam-1', request_id: req1 }
+    });
+    expect(websocketConnectionServiceSpy.send).toHaveBeenNthCalledWith(2, {
+      action: 'webrtc_start',
+      body: { camera_id: 'cam-1', request_id: req2 }
     });
     expect(service.isWebRtcActive('cam-1')).toBe(true);
 
+    // Segundo consumidor incrementa refCount
+    service.sendWebRtcStart('cam-1', { incrementRef: true });
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(3);
+
+    // Al salir el primer consumidor no emite webrtc_stop todavía
     service.sendWebRtcStop('cam-1', 'fp-1');
-    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(1);
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(3);
     expect(service.isWebRtcActive('cam-1')).toBe(true);
 
+    // Al salir el último consumidor sí emite webrtc_stop sin fingerprint_host
     service.sendWebRtcStop('cam-1', 'fp-1');
-    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(2);
+    expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(4);
     expect(websocketConnectionServiceSpy.send).toHaveBeenLastCalledWith({
       action: 'webrtc_stop',
-      body: { camera_id: 'cam-1', fingerprint_host: 'fp-1' }
+      body: { camera_id: 'cam-1' }
     });
     expect(service.isWebRtcActive('cam-1')).toBe(false);
+  });
+
+  it('should emit normalized webrtcResult$ events including request_id null reconnect broadcasts', () => {
+    const received: any[] = [];
+    const sub = service.webrtcResult$.subscribe(r => received.push(r));
+
+    websocketConnectionServiceSpy.messages$.next({
+      action: 'webrtc_result',
+      body: {
+        camera_id: 'cam-1',
+        request_id: 'rtc-1',
+        user_id: '42',
+        ok: true,
+        codigo: 'conectado',
+        fingerprint_host: 'HOST-1'
+      }
+    });
+
+    websocketConnectionServiceSpy.messages$.next({
+      action: 'webrtc_result',
+      body: {
+        camera_id: 'cam-1',
+        request_id: null,
+        ok: false,
+        codigo: 'tiempo_agotado',
+        error: 'Timeout ffmpeg',
+        fingerprint_host: 'HOST-1'
+      }
+    });
+
+    expect(received).toEqual([
+      {
+        camera_id: 'cam-1',
+        request_id: 'rtc-1',
+        user_id: '42',
+        ok: true,
+        codigo: 'conectado',
+        error: undefined,
+        fingerprint_host: 'HOST-1'
+      },
+      {
+        camera_id: 'cam-1',
+        request_id: null,
+        user_id: undefined,
+        ok: false,
+        codigo: 'tiempo_agotado',
+        error: 'Timeout ffmpeg',
+        fingerprint_host: 'HOST-1'
+      }
+    ]);
+
+    sub.unsubscribe();
   });
 
   it('should send ptz_move, ptz_stop and ptz_goto_preset with clamped values and emit ptz_result', () => {
@@ -978,19 +1043,20 @@ describe('WebsocketService Handlers', () => {
     sub.unsubscribe();
   });
 
-  it('should re-emit webrtc_start on socket open/reconnect only for streams still active', () => {
+  it('should re-emit webrtc_start with a fresh request_id on socket open/reconnect only for streams still active', () => {
     websocketConnectionServiceSpy.send.mockReturnValueOnce(false).mockReturnValue(true);
 
-    service.sendWebRtcStart('cam-reconnect-1', 'fp-99');
+    const firstReq = service.sendWebRtcStart('cam-reconnect-1', 'fp-99');
     expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(1);
 
-    // Al abrirse/reconectarse el WebSocket vuelve a emitir webrtc_start
+    // Al abrirse/reconectarse el WebSocket vuelve a emitir webrtc_start con un nuevo request_id
     websocketConnectionServiceSpy.connected$.next();
     expect(websocketConnectionServiceSpy.send).toHaveBeenCalledTimes(2);
-    expect(websocketConnectionServiceSpy.send).toHaveBeenLastCalledWith({
-      action: 'webrtc_start',
-      body: { camera_id: 'cam-reconnect-1', fingerprint_host: 'fp-99' }
-    });
+    const lastCall = websocketConnectionServiceSpy.send.mock.lastCall?.[0];
+    expect(lastCall.action).toBe('webrtc_start');
+    expect(lastCall.body.camera_id).toBe('cam-reconnect-1');
+    expect(lastCall.body.request_id).toBeTruthy();
+    expect(lastCall.body.request_id).not.toBe(firstReq);
 
     // Tras detenerla, una nueva reconexión ya no vuelve a emitir webrtc_start
     service.sendWebRtcStop('cam-reconnect-1', 'fp-99');

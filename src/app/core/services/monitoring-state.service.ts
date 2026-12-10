@@ -1,9 +1,21 @@
 import { Injectable, inject, signal, computed, Injector, afterNextRender } from '@angular/core';
 import { Subject, Subscription, timer } from 'rxjs';
-import { findAllSlotVideoElements } from '../utils/browser-media.util';
+import { findAllSlotVideoElements, findSlotVideoElement } from '../utils/browser-media.util';
 import { LoggerService } from '../../core/services/logger.service';
 import { Router } from '@angular/router';
 import { Camera } from '../domain/entities/camera.models';
+import {
+  WEBRTC_CLIENT_RESULT_TIMEOUT_MS,
+  WEBRTC_FIRST_FRAME_TIMEOUT_MS,
+  WEBRTC_ICE_DISCONNECTED_TIMEOUT_MS,
+  WebRtcResultBody,
+  WebRtcResultCode,
+  WebRtcSlotError,
+  createWebRtcRequestId,
+  resolveWebRtcSlotError
+} from '../domain/entities/webrtc.models';
+import { getCameraEffectiveStatus } from '../utils/camera-status.utils';
+import { CameraService } from './camera.service';
 import { WebRtcService, WebRtcDebugInfo } from './webrtc.service';
 import { WebsocketService } from './websocket.service';
 import { WebsocketConnectionService } from './websocket-connection.service';
@@ -41,6 +53,7 @@ export class MonitoringStateService {
   private wsConnectionService = inject(WebsocketConnectionService);
   private eventRepository = inject(IEventRepository);
   private router = inject(Router);
+  private readonly cameraService = inject(CameraService, { optional: true });
 
   // --- Grid & Canvas Signals (Persisten a través de rutas) ---
   readonly rows = signal<number>(1);
@@ -86,9 +99,11 @@ export class MonitoringStateService {
   private pulseRestartPending = false;
 
   constructor() {
-    // Escuchar eventos en tiempo real recibidos por WebSocket
+    // Escuchar eventos y reconexión de nodos recibidos por WebSocket
     this.wsConnectionService.messages$.subscribe(msg => {
-      if (msg && msg.action === 'nuevo_evento') {
+      if (!msg?.action) return;
+
+      if (msg.action === 'nuevo_evento') {
         const docId = msg.body?.doc_id || msg.doc_id;
         if (!docId) return;
 
@@ -100,7 +115,22 @@ export class MonitoringStateService {
             this.logger.error('[MonitoringStateService] Error al obtener detalle del evento:', err);
           }
         });
+      } else if (msg.action === 'host_connected') {
+        const fingerprint = String(msg.body?.fingerprint || msg.fingerprint || '').trim();
+        if (fingerprint) {
+          this.retrySlotsWaitingForHostReconnect(fingerprint);
+        }
       }
+    });
+
+    // Orquestar apertura de MediaMTX y errores en función de `webrtc_result`
+    this.websocketService.webrtcResult$?.subscribe(result => {
+      this.handleWebRtcResult(result);
+    });
+
+    // Actualizar request_id pendientes cuando el WebSocket reconecta y re-emite webrtc_start
+    this.websocketService.webRtcResync$?.subscribe(({ cameraId, requestId }) => {
+      this.handleWebRtcResync(cameraId, requestId);
     });
   }
 
@@ -187,7 +217,14 @@ export class MonitoringStateService {
   readonly activeGridCamerasMap = new Map<string, { cameraId: string; hostFingerprint: string }>();
   readonly mediaStreamsMap = new Map<string, MediaStream>();
   private readonly activeStartAttempts = new Map<string, symbol>();
+  private readonly activeStartAbortControllers = new Map<string, AbortController>();
+  private readonly pendingWebRtcRequests = new Map<
+    string,
+    { requestId: string; cameraId: string; timeoutId: ReturnType<typeof setTimeout> }
+  >();
+  private readonly frameWatchdogs = new Map<string, ReturnType<typeof setTimeout>>();
   readonly webRtcStates = signal<Record<string, 'connecting' | 'connected' | 'failed'>>({});
+  readonly webRtcErrors = signal<Record<string, WebRtcSlotError>>({});
   readonly webRtcDebugInfo = signal<Record<string, WebRtcDebugInfo>>({});
   // Signal para registrar qué slots están reproduciendo video real con frames decodificados
   readonly livePlayingSlots = signal<Record<string, boolean>>({});
@@ -333,7 +370,278 @@ export class MonitoringStateService {
   }
 
   /**
-   * Inicia el stream WebRTC para un slot específico y asocia opcionalmente un videoElement
+   * Solicita por WebSocket iniciar la transmisión de un slot y espera `webrtc_result` antes de conectar MediaMTX.
+   */
+  requestSlotStream(slot: GridSlot, options?: { isRetry?: boolean; incrementRef?: boolean }): void {
+    if (!slot?.camera?.id || this.isMonitoringPaused()) return;
+
+    const camId = slot.camera.id;
+    const hostFp = slot.camera.hostFingerprint || '';
+    const connKey = `${slot.id}_${camId}`;
+
+    this.clearPendingWebRtcRequest(slot.id);
+    this.clearFrameWatchdog(slot.id);
+    this.abortStartAttempt(connKey);
+    this.closeActivePeerForSlot(slot.id, connKey);
+    this.clearSlotWebRtcError(slot.id);
+    this.setSlotVideoPlaying(slot.id, false);
+    this.webRtcStates.update(prev => ({ ...prev, [slot.id]: 'connecting' }));
+    this.activeGridCamerasMap.set(camId, { cameraId: camId, hostFingerprint: hostFp });
+
+    const requestId = createWebRtcRequestId('rtc');
+    this.registerPendingWebRtcRequest(slot.id, camId, requestId);
+
+    const incrementRef = options?.incrementRef ?? !options?.isRetry;
+    this.websocketService.sendWebRtcStart(camId, { requestId, incrementRef });
+  }
+
+  /** Reintenta manualmente la transmisión de un slot (botón «Reintentar» o refresco de un slot en error). */
+  retryCameraStream(slot: GridSlot): void {
+    if (!slot?.camera?.id || this.isMonitoringPaused()) return;
+    this.requestSlotStream(slot, { isRetry: true, incrementRef: false });
+  }
+
+  /** Cancela cualquier petición `webrtc_start` pendiente para las cámaras indicadas. */
+  clearPendingRequestsForCamera(cameraId: string): void {
+    if (!cameraId) return;
+    for (const [slotId, pending] of Array.from(this.pendingWebRtcRequests.entries())) {
+      if (pending.cameraId === cameraId) {
+        clearTimeout(pending.timeoutId);
+        this.pendingWebRtcRequests.delete(slotId);
+      }
+    }
+  }
+
+  private registerPendingWebRtcRequest(slotId: string, cameraId: string, requestId: string): void {
+    this.clearPendingWebRtcRequest(slotId);
+    const timeoutId = setTimeout(() => {
+      const current = this.pendingWebRtcRequests.get(slotId);
+      if (!current || current.requestId !== requestId) return;
+      this.pendingWebRtcRequests.delete(slotId);
+      this.markSlotWebRtcFailed(
+        slotId,
+        resolveWebRtcSlotError({
+          codigo: 'sin_respuesta_host',
+          error: 'No se recibió respuesta del servidor de vídeo. Verifica tu conexión.'
+        })
+      );
+    }, WEBRTC_CLIENT_RESULT_TIMEOUT_MS);
+
+    this.pendingWebRtcRequests.set(slotId, { requestId, cameraId, timeoutId });
+  }
+
+  private clearPendingWebRtcRequest(slotId: string): void {
+    const pending = this.pendingWebRtcRequests.get(slotId);
+    if (pending) {
+      clearTimeout(pending.timeoutId);
+      this.pendingWebRtcRequests.delete(slotId);
+    }
+  }
+
+  private clearAllPendingWebRtcRequests(): void {
+    for (const pending of this.pendingWebRtcRequests.values()) {
+      clearTimeout(pending.timeoutId);
+    }
+    this.pendingWebRtcRequests.clear();
+  }
+
+  private hasDecodedVideoFrames(slotId: string): boolean {
+    if (this.isSlotVideoPlaying(slotId)) return true;
+    return findAllSlotVideoElements(slotId).some(v => v.videoWidth > 0 && v.videoHeight > 0);
+  }
+
+  private resolveNoFramesErrorCode(slot: GridSlot): WebRtcResultCode {
+    const cam = slot.camera;
+    if (!cam) return 'sin_fotogramas';
+    const liveCam = this.cameraService?.cameras().find(c => c.id === cam.id) ?? cam;
+    const status = getCameraEffectiveStatus(liveCam);
+    if (status === 'Recovering') return 'camara_recuperando';
+    if (status === 'Offline' || status === 'Pending') return 'sin_senal';
+    return 'sin_fotogramas';
+  }
+
+  private startFrameWatchdog(slot: GridSlot, connKey: string, pc: RTCPeerConnection, timeoutMs: number): void {
+    this.clearFrameWatchdog(slot.id);
+    if (this.hasDecodedVideoFrames(slot.id)) {
+      this.setSlotVideoPlaying(slot.id, true);
+      return;
+    }
+
+    const timeoutId = setTimeout(() => {
+      this.frameWatchdogs.delete(slot.id);
+      if (this.activeWebRtcConnections.get(connKey) !== pc) return;
+
+      if (this.hasDecodedVideoFrames(slot.id)) {
+        this.setSlotVideoPlaying(slot.id, true);
+        return;
+      }
+
+      const codigo = this.resolveNoFramesErrorCode(slot);
+      this.logger.warn(
+        `[MonitoringStateService] Watchdog sin fotogramas para slot ${slot.id} (cámara ${slot.camera?.id}) tras ${timeoutMs}ms -> ${codigo}`
+      );
+      this.handleSlotWebRtcFailure(slot.id, connKey, pc, resolveWebRtcSlotError({ codigo }));
+    }, timeoutMs);
+
+    this.frameWatchdogs.set(slot.id, timeoutId);
+  }
+
+  private clearFrameWatchdog(slotId: string): void {
+    const timeoutId = this.frameWatchdogs.get(slotId);
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      this.frameWatchdogs.delete(slotId);
+    }
+  }
+
+  private clearAllFrameWatchdogs(): void {
+    for (const timeoutId of this.frameWatchdogs.values()) {
+      clearTimeout(timeoutId);
+    }
+    this.frameWatchdogs.clear();
+  }
+
+  private abortStartAttempt(connKey: string): void {
+    this.activeStartAttempts.delete(connKey);
+    const controller = this.activeStartAbortControllers.get(connKey);
+    if (controller) {
+      controller.abort();
+      this.activeStartAbortControllers.delete(connKey);
+    }
+  }
+
+  private abortAllStartAttempts(): void {
+    this.activeStartAttempts.clear();
+    for (const controller of this.activeStartAbortControllers.values()) {
+      controller.abort();
+    }
+    this.activeStartAbortControllers.clear();
+  }
+
+  private closeActivePeerForSlot(slotId: string, connKey: string): void {
+    const pc = this.activeWebRtcConnections.get(connKey);
+    if (pc) {
+      this.webRtcService.stopStream(pc);
+      this.activeWebRtcConnections.delete(connKey);
+    }
+    this.mediaStreamsMap.delete(slotId);
+    findAllSlotVideoElements(slotId).forEach(video => {
+      video.srcObject = null;
+    });
+  }
+
+  private clearSlotWebRtcError(slotId: string): void {
+    this.webRtcErrors.update(prev => {
+      if (!(slotId in prev)) return prev;
+      const next = { ...prev };
+      delete next[slotId];
+      return next;
+    });
+  }
+
+  private markSlotWebRtcFailed(slotId: string, error: WebRtcSlotError): void {
+    this.setSlotVideoPlaying(slotId, false);
+    this.webRtcStates.update(prev => ({ ...prev, [slotId]: 'failed' }));
+    this.webRtcErrors.update(prev => ({ ...prev, [slotId]: error }));
+  }
+
+  private isPeerConnectionHealthy(connKey: string): boolean {
+    const pc = this.activeWebRtcConnections.get(connKey);
+    if (!pc) return false;
+    return (
+      pc.connectionState !== 'failed' &&
+      pc.connectionState !== 'closed' &&
+      pc.iceConnectionState !== 'failed'
+    );
+  }
+
+  private handleWebRtcResult(result: WebRtcResultBody): void {
+    if (!result?.camera_id || this.isMonitoringPaused()) return;
+
+    const matchingSlots = this.occupiedSlots().filter(s => s.camera?.id === result.camera_id);
+    if (matchingSlots.length === 0) return;
+
+    for (const slot of matchingSlots) {
+      const connKey = `${slot.id}_${result.camera_id}`;
+      const pending = this.pendingWebRtcRequests.get(slot.id);
+      const currentState = this.webRtcStates()[slot.id];
+      const isHealthy = currentState === 'connected' && this.isPeerConnectionHealthy(connKey);
+
+      if (result.ok) {
+        const matchesPending =
+          !!pending && (result.request_id === null || pending.requestId === result.request_id);
+        const isHostReconnectPush = result.request_id === null;
+        const canAdoptBroadcast = !pending && !isHealthy;
+
+        if (!matchesPending && !isHostReconnectPush && !canAdoptBroadcast) {
+          continue;
+        }
+
+        this.clearPendingWebRtcRequest(slot.id);
+        this.clearSlotWebRtcError(slot.id);
+
+        if (isHealthy) {
+          this.attachStreamToSlotVideos(slot.id);
+          continue;
+        }
+
+        this.closeActivePeerForSlot(slot.id, connKey);
+        void this.startWebRtcStreamByKey(slot, connKey, findSlotVideoElement(slot.id));
+      } else {
+        const matchesPending =
+          !!pending && (result.request_id === null || pending.requestId === result.request_id);
+        const isHostWideDrop = result.request_id === null && !isHealthy;
+
+        if (!matchesPending && !isHostWideDrop) {
+          continue;
+        }
+
+        if (result.codigo === 'parametro_invalido') {
+          this.logger.error(`[MonitoringStateService] parametro_invalido en webrtc_result para cámara ${result.camera_id}:`, result);
+        }
+
+        this.clearPendingWebRtcRequest(slot.id);
+        this.abortStartAttempt(connKey);
+        this.closeActivePeerForSlot(slot.id, connKey);
+        this.markSlotWebRtcFailed(slot.id, resolveWebRtcSlotError(result));
+      }
+    }
+  }
+
+  private handleWebRtcResync(cameraId: string, requestId: string): void {
+    if (!cameraId || !requestId || this.isMonitoringPaused()) return;
+
+    const matchingSlots = this.occupiedSlots().filter(s => s.camera?.id === cameraId);
+    for (const slot of matchingSlots) {
+      const connKey = `${slot.id}_${cameraId}`;
+      const currentState = this.webRtcStates()[slot.id];
+      const isHealthy = currentState === 'connected' && this.isPeerConnectionHealthy(connKey);
+      const currentError = this.webRtcErrors()[slot.id];
+      if (!isHealthy && (currentState === 'connecting' || currentError?.awaitsHostReconnect || this.pendingWebRtcRequests.has(slot.id))) {
+        this.clearSlotWebRtcError(slot.id);
+        this.webRtcStates.update(prev => ({ ...prev, [slot.id]: 'connecting' }));
+        this.registerPendingWebRtcRequest(slot.id, cameraId, requestId);
+      }
+    }
+  }
+
+  private retrySlotsWaitingForHostReconnect(hostFingerprint: string): void {
+    if (this.isMonitoringPaused()) return;
+    const errors = this.webRtcErrors();
+    for (const slot of this.occupiedSlots()) {
+      const cam = slot.camera;
+      if (!cam?.id) continue;
+      if (this.webRtcStates()[slot.id] !== 'failed') continue;
+      const err = errors[slot.id];
+      if (!err?.awaitsHostReconnect) continue;
+      if (cam.hostFingerprint && cam.hostFingerprint !== hostFingerprint) continue;
+      this.retryCameraStream(slot);
+    }
+  }
+
+  /**
+   * Conecta el flujo MediaMTX WHEP para un slot específico una vez confirmado `webrtc_result` (`ok: true`)
+   * y asocia opcionalmente un `<video>` del DOM.
    */
   async startWebRtcStreamByKey(slot: GridSlot, connKey: string, videoEl?: HTMLVideoElement | null): Promise<void> {
     if (!slot.camera) return;
@@ -355,9 +663,12 @@ export class MonitoringStateService {
     }
 
     const attemptToken = Symbol('webrtc-start');
+    const abortController = new AbortController();
     this.activeStartAttempts.set(connKey, attemptToken);
+    this.activeStartAbortControllers.set(connKey, abortController);
 
     try {
+      this.clearSlotWebRtcError(slot.id);
       this.webRtcStates.update(prev => ({ ...prev, [slot.id]: 'connecting' }));
 
       const pc = await this.webRtcService.startStream(
@@ -367,7 +678,8 @@ export class MonitoringStateService {
           if (this.activeStartAttempts.get(connKey) !== attemptToken) return;
           this.mediaStreamsMap.set(slot.id, stream);
           this.attachStreamToSlotVideos(slot.id, stream);
-        }
+        },
+        { signal: abortController.signal }
       );
 
       // Si el slot fue detenido, removido o reemplazado mientras negociaba WHEP, cerrar la conexión sobrante
@@ -376,8 +688,12 @@ export class MonitoringStateService {
         return;
       }
 
+      this.activeStartAttempts.delete(connKey);
+      this.activeStartAbortControllers.delete(connKey);
       this.activeWebRtcConnections.set(connKey, pc);
+      this.clearSlotWebRtcError(slot.id);
       this.webRtcStates.update(prev => ({ ...prev, [slot.id]: 'connected' }));
+      this.startFrameWatchdog(slot, connKey, pc, WEBRTC_FIRST_FRAME_TIMEOUT_MS);
 
       if ((pc as any)._streamDebugInfo) {
         this.webRtcDebugInfo.update(prev => ({ ...prev, [slot.id]: (pc as any)._streamDebugInfo }));
@@ -396,8 +712,13 @@ export class MonitoringStateService {
           this.handleSlotWebRtcFailure(slot.id, connKey, pc);
         } else if (pc.iceConnectionState === 'disconnected') {
           this.setSlotVideoPlaying(slot.id, false);
+          this.startFrameWatchdog(slot, connKey, pc, WEBRTC_ICE_DISCONNECTED_TIMEOUT_MS);
         } else if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+          this.clearSlotWebRtcError(slot.id);
           this.webRtcStates.update(prev => ({ ...prev, [slot.id]: 'connected' }));
+          if (this.hasDecodedVideoFrames(slot.id)) {
+            this.clearFrameWatchdog(slot.id);
+          }
         }
       };
 
@@ -407,29 +728,50 @@ export class MonitoringStateService {
           this.handleSlotWebRtcFailure(slot.id, connKey, pc);
         }
       };
-    } catch (error) {
+    } catch (error: any) {
       if (this.activeStartAttempts.get(connKey) !== attemptToken) {
         return;
       }
       this.activeStartAttempts.delete(connKey);
+      this.activeStartAbortControllers.delete(connKey);
+      if (error?.name === 'AbortError') {
+        return;
+      }
       this.logger.error(`[MonitoringStateService] Error al iniciar stream WebRTC para cámara ${slot.camera.id}:`, error);
-      this.setSlotVideoPlaying(slot.id, false);
-      this.webRtcStates.update(prev => ({ ...prev, [slot.id]: 'failed' }));
+      this.markSlotWebRtcFailed(
+        slot.id,
+        resolveWebRtcSlotError({
+          codigo: 'media_error',
+          error: typeof error?.message === 'string' ? error.message : undefined
+        })
+      );
     }
   }
 
-  private handleSlotWebRtcFailure(slotId: string, connKey: string, pc: RTCPeerConnection): void {
-    this.activeStartAttempts.delete(connKey);
+  private handleSlotWebRtcFailure(
+    slotId: string,
+    connKey: string,
+    pc: RTCPeerConnection,
+    customError?: WebRtcSlotError
+  ): void {
+    this.clearFrameWatchdog(slotId);
+    this.abortStartAttempt(connKey);
     if (this.activeWebRtcConnections.get(connKey) === pc) {
       this.activeWebRtcConnections.delete(connKey);
     }
     this.webRtcService.stopStream(pc);
     this.mediaStreamsMap.delete(slotId);
-    this.setSlotVideoPlaying(slotId, false);
     findAllSlotVideoElements(slotId).forEach(video => {
       video.srcObject = null;
     });
-    this.webRtcStates.update(prev => ({ ...prev, [slotId]: 'failed' }));
+    this.markSlotWebRtcFailed(
+      slotId,
+      customError ??
+        resolveWebRtcSlotError({
+          codigo: 'media_error',
+          error: 'Se perdió la conexión de vídeo en tiempo real con MediaMTX.'
+        })
+    );
   }
 
   /**
@@ -437,6 +779,9 @@ export class MonitoringStateService {
    */
   setSlotVideoPlaying(slotId: string, isPlaying: boolean): void {
     if (!slotId) return;
+    if (isPlaying) {
+      this.clearFrameWatchdog(slotId);
+    }
     this.livePlayingSlots.update(prev => {
       if (prev[slotId] === isPlaying) return prev;
       this.logger.debug(`%c[WebRTC Slot ${slotId}] Transición de video en vivo -> ${isPlaying ? '🟢 ACTIVO (Frames decodificados)' : '⏸️ INACTIVO / BUFFERING'}`, isPlaying ? 'color: #2ed573; font-weight: bold;' : 'color: #ffa502;');
@@ -472,7 +817,7 @@ export class MonitoringStateService {
    * Detiene una conexión WebRTC por clave de conexión
    */
   stopWebRtcStreamByKey(connKey: string): void {
-    this.activeStartAttempts.delete(connKey);
+    this.abortStartAttempt(connKey);
 
     const pc = this.activeWebRtcConnections.get(connKey);
     if (pc) {
@@ -482,6 +827,8 @@ export class MonitoringStateService {
 
     const separatorIdx = connKey.lastIndexOf('_');
     const slotId = separatorIdx !== -1 ? connKey.slice(0, separatorIdx) : connKey;
+    this.clearPendingWebRtcRequest(slotId);
+    this.clearFrameWatchdog(slotId);
     this.mediaStreamsMap.delete(slotId);
     this.setSlotVideoPlaying(slotId, false);
 
@@ -494,6 +841,7 @@ export class MonitoringStateService {
       delete next[slotId];
       return next;
     });
+    this.clearSlotWebRtcError(slotId);
 
     this.webRtcDebugInfo.update(prev => {
       const next = { ...prev };
@@ -544,12 +892,19 @@ export class MonitoringStateService {
     }
     this.isPipMinimized.set(true);
 
+    this.clearAllPendingWebRtcRequests();
+    this.clearAllFrameWatchdogs();
+    this.abortAllStartAttempts();
+
     // 1. Emitir webrtc_stop por WebSocket para todas las cámaras del lienzo
-    for (const [camId, info] of this.activeGridCamerasMap.entries()) {
-      this.websocketService.sendWebRtcStop(info.cameraId, info.hostFingerprint);
+    for (const info of this.activeGridCamerasMap.values()) {
+      this.websocketService.sendWebRtcStop(info.cameraId);
     }
 
-    // 2. Cerrar todas las peer connections activas
+    // 2. Cerrar todas las peer connections activas y limpiar errores/estados de los slots
+    for (const slot of this.occupiedSlots()) {
+      this.stopWebRtcStreamByKey(`${slot.id}_${slot.camera!.id}`);
+    }
     for (const connKey of Array.from(this.activeWebRtcConnections.keys())) {
       this.stopWebRtcStreamByKey(connKey);
     }
@@ -567,24 +922,16 @@ export class MonitoringStateService {
     this.isPipInactivityPaused.set(false);
     this.isPipMinimized.set(false);
 
-    const currentSlots = this.gridSlots();
-    const occupied = currentSlots.filter(s => s.camera !== null);
+    const occupied = this.occupiedSlots();
+    const seenCameraIds = new Set<string>();
 
-    // 1. Sincronizar WebSocket webrtc_start
     for (const slot of occupied) {
-      if (slot.camera && slot.camera.id) {
-        const camId = slot.camera.id;
-        const hostFp = slot.camera.hostFingerprint || '';
-        this.activeGridCamerasMap.set(camId, { cameraId: camId, hostFingerprint: hostFp });
-        this.websocketService.sendWebRtcStart(camId, hostFp);
+      if (slot.camera?.id) {
+        const isFirstForCamera = !seenCameraIds.has(slot.camera.id);
+        seenCameraIds.add(slot.camera.id);
+        this.requestSlotStream(slot, { incrementRef: isFirstForCamera });
       }
     }
-
-    // 2. Iniciar streams WebRTC
-    occupied.forEach(s => {
-      const connKey = `${s.id}_${s.camera!.id}`;
-      this.startWebRtcStreamByKey(s, connKey);
-    });
   }
 
   /**
@@ -601,16 +948,25 @@ export class MonitoringStateService {
     // Al reabrirlo vuelve a ubicarse junto a la columna flotante
     this.isPipPositionUserSet.set(false);
 
+    this.clearAllPendingWebRtcRequests();
+    this.clearAllFrameWatchdogs();
+    this.abortAllStartAttempts();
+
     // 1. Emitir webrtc_stop por WebSocket para todas las cámaras activas
-    for (const [camId, info] of this.activeGridCamerasMap.entries()) {
-      this.websocketService.sendWebRtcStop(info.cameraId, info.hostFingerprint);
+    for (const info of this.activeGridCamerasMap.values()) {
+      this.websocketService.sendWebRtcStop(info.cameraId);
     }
     this.activeGridCamerasMap.clear();
 
-    // 2. Cerrar todas las conexiones activas
+    // 2. Cerrar todas las conexiones activas y limpiar estado de slots
+    for (const slot of this.occupiedSlots()) {
+      this.stopWebRtcStreamByKey(`${slot.id}_${slot.camera!.id}`);
+    }
     for (const connKey of Array.from(this.activeWebRtcConnections.keys())) {
       this.stopWebRtcStreamByKey(connKey);
     }
+    this.webRtcStates.set({});
+    this.webRtcErrors.set({});
 
     // 3. Restablecer la cuadrícula y lienzo a su estado inicial limpio
     this.gridSlots.set([
@@ -649,18 +1005,15 @@ export class MonitoringStateService {
         ? 'slot-1-1'
         : `slot-cam-${camera.id.slice(0, 8)}-${Date.now().toString(36)}`;
 
-      const nextOccupied: GridSlot[] = [
-        ...currentOccupied,
-        { id: slotId, camera, col: 1, row: 1, spanX: 1, spanY: 1 }
-      ];
+      const newSlot: GridSlot = { id: slotId, camera, col: 1, row: 1, spanX: 1, spanY: 1 };
+      const nextOccupied: GridSlot[] = [...currentOccupied, newSlot];
       this.applyPackedMonitoringSlots(nextOccupied);
 
       if (this.isMonitoringPaused()) {
         this.resumeAllStreams();
       } else {
-        const hostFp = camera.hostFingerprint || '';
-        this.activeGridCamerasMap.set(camera.id, { cameraId: camera.id, hostFingerprint: hostFp });
-        this.websocketService.sendWebRtcStart(camera.id, hostFp);
+        const savedSlot = this.occupiedSlots().find(s => s.id === slotId) ?? newSlot;
+        this.requestSlotStream(savedSlot, { incrementRef: true });
       }
     } else if (this.isMonitoringPaused()) {
       this.resumeAllStreams();
@@ -687,7 +1040,8 @@ export class MonitoringStateService {
       return;
     }
 
-    this.websocketService.sendWebRtcStop(cameraId, targetSlot.camera.hostFingerprint || '');
+    this.clearPendingRequestsForCamera(cameraId);
+    this.websocketService.sendWebRtcStop(cameraId);
     this.activeGridCamerasMap.delete(cameraId);
     this.stopWebRtcStreamByKey(`${targetSlot.id}_${cameraId}`);
 

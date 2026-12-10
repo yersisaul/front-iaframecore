@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
-import { EMPTY, Observable, interval } from 'rxjs';
-import { filter, map, switchMap, take } from 'rxjs/operators';
+import { EMPTY, Observable, Subscription, interval } from 'rxjs';
+import { filter, map, switchMap, take, timeout } from 'rxjs/operators';
 import { Camera } from '../domain/entities/camera.models';
+import { WEBRTC_CLIENT_RESULT_TIMEOUT_MS, createWebRtcRequestId } from '../domain/entities/webrtc.models';
 import { IEventRepository } from '../domain/repositories/event.repository';
 import { captureVideoFrame, createOffscreenVideo } from '../utils/browser-media.util';
 import { LoggerService } from './logger.service';
@@ -43,45 +44,98 @@ export class CameraFrameCaptureService {
       const video = createOffscreenVideo();
       const monitoringStream = this.monitoringStreamFor(cameraId);
       const opensStream = !monitoringStream;
+      const abortController = new AbortController();
       let peer: RTCPeerConnection | null = null;
       let released = false;
+      let resultSub: Subscription | null = null;
+      let pollingSub: Subscription | null = null;
+
+      const startFramePolling = () => {
+        if (released || pollingSub) return;
+        pollingSub = interval(FRAME_POLL_MS)
+          .pipe(
+            take(FRAME_MAX_POLLS),
+            map(() => captureVideoFrame(video)),
+            filter((frame): frame is string => !!frame && frame.length > MIN_FRAME_DATA_URL_LENGTH),
+            take(1)
+          )
+          .subscribe(subscriber);
+      };
 
       if (monitoringStream) {
         video.srcObject = monitoringStream;
         video.play().catch(err => this.logger.warn('[CameraFrameCapture] play del stream de monitoreo', err));
+        startFramePolling();
       } else {
-        if (opensStream) {
-          this.websocket.sendWebRtcStart(cameraId, hostFingerprint);
-        }
-        this.webRtc
-          .startStream(cameraId, video)
-          .then(pc => {
-            if (released) {
-              this.webRtc.stopStream(pc);
-            } else {
-              peer = pc;
-            }
-          })
-          .catch(err => this.logger.warn('[CameraFrameCapture] no se pudo conectar el stream WebRTC', err));
-      }
+        const requestId = createWebRtcRequestId('cap');
+        const webrtcResult$ = this.websocket.webrtcResult$;
 
-      const polling = interval(FRAME_POLL_MS)
-        .pipe(
-          take(FRAME_MAX_POLLS),
-          map(() => captureVideoFrame(video)),
-          filter((frame): frame is string => !!frame && frame.length > MIN_FRAME_DATA_URL_LENGTH),
-          take(1)
-        )
-        .subscribe(subscriber);
+        if (webrtcResult$) {
+          resultSub = webrtcResult$
+            .pipe(
+              filter(
+                res =>
+                  res.camera_id === cameraId &&
+                  (res.request_id === null || res.request_id === requestId)
+              ),
+              take(1),
+              timeout(WEBRTC_CLIENT_RESULT_TIMEOUT_MS)
+            )
+            .subscribe({
+              next: res => {
+                if (released) return;
+                if (!res.ok) {
+                  this.logger.warn(
+                    `[CameraFrameCapture] webrtc_result rechazado (${res.codigo}) para ${cameraId}:`,
+                    res.error
+                  );
+                  subscriber.complete();
+                  return;
+                }
+
+                startFramePolling();
+                this.webRtc
+                  .startStream(cameraId, video, undefined, { signal: abortController.signal })
+                  .then(pc => {
+                    if (released) {
+                      this.webRtc.stopStream(pc);
+                    } else {
+                      peer = pc;
+                    }
+                  })
+                  .catch(err => {
+                    if (err?.name !== 'AbortError') {
+                      this.logger.warn('[CameraFrameCapture] no se pudo conectar el stream WebRTC', err);
+                    }
+                    if (!released) {
+                      subscriber.complete();
+                    }
+                  });
+              },
+              error: err => {
+                this.logger.warn('[CameraFrameCapture] timeout o error esperando webrtc_result', err);
+                if (!released) {
+                  subscriber.complete();
+                }
+              }
+            });
+        }
+
+        if (opensStream) {
+          this.websocket.sendWebRtcStart(cameraId, { requestId, incrementRef: true });
+        }
+      }
 
       return () => {
         released = true;
-        polling.unsubscribe();
+        abortController.abort();
+        resultSub?.unsubscribe();
+        pollingSub?.unsubscribe();
         this.webRtc.stopStream(peer);
         video.srcObject = null;
         video.remove();
         if (opensStream) {
-          this.websocket.sendWebRtcStop(cameraId, hostFingerprint);
+          this.websocket.sendWebRtcStop(cameraId);
         }
       };
     });

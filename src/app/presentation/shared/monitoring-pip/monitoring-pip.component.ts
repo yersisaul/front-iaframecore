@@ -524,16 +524,10 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
   attachAllLiveVideos(): void {
     const slots = this.gridSlots();
     for (const slot of slots) {
-      if (slot.camera) {
-        const videoEl = document.getElementById(`pip-video-feed-${slot.id}`) as HTMLVideoElement;
+      if (slot.camera && this.stateService.mediaStreamsMap.has(slot.id)) {
+        const videoEl = document.getElementById(`pip-video-feed-${slot.id}`) as HTMLVideoElement | null;
         if (videoEl) {
-          const connKey = `${slot.id}_${slot.camera.id}`;
-          const currentState = this.stateService.webRtcStates()[slot.id];
-          if (this.stateService.mediaStreamsMap.has(slot.id)) {
-            this.stateService.attachStreamToVideo(slot.id, videoEl);
-          } else if (!this.isPaused() && currentState !== 'connecting' && currentState !== 'failed') {
-            this.stateService.startWebRtcStreamByKey(slot, connKey, videoEl);
-          }
+          this.stateService.attachStreamToVideo(slot.id, videoEl);
         }
       }
     }
