@@ -192,11 +192,21 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
         this.stateService.pipPosition.set(nextPos);
       });
     });
+
+    // El temporizador de inactividad del PiP solo debe existir mientras el PiP está visible y reproduciendo
+    effect(() => {
+      const active = this.isVisible() && !this.isPaused();
+      untracked(() => {
+        if (active) {
+          this.resetInactivityTimer();
+        } else {
+          this.clearInactivityTimer();
+        }
+      });
+    });
   }
 
-  ngOnInit(): void {
-    this.resetInactivityTimer();
-  }
+  ngOnInit(): void {}
 
   ngAfterViewInit(): void {
     this.ensureDefaultPosition();
@@ -208,9 +218,7 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
 
   ngOnDestroy(): void {
     this.clearDockShift();
-    if (this.inactivityTimer) {
-      clearTimeout(this.inactivityTimer);
-    }
+    this.clearInactivityTimer();
     if (this.controlsHideTimeout) {
       clearTimeout(this.controlsHideTimeout);
     }
@@ -312,7 +320,7 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
     // Si estaba pausado por inactividad, reactivar inmediatamente al interactuar
     if (this.isInactivityPaused()) {
       this.resumeStreaming();
-    } else {
+    } else if (this.isVisible() && !this.isPaused()) {
       this.resetInactivityTimer();
     }
 
@@ -320,12 +328,25 @@ export class MonitoringPipComponent implements OnInit, OnDestroy, AfterViewInit 
     this.revealControls();
   }
 
-  private resetInactivityTimer(): void {
+  private clearInactivityTimer(): void {
     if (this.inactivityTimer) {
       clearTimeout(this.inactivityTimer);
+      this.inactivityTimer = null;
+    }
+  }
+
+  private resetInactivityTimer(): void {
+    if (!this.isVisible() || this.isPaused()) {
+      this.clearInactivityTimer();
+      return;
     }
 
+    this.clearInactivityTimer();
     this.inactivityTimer = setTimeout(() => {
+      this.inactivityTimer = null;
+      if (!this.isVisible() || this.isPaused()) {
+        return;
+      }
       this.logger.debug('[MonitoringPip] 10 minutos de inactividad alcanzados. Pausando y difuminando PiP.');
       this.stateService.pauseAllStreams(true);
       this.cdr.markForCheck();

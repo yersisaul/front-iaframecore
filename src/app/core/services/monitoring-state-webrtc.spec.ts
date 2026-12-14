@@ -7,6 +7,9 @@ import {
   WEBRTC_CLIENT_RESULT_TIMEOUT_MS,
   WEBRTC_FIRST_FRAME_TIMEOUT_MS,
   WEBRTC_ICE_DISCONNECTED_TIMEOUT_MS,
+  WEBRTC_MAX_AUTO_RECOVERY_ATTEMPTS,
+  WEBRTC_STALL_TIMEOUT_MS,
+  WEBRTC_STATS_POLL_INTERVAL_MS,
   WebRtcResyncEvent,
   WebRtcResultBody
 } from '../domain/entities/webrtc.models';
@@ -430,6 +433,141 @@ describe('MonitoringStateService — Orquestación FR-RTC-013 (webrtc_result)', 
     vi.advanceTimersByTime(WEBRTC_ICE_DISCONNECTED_TIMEOUT_MS);
 
     expect(webRtcSpy.stopStream).toHaveBeenCalledWith(pc);
+    expect(stateService.webRtcStates()[slot.id]).toBe('failed');
+    expect(stateService.webRtcErrors()[slot.id]).toMatchObject({
+      code: 'sin_fotogramas',
+      retryable: true
+    });
+  });
+
+  it('ICE disconnected no se auto-cancela aunque el <video> conserve videoWidth > 0 del último frame', async () => {
+    const videoEl = document.createElement('video');
+    videoEl.id = 'video-feed-slot-1-1';
+    Object.defineProperty(videoEl, 'videoWidth', { value: 1280, configurable: true });
+    Object.defineProperty(videoEl, 'videoHeight', { value: 720, configurable: true });
+    document.body.appendChild(videoEl);
+
+    const pc = fakePc() as any;
+    webRtcSpy.startStream.mockResolvedValue(pc);
+    const cam = makeCamera('cam-1', 'HOST-1', 'active');
+    camerasSignal.set([cam]);
+    const slot = makeSlot('slot-1-1', cam);
+    stateService.gridSlots.set([slot]);
+
+    stateService.requestSlotStream(slot);
+    const reqId = websocketSpy.sendWebRtcStart.mock.calls[0][1].requestId;
+    webrtcResult$.next({ camera_id: 'cam-1', request_id: reqId, ok: true, codigo: 'conectado' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    stateService.setSlotVideoPlaying(slot.id, true);
+    pc.iceConnectionState = 'disconnected';
+    pc.oniceconnectionstatechange();
+
+    await vi.advanceTimersByTimeAsync(WEBRTC_ICE_DISCONNECTED_TIMEOUT_MS);
+
+    expect(webRtcSpy.stopStream).toHaveBeenCalledWith(pc);
+    expect(stateService.webRtcStates()[slot.id]).toBe('failed');
+    expect(stateService.webRtcErrors()[slot.id]).toMatchObject({
+      code: 'sin_fotogramas',
+      retryable: true
+    });
+  });
+
+  it('considera no saludable un peer con track muted/ended o ICE disconnected y renegocia al recibir webrtc_result push', async () => {
+    const track = new EventTarget() as unknown as MediaStreamTrack & { muted: boolean; readyState: string };
+    (track as any).muted = false;
+    (track as any).readyState = 'live';
+    const stream = { getVideoTracks: () => [track] } as unknown as MediaStream;
+
+    const pc1 = {
+      ...fakePc(),
+      _remoteStream: stream
+    } as any;
+    const pc2 = fakePc();
+    webRtcSpy.startStream.mockResolvedValueOnce(pc1).mockResolvedValueOnce(pc2);
+
+    const cam = makeCamera('cam-1', 'HOST-1', 'active');
+    camerasSignal.set([cam]);
+    const slot = makeSlot('slot-1-1', cam);
+    stateService.gridSlots.set([slot]);
+
+    stateService.requestSlotStream(slot);
+    const reqId = websocketSpy.sendWebRtcStart.mock.calls[0][1].requestId;
+    webrtcResult$.next({ camera_id: 'cam-1', request_id: reqId, ok: true, codigo: 'conectado' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(webRtcSpy.startStream).toHaveBeenCalledTimes(1);
+
+    // El track queda silenciado -> peer deja de considerarse saludable
+    (track as any).muted = true;
+    track.dispatchEvent(new Event('mute'));
+
+    // Llega push de reconexión desde host/backend (request_id = null, ok = true)
+    webrtcResult$.next({ camera_id: 'cam-1', request_id: null, ok: true, codigo: 'conectado' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(webRtcSpy.stopStream).toHaveBeenCalledWith(pc1);
+    expect(webRtcSpy.startStream).toHaveBeenCalledTimes(2);
+  });
+
+  it('auto-recupera de forma acotada ante stall de framesDecoded y pasa a failed al agotar intentos', async () => {
+    const createStalledPc = (frames: number) =>
+      ({
+        oniceconnectionstatechange: null,
+        onconnectionstatechange: null,
+        iceConnectionState: 'connected',
+        connectionState: 'connected',
+        getStats: vi.fn(async () => new Map([['rtp', { type: 'inbound-rtp', kind: 'video', framesDecoded: frames }]]))
+      }) as unknown as RTCPeerConnection;
+
+    const pc1 = createStalledPc(10);
+    const pc2 = createStalledPc(10);
+    const pc3 = createStalledPc(10);
+    webRtcSpy.startStream
+      .mockResolvedValueOnce(pc1)
+      .mockResolvedValueOnce(pc2)
+      .mockResolvedValueOnce(pc3);
+
+    const cam = makeCamera('cam-1', 'HOST-1', 'active');
+    camerasSignal.set([cam]);
+    const slot = makeSlot('slot-1-1', cam);
+    stateService.gridSlots.set([slot]);
+
+    // Arranque inicial + confirmar primer frame
+    stateService.requestSlotStream(slot);
+    let reqId = websocketSpy.sendWebRtcStart.mock.lastCall?.[1]?.requestId;
+    webrtcResult$.next({ camera_id: 'cam-1', request_id: reqId, ok: true, codigo: 'conectado' });
+    await Promise.resolve();
+    await Promise.resolve();
+    stateService.setSlotVideoPlaying(slot.id, true);
+
+    // 1er stall -> auto-recuperación 1/2 (1er poll en 3s fija baseline; a los 12s supera 8s de stall)
+    await vi.advanceTimersByTimeAsync(WEBRTC_STALL_TIMEOUT_MS + WEBRTC_STATS_POLL_INTERVAL_MS * 2);
+    expect(websocketSpy.sendWebRtcStart).toHaveBeenCalledTimes(2);
+    expect(stateService.webRtcStates()[slot.id]).toBe('connecting');
+
+    reqId = websocketSpy.sendWebRtcStart.mock.lastCall?.[1]?.requestId;
+    webrtcResult$.next({ camera_id: 'cam-1', request_id: reqId, ok: true, codigo: 'conectado' });
+    await Promise.resolve();
+    await Promise.resolve();
+    stateService.setSlotVideoPlaying(slot.id, true);
+
+    // 2do stall -> auto-recuperación 2/2
+    await vi.advanceTimersByTimeAsync(WEBRTC_STALL_TIMEOUT_MS + WEBRTC_STATS_POLL_INTERVAL_MS * 2);
+    expect(websocketSpy.sendWebRtcStart).toHaveBeenCalledTimes(1 + WEBRTC_MAX_AUTO_RECOVERY_ATTEMPTS);
+
+    reqId = websocketSpy.sendWebRtcStart.mock.lastCall?.[1]?.requestId;
+    webrtcResult$.next({ camera_id: 'cam-1', request_id: reqId, ok: true, codigo: 'conectado' });
+    await Promise.resolve();
+    await Promise.resolve();
+    stateService.setSlotVideoPlaying(slot.id, true);
+
+    // 3er stall -> agota intentos y marca failed sin bucle infinito
+    await vi.advanceTimersByTimeAsync(WEBRTC_STALL_TIMEOUT_MS + WEBRTC_STATS_POLL_INTERVAL_MS * 2);
+    expect(websocketSpy.sendWebRtcStart).toHaveBeenCalledTimes(1 + WEBRTC_MAX_AUTO_RECOVERY_ATTEMPTS);
     expect(stateService.webRtcStates()[slot.id]).toBe('failed');
     expect(stateService.webRtcErrors()[slot.id]).toMatchObject({
       code: 'sin_fotogramas',

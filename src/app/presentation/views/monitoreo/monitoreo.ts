@@ -186,6 +186,12 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
   // Off-screen Viewport Throttling Signal & Observer
   readonly offscreenSlotIds = signal<Set<string>>(new Set());
   private offscreenObserver: IntersectionObserver | null = null;
+  private readonly onVisibilityChange = (): void => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (this.monitoringStateService.isMonitoringPaused()) return;
+    this.reconcileOffscreenSlots();
+    this.monitoringStateService.onDocumentVisible();
+  };
 
   // Box Selection (Recuadro de Selección por Clic + Arrastre) Signals & Sync State
   readonly isSyncMode = this.monitoringStateService.isSyncMode;
@@ -915,6 +921,14 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
         }
       });
     });
+
+    // Reconciliar slots visibles al terminar animaciones de pan/zoom para que ninguno quede pausado
+    effect(() => {
+      const animating = this.isCanvasAnimating();
+      if (!animating) {
+        untracked(() => this.reconcileOffscreenSlots());
+      }
+    });
   }
 
   readonly liveTickerClock = signal<Date>(new Date());
@@ -932,6 +946,9 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
 
     this.setupWebSocketSubscription();
     this.resetCanvasActivityTimer();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
 
     // Si ya existen conexiones previas con MediaStream, re-adjuntarlas a los elementos de video
     setTimeout(() => {
@@ -1091,7 +1108,54 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
     });
   }
 
+  private reconcileOffscreenSlots(): void {
+    if (typeof document === 'undefined' || this.isCanvasAnimating()) return;
+    const container = document.querySelector('.monitoring-grid-container');
+    if (!container) return;
+
+    const containerRect = container.getBoundingClientRect();
+    if (containerRect.width <= 0 || containerRect.height <= 0) return;
+
+    const margin = 120;
+    const prevOffscreen = this.offscreenSlotIds();
+    const nextOffscreen = new Set<string>();
+
+    document.querySelectorAll('.grid-slot-cell').forEach(cell => {
+      const slotId = cell.getAttribute('data-id');
+      if (!slotId) return;
+
+      const r = cell.getBoundingClientRect();
+      const intersects =
+        r.width > 0 &&
+        r.height > 0 &&
+        r.right >= containerRect.left - margin &&
+        r.left <= containerRect.right + margin &&
+        r.bottom >= containerRect.top - margin &&
+        r.top <= containerRect.bottom + margin;
+
+      const videoEl = cell.querySelector('video') as HTMLVideoElement | null;
+      if (!intersects) {
+        nextOffscreen.add(slotId);
+        if (videoEl && !videoEl.paused) {
+          videoEl.pause();
+        }
+      } else if (videoEl && videoEl.paused && !this.monitoringStateService.isMonitoringPaused()) {
+        videoEl.play().catch(() => { });
+      }
+    });
+
+    const changed =
+      nextOffscreen.size !== prevOffscreen.size ||
+      Array.from(nextOffscreen).some(id => !prevOffscreen.has(id));
+    if (changed) {
+      this.offscreenSlotIds.set(nextOffscreen);
+    }
+  }
+
   ngOnDestroy(): void {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
     if (this.offscreenObserver) {
       this.offscreenObserver.disconnect();
       this.offscreenObserver = null;

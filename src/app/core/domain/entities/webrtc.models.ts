@@ -56,6 +56,12 @@ export const WEBRTC_CLIENT_RESULT_TIMEOUT_MS = 35_000;
 export const WEBRTC_FIRST_FRAME_TIMEOUT_MS = 12_000;
 /** Tiempo de gracia cuando ICE cae a `disconnected` antes de reportar pérdida de señal. */
 export const WEBRTC_ICE_DISCONNECTED_TIMEOUT_MS = 8_000;
+/** Intervalo de muestreo de estadísticas `inbound-rtp` de vídeo para detectar congelamiento de frames. */
+export const WEBRTC_STATS_POLL_INTERVAL_MS = 3_000;
+/** Ventana máxima sin avance real de fotogramas/bytes o con track silenciado antes de declarar stall. */
+export const WEBRTC_STALL_TIMEOUT_MS = 8_000;
+/** Máximo de renegociaciones automáticas consecutivas ante un stall de flujo antes de marcar error. */
+export const WEBRTC_MAX_AUTO_RECOVERY_ATTEMPTS = 2;
 
 /** Normaliza y acota un `request_id` al máximo permitido por el backend (128 caracteres). */
 export function sanitizeWebRtcRequestId(requestId?: string | null): string | undefined {
