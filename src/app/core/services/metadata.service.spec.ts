@@ -27,7 +27,7 @@ describe('MetadataService (Pause & Buffer)', () => {
         total: 0,
         filterOptions: defaultFilterOptions()
       })),
-      searchFacesByImage: vi.fn().mockReturnValue(of([])),
+      searchByImage: vi.fn().mockReturnValue(of([])),
       getById: vi.fn().mockReturnValue(of(null))
     };
 
@@ -291,7 +291,7 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(service.snapshotCutoff()?.toISOString()).toBe('2026-11-12T11:00:00.000Z');
   });
 
-  it('should reset all other filters when searchFacesByImage runs and allow stacking filters on top without re-uploading', () => {
+  it('should reset all other filters when searchByImage runs on rostros and allow stacking filters on top without re-uploading', () => {
     service.activeIndex.set('rostros');
     service.filters.set({
       ...defaultFilterState(),
@@ -335,11 +335,12 @@ describe('MetadataService (Pause & Buffer)', () => {
         colores: [{ colorText: 'Moreno', r: 120, g: 80, b: 60, porcentaje: 0.9 }]
       }
     ];
-    mockMetadataRepo.searchFacesByImage.mockReturnValue(of(mockImageResults));
+    mockMetadataRepo.searchByImage.mockReturnValue(of(mockImageResults));
 
     const file = new File(['abc'], 'query.jpg', { type: 'image/jpeg' });
-    service.searchFacesByImage(file, 'blob:face-query').subscribe();
+    service.searchByImage(file, 'blob:face-query').subscribe();
 
+    expect(mockMetadataRepo.searchByImage).toHaveBeenCalledWith('rostros', file, 100);
     expect(service.filters()).toEqual({
       ...defaultFilterState(),
       imageFile: file,
@@ -349,12 +350,12 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(service.totalRecords()).toBe(2);
 
     // Ahora aplicar filtros adicionales encima de la muestra filtrada por imagen
-    mockMetadataRepo.searchFacesByImage.mockClear();
+    mockMetadataRepo.searchByImage.mockClear();
     mockMetadataRepo.search.mockClear();
 
     service.updateFilters({ camaras: ['Cam B'], genero: ['femenino'] });
 
-    expect(mockMetadataRepo.searchFacesByImage).not.toHaveBeenCalled();
+    expect(mockMetadataRepo.searchByImage).not.toHaveBeenCalled();
     expect(mockMetadataRepo.search).not.toHaveBeenCalled();
     expect(service.filters().imageFile).toBe(file);
     expect(service.records().map(r => r.id)).toEqual(['face-img-2']);
@@ -364,6 +365,112 @@ describe('MetadataService (Pause & Buffer)', () => {
     service.updateFilters({ camaras: [], genero: [], coincidenciaFiltro: 'coincidencia' });
     expect(service.records().map(r => r.id)).toEqual(['face-img-1']);
     expect(service.totalRecords()).toBe(1);
+  });
+
+  it('should support searchByImage on personas and filter locally by tipoObjeto, posturas, and search text', () => {
+    service.activeIndex.set('personas');
+    const mockPersonResults = [
+      {
+        id: 'pers-1',
+        camara: 'Acceso principal',
+        timestamp: new Date('2026-12-01T10:35:00Z'),
+        confiabilidad: 0.91,
+        imgMinioObjectName: 'personas/1.jpg',
+        urlImg: 'personas/1.jpg',
+        tipoObjeto: 'persona',
+        edad: 'adulto',
+        genero: 'masculino',
+        colores: [{ colorText: 'azul', r: 30, g: 60, b: 160, porcentaje: 42.5 }],
+        posturas: [{ postura: 'Caminando', conteo: 12 }]
+      },
+      {
+        id: 'pers-2',
+        camara: 'Pasillo sur',
+        timestamp: new Date('2026-12-01T10:36:00Z'),
+        confiabilidad: 0.84,
+        imgMinioObjectName: 'personas/2.jpg',
+        urlImg: 'personas/2.jpg',
+        tipoObjeto: 'ciclista',
+        edad: 'joven',
+        genero: 'femenino',
+        colores: [{ colorText: 'negro', r: 20, g: 20, b: 20, porcentaje: 50 }],
+        posturas: [{ postura: 'De pie', conteo: 3 }]
+      }
+    ];
+    mockMetadataRepo.searchByImage.mockReturnValue(of(mockPersonResults));
+
+    const file = new File(['p'], 'persona.jpg', { type: 'image/jpeg' });
+    service.searchByImage(file, 'blob:person-query').subscribe();
+
+    expect(mockMetadataRepo.searchByImage).toHaveBeenCalledWith('personas', file, 100);
+    expect(service.records().map(r => r.id)).toEqual(['pers-1', 'pers-2']);
+
+    mockMetadataRepo.searchByImage.mockClear();
+    service.updateFilters({ tipoObjeto: ['persona'], posturas: ['Caminando'] });
+    expect(mockMetadataRepo.searchByImage).not.toHaveBeenCalled();
+    expect(service.records().map(r => r.id)).toEqual(['pers-1']);
+
+    service.updateFilters({ tipoObjeto: [], posturas: [], search: 'ciclista' });
+    expect(service.records().map(r => r.id)).toEqual(['pers-2']);
+  });
+
+  it('should support searchByImage on vehiculos and filter locally by tipoObjeto, reconocimiento, coincidenciaFiltro, and search', () => {
+    service.activeIndex.set('vehiculos');
+    const mockVehicleResults = [
+      {
+        id: 'veh-1',
+        camara: 'Portería norte',
+        timestamp: new Date('2026-12-01T10:35:00Z'),
+        confiabilidad: 0.87,
+        imgMinioObjectName: 'vehiculos/1.jpg',
+        urlImg: 'vehiculos/1.jpg',
+        tipoObjeto: 'auto',
+        reconocimiento: 'ABC123',
+        colores: [{ colorText: 'rojo', r: 170, g: 20, b: 25, porcentaje: 61 }]
+      },
+      {
+        id: 'veh-2',
+        camara: 'Acceso oeste',
+        timestamp: new Date('2026-12-01T10:36:00Z'),
+        confiabilidad: 0.81,
+        imgMinioObjectName: 'vehiculos/2.jpg',
+        urlImg: 'vehiculos/2.jpg',
+        tipoObjeto: 'camioneta',
+        reconocimiento: '',
+        colores: [{ colorText: 'blanco', r: 235, g: 235, b: 235, porcentaje: 70 }]
+      }
+    ];
+    mockMetadataRepo.searchByImage.mockReturnValue(of(mockVehicleResults));
+
+    const file = new File(['v'], 'vehiculo.jpg', { type: 'image/jpeg' });
+    service.searchByImage(file, 'blob:vehicle-query').subscribe();
+
+    expect(mockMetadataRepo.searchByImage).toHaveBeenCalledWith('vehiculos', file, 100);
+    expect(service.records().map(r => r.id)).toEqual(['veh-1', 'veh-2']);
+
+    mockMetadataRepo.searchByImage.mockClear();
+    service.updateFilters({ tipoObjeto: ['auto'], reconocimiento: ['ABC123'] });
+    expect(mockMetadataRepo.searchByImage).not.toHaveBeenCalled();
+    expect(service.records().map(r => r.id)).toEqual(['veh-1']);
+
+    service.updateFilters({ tipoObjeto: [], reconocimiento: [], coincidenciaFiltro: 'sin_coincidencia' });
+    expect(service.records().map(r => r.id)).toEqual(['veh-2']);
+
+    service.updateFilters({ coincidenciaFiltro: 'all', search: 'camioneta' });
+    expect(service.records().map(r => r.id)).toEqual(['veh-2']);
+  });
+
+  it('should be a no-op returning [] when searchByImage is called on unsupported index otros', () => {
+    service.activeIndex.set('otros');
+    const file = new File(['o'], 'otro.jpg', { type: 'image/jpeg' });
+    let result: any[] = ['sentinel'];
+
+    service.searchByImage(file, 'blob:other-query').subscribe(res => {
+      result = res;
+    });
+
+    expect(result).toEqual([]);
+    expect(mockMetadataRepo.searchByImage).not.toHaveBeenCalled();
   });
 
   it('should reset all other filters and imageFile when applySimilarityByEmbedding is invoked', () => {

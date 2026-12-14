@@ -187,16 +187,21 @@
             </div>
 
             <div class="user-header-right d-inline-flex align-items-center flex-shrink-0 ms-auto">
-              <!-- Badges informativos (Rol) -->
+              <!-- Badges informativos (Rol + Tu cuenta) -->
               <div class="user-header-badges d-inline-flex align-items-center gap-2 flex-shrink-0">
+                @if (isOwnUser(user)) {
+                <span class="own-session-pill flex-shrink-0">Tu cuenta</span>
+                }
                 <span class="role-badge flex-shrink-0">
                   {{ user.role | uppercase }}
                 </span>
               </div>
 
-              <!-- Botón Eliminar reactivo en hover -->
+              <!-- Botón Eliminar reactivo en hover (bloqueado para cuenta propia) -->
               @if (permissionsService.hasPermission('Usuarios', 'eliminar')) {
-              <button type="button" class="btn-card-delete flex-shrink-0" title="Eliminar usuario"
+              <button type="button" class="btn-card-delete flex-shrink-0" [disabled]="isOwnUser(user)"
+                [title]="isOwnUser(user) ? 'No puedes eliminar tu propia cuenta activa' : 'Eliminar usuario'"
+                [attr.aria-label]="isOwnUser(user) ? 'No puedes eliminar tu propia cuenta activa' : 'Eliminar usuario'"
                 (click)="openDeleteModal(user, $event)">
                 <span class="icon-svg icon-trash"></span>
               </button>
@@ -280,14 +285,25 @@
             (mouseenter)="hoveredRoleId.set(rol.rol_id)" (mouseleave)="hoveredRoleId.set(null)"
             (click)="selectRoleForEdit(rol)" style="background: var(--bg-surface, transparent); cursor: pointer;">
             <div class="flex-grow-1 pe-2">
-              <span class="role-badge mb-1 d-inline-block">{{ rol.nombre }}</span>
+              <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                <span class="role-badge d-inline-block">{{ rol.nombre }}</span>
+                @if (isOwnRole(rol)) {
+                <span class="own-session-pill">Tu rol</span>
+                }
+              </div>
               <p class="text-muted mb-0 small mt-1">{{ rol.descripcion }}</p>
             </div>
             <div class="d-flex align-items-center flex-shrink-0">
               @if (!isSystemRole(rol.nombre) && permissionsService.hasPermission('Roles', 'eliminar')) {
-              <span role="button" tabindex="0" class="icon-svg icon-trash role-btn-action role-btn-delete"
-                (click)="openDeleteRoleModal(rol, $event)" (keydown.enter)="openDeleteRoleModal(rol, $event)"
-                (keydown.space)="openDeleteRoleModal(rol, $event)" title="Eliminar Rol" aria-label="Eliminar Rol">
+              <span [attr.role]="isOwnRole(rol) ? null : 'button'" [attr.tabindex]="isOwnRole(rol) ? -1 : 0"
+                class="icon-svg icon-trash role-btn-action role-btn-delete"
+                [class.is-disabled-action]="isOwnRole(rol)"
+                [attr.aria-disabled]="isOwnRole(rol)"
+                (click)="!isOwnRole(rol) && openDeleteRoleModal(rol, $event)"
+                (keydown.enter)="!isOwnRole(rol) && openDeleteRoleModal(rol, $event)"
+                (keydown.space)="!isOwnRole(rol) && openDeleteRoleModal(rol, $event)"
+                [title]="isOwnRole(rol) ? 'No puedes eliminar tu rol actual' : 'Eliminar Rol'"
+                [attr.aria-label]="isOwnRole(rol) ? 'No puedes eliminar tu rol actual' : 'Eliminar Rol'">
               </span>
               }
 
@@ -321,6 +337,12 @@
             <span class="icon-svg icon-warning me-1"
               style="width: 14px; height: 14px; background-color: #ffc107;"></span>
             Este es un rol de sistema predefinido y no puede ser modificado.
+          </p>
+          } @else if (isOwnRole(selectedRoleForEdit())) {
+          <p class="text-warning mb-0 small mt-1 d-flex align-items-center">
+            <span class="icon-svg icon-warning me-1"
+              style="width: 14px; height: 14px; background-color: #ffc107;"></span>
+            Este es tu rol actual y sus permisos están bloqueados para evitar dejarte sin acceso desde tu propia sesión.
           </p>
           } @else {
           <p class="text-muted mb-0 small mt-1">Activa o desactiva los permisos. Los cambios se guardan y sincronizan en
@@ -385,9 +407,9 @@
                     {{ isPermissionSelected(group.read.permiso_id) ? 'Habilitado' : 'Deshabilitado' }}
                   </span>
                   <label class="switch-toggle"
-                    [class.switch-disabled]="group.resource === 'list_details' && !isListsReadActive() || group.resource === 'analytics' && !isCamerasReadActive() || isSystemRole(selectedRoleForEdit()!.nombre) || !permissionsService.hasPermission('Roles', 'editar')">
+                    [class.switch-disabled]="group.resource === 'list_details' && !isListsReadActive() || group.resource === 'analytics' && !isCamerasReadActive() || !canEditRolePermissions(selectedRoleForEdit())">
                     <input type="checkbox" [checked]="isPermissionSelected(group.read.permiso_id)"
-                      [disabled]="group.resource === 'list_details' && !isListsReadActive() || group.resource === 'analytics' && !isCamerasReadActive() || isSystemRole(selectedRoleForEdit()!.nombre) || !permissionsService.hasPermission('Roles', 'editar')"
+                      [disabled]="group.resource === 'list_details' && !isListsReadActive() || group.resource === 'analytics' && !isCamerasReadActive() || !canEditRolePermissions(selectedRoleForEdit())"
                       (change)="togglePermissionForRole(group.read.permiso_id, true, group.resource)">
                     <span class="switch-slider"></span>
                   </label>
@@ -422,9 +444,9 @@
                   <div class="d-flex align-items-center justify-content-end gap-2"
                     style="flex: 1 1 20%; flex-shrink: 0;">
                     <label class="switch-toggle"
-                      [class.switch-disabled]="!isPermissionSelected(group.read.permiso_id) || isSystemRole(selectedRoleForEdit()!.nombre) || !permissionsService.hasPermission('Roles', 'editar')">
+                      [class.switch-disabled]="!isPermissionSelected(group.read.permiso_id) || !canEditRolePermissions(selectedRoleForEdit())">
                       <input type="checkbox" [checked]="isPermissionSelected(subPerm.permiso_id)"
-                        [disabled]="!isPermissionSelected(group.read.permiso_id) || isSystemRole(selectedRoleForEdit()!.nombre) || !permissionsService.hasPermission('Roles', 'editar')"
+                        [disabled]="!isPermissionSelected(group.read.permiso_id) || !canEditRolePermissions(selectedRoleForEdit())"
                         (change)="togglePermissionForRole(subPerm.permiso_id)">
                       <span class="switch-slider"></span>
                     </label>
@@ -485,7 +507,7 @@
                 <input type="text" class="premium-input-control" formControlName="nombres" placeholder="Nombres" />
               </div>
               @if (editForm.get('nombres')?.touched && editForm.get('nombres')?.invalid) {
-              <span class="premium-error-msg">Requerido.</span>
+              <span class="premium-error-msg">{{ editForm.get('nombres')?.hasError('minlength') ? 'Mínimo 2 caracteres.' : 'Requerido.' }}</span>
               }
             </div>
           </div>
@@ -497,7 +519,7 @@
                 <input type="text" class="premium-input-control" formControlName="apellidos" placeholder="Apellidos" />
               </div>
               @if (editForm.get('apellidos')?.touched && editForm.get('apellidos')?.invalid) {
-              <span class="premium-error-msg">Requerido.</span>
+              <span class="premium-error-msg">{{ editForm.get('apellidos')?.hasError('minlength') ? 'Mínimo 2 caracteres.' : 'Requerido.' }}</span>
               }
             </div>
           </div>
@@ -508,10 +530,19 @@
           <app-custom-select variant="field" [options]="roleSelectOptions()" formControlName="rol_id"
             placeholder="Seleccionar rol" ariaLabel="Rol del sistema">
           </app-custom-select>
-          @if (editForm.get('rol_id')?.touched && editForm.get('rol_id')?.invalid) {
+          @if (isEditingCurrentUser()) {
+          <span class="premium-hint-msg mt-1 d-block">Por seguridad, el servidor no permite cambiar el rol de tu propia cuenta.</span>
+          } @else if (editForm.get('rol_id')?.touched && editForm.get('rol_id')?.invalid) {
           <span class="premium-error-msg">Selecciona un rol.</span>
           }
         </div>
+
+        @if (isEditingCurrentUser()) {
+        <div class="app-alert is-info mb-3" role="status">
+          <span class="icon-svg icon-info app-alert-icon" aria-hidden="true"></span>
+          <span class="app-alert-text">Estás editando tu propia cuenta. Puedes actualizar correo, nombres y apellidos; tu rol permanecerá bloqueado y los cambios se aplicarán de inmediato a tu sesión.</span>
+        </div>
+        }
 
         <!-- Footer Actions -->
         @if (modalFormError(); as modalErr) {
@@ -698,7 +729,7 @@
                 <input type="text" class="premium-input-control" formControlName="nombres" placeholder="Nombres" />
               </div>
               @if (registerForm.get('nombres')?.touched && registerForm.get('nombres')?.invalid) {
-              <span class="premium-error-msg">Requerido.</span>
+              <span class="premium-error-msg">{{ registerForm.get('nombres')?.hasError('minlength') ? 'Mínimo 2 caracteres.' : 'Requerido.' }}</span>
               }
             </div>
           </div>
@@ -710,7 +741,7 @@
                 <input type="text" class="premium-input-control" formControlName="apellidos" placeholder="Apellidos" />
               </div>
               @if (registerForm.get('apellidos')?.touched && registerForm.get('apellidos')?.invalid) {
-              <span class="premium-error-msg">Requerido.</span>
+              <span class="premium-error-msg">{{ registerForm.get('apellidos')?.hasError('minlength') ? 'Mínimo 2 caracteres.' : 'Requerido.' }}</span>
               }
             </div>
           </div>

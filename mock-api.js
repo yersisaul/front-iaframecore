@@ -1908,6 +1908,90 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify(results));
       return;
     }
+    // ---- RUTA: POST /frontend/extra/search_persons_by_img ----
+    if (pathname === '/frontend/extra/search_persons_by_img' && req.method === 'POST') {
+      const results = [
+        {
+          id: "person-img-1",
+          similitud: 0.89,
+          score: 0.91,
+          tipo_objeto: "persona",
+          confiabilidad: 0.91,
+          edad: "adulto",
+          genero: "masculino",
+          camara: "Acceso principal",
+          camara_id: "camara_001",
+          timestamp: new Date().toISOString(),
+          img_minio_object_name: "https://randomuser.me/api/portraits/men/15.jpg",
+          colores: [{ color_text: "azul", r: 30, g: 60, b: 160, porcentaje: 42.5 }],
+          posturas: [{ postura: "Caminando", conteo: 12 }],
+          permanencia: 30.5
+        },
+        {
+          id: "person-img-2",
+          similitud: 0.78,
+          score: 0.80,
+          tipo_objeto: "persona",
+          confiabilidad: 0.84,
+          edad: "joven",
+          genero: "femenino",
+          camara: "Pasillo sur",
+          camara_id: "camara_004",
+          timestamp: new Date(Date.now() - 1800000).toISOString(),
+          img_minio_object_name: "https://randomuser.me/api/portraits/women/22.jpg",
+          colores: [{ color_text: "negro", r: 20, g: 20, b: 20, porcentaje: 55.0 }],
+          posturas: [{ postura: "De pie", conteo: 4 }],
+          permanencia: null
+        }
+      ];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(results));
+      return;
+    }
+    // ---- RUTA: POST /frontend/extra/search_vehicles_by_img ----
+    if (pathname === '/frontend/extra/search_vehicles_by_img' && req.method === 'POST') {
+      const results = [
+        {
+          id: "vehicle-img-1",
+          similitud: 0.88,
+          score: 0.893,
+          tipo_objeto: "auto",
+          confiabilidad: 0.87,
+          reconocimiento: "ABC123",
+          marca: "Chevrolet",
+          marca_confianza: 0.62,
+          modelo_vehiculo: "Spark",
+          modelo_vehiculo_confianza: 0.41,
+          camara: "Portería norte",
+          camara_id: "camara_007",
+          timestamp: new Date().toISOString(),
+          img_minio_object_name: "https://images.unsplash.com/photo-1549317661-bd82c8ce0db2?w=400",
+          colores: [{ color_text: "rojo", r: 170, g: 20, b: 25, porcentaje: 61.0 }],
+          permanencia: null
+        },
+        {
+          id: "vehicle-img-2",
+          similitud: 0.76,
+          score: 0.79,
+          tipo_objeto: "camioneta",
+          confiabilidad: 0.82,
+          reconocimiento: "",
+          marca: "Toyota",
+          marca_confianza: 0.71,
+          modelo_vehiculo: "Hilux",
+          modelo_vehiculo_confianza: 0.55,
+          camara: "Acceso oeste",
+          camara_id: "camara_003",
+          timestamp: new Date(Date.now() - 2400000).toISOString(),
+          img_minio_object_name: "https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=400",
+          colores: [{ color_text: "blanco", r: 235, g: 235, b: 235, porcentaje: 70.0 }],
+          permanencia: 18.0
+        }
+      ];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(results));
+      return;
+    }
     // ---- RUTA NO ENCONTRADA ----
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: `Ruta [${req.method}] ${pathname} no encontrada en servidor mock.` }));

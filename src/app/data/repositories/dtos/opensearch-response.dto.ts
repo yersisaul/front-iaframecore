@@ -88,3 +88,47 @@ export interface OsOtroDto extends OsBaseDocDto {
 }
 
 export type OsDocDto = OsPersonaDto | OsVehiculoDto | OsRostroDto | OsOtroDto;
+
+// Image-search endpoint DTO definitions (/frontend/extra/search_*_by_img)
+export interface ExtraImageSearchBaseDto {
+  id?: string;
+  _id?: string;
+  similitud?: number | null;
+  score?: number | null;
+  confiabilidad?: number | null;
+  camara?: string | null;
+  camara_id?: string | null;
+  camara_id_nx?: string | null;
+  timestamp?: string | null;
+  timestamp_real?: string | number | null;
+  img_minio_object_name?: string | null;
+  url_img?: string | null;
+  permanencia?: number | null;
+  direccion?: string | null;
+  modelo_embedding?: string | null;
+  colores?: OsColorDto[] | null;
+  embedding?: number[];
+}
+
+export interface ExtraFaceSearchDto extends ExtraImageSearchBaseDto {
+  edad?: string | null;
+  genero?: string | null;
+  reconocimiento?: string | null;
+}
+
+export interface ExtraPersonSearchDto extends ExtraImageSearchBaseDto {
+  tipo_objeto?: string | null;
+  edad?: string | null;
+  genero?: string | null;
+  posturas?: OsPosturaDto[] | null;
+}
+
+export interface ExtraVehicleSearchDto extends ExtraImageSearchBaseDto {
+  tipo_objeto?: string | null;
+  reconocimiento?: string | null;
+  img_plate_crop_minio_object_name?: string | null;
+  marca?: string | null;
+  marca_confianza?: number | null;
+  modelo_vehiculo?: string | null;
+  modelo_vehiculo_confianza?: number | null;
+}

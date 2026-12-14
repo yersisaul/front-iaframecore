@@ -6,7 +6,7 @@ import { Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { MetadataService } from '../../../core/services/metadata.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
-import { MetaIndexName, MetaColor, MetaRecord, MetaPostura } from '../../../core/domain/entities/metadata.models';
+import { MetaIndexName, MetaColor, MetaRecord, MetaPostura, isImageSearchableIndex, isSyntheticImageSearchId } from '../../../core/domain/entities/metadata.models';
 import { MetaFilterState } from '../../../core/domain/entities/metadata.filters.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
 import { classifyFaceUploadError } from '../../../core/utils/face-upload-error.util';
@@ -88,6 +88,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   // Expose signals from service
   readonly activeIndex = this.metadataService.activeIndex;
+  readonly supportsImageSearch = computed(() => isImageSearchableIndex(this.activeIndex()));
   readonly records = this.metadataService.records;
   readonly totalRecords = this.metadataService.totalRecords;
   readonly filters = this.metadataService.filters;
@@ -1214,29 +1215,30 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   onImageSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    if (input.files && input.files.length > 0) {
-      const file = input.files[0];
-      const localUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
-        ? URL.createObjectURL(file)
-        : '';
-
-      this.resetLocalFilterUiForSimilarity(false, localUrl || undefined);
-      this.tempFilters.set({
-        ...this.getInitialFilters(),
-        imageSearchUrl: localUrl || null,
-        imageFile: file
-      });
-
-      this.metadataService.searchFacesByImage(file, localUrl || undefined).subscribe({
-        next: () => {
-          input.value = '';
-        },
-        error: (err) => {
-          this.logger.error('Error performing face search by image:', err);
-          input.value = '';
-        }
-      });
+    if (!this.supportsImageSearch() || !input.files || input.files.length === 0) {
+      return;
     }
+    const file = input.files[0];
+    const localUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+      ? URL.createObjectURL(file)
+      : '';
+
+    this.resetLocalFilterUiForSimilarity(false, localUrl || undefined);
+    this.tempFilters.set({
+      ...this.getInitialFilters(),
+      imageSearchUrl: localUrl || null,
+      imageFile: file
+    });
+
+    this.metadataService.searchByImage(file, localUrl || undefined).subscribe({
+      next: () => {
+        input.value = '';
+      },
+      error: (err) => {
+        this.logger.error('Error performing image search:', err);
+        input.value = '';
+      }
+    });
   }
 
   clearImageSearch(): void {
@@ -1265,10 +1267,10 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
       return true;
     }
     return (
-      this.activeIndex() === 'rostros' &&
+      isImageSearchableIndex(this.activeIndex()) &&
       typeof record.id === 'string' &&
       record.id.trim().length > 0 &&
-      !record.id.startsWith('face-img-search-')
+      !isSyntheticImageSearchId(record.id)
     );
   }
 
@@ -1350,15 +1352,16 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
 
+    const idx = this.activeIndex();
     if (
-      this.activeIndex() === 'rostros' &&
+      isImageSearchableIndex(idx) &&
       record &&
       typeof record.id === 'string' &&
       record.id.trim().length > 0 &&
-      !record.id.startsWith('face-img-search-')
+      !isSyntheticImageSearchId(record.id)
     ) {
       this.viewWarning.set(null);
-      this.metadataService.getRecordById('rostros', record.id).subscribe(fetched => {
+      this.metadataService.getRecordById(idx, record.id).subscribe(fetched => {
         const fetchedEmbedding = (fetched as any)?.embedding;
         if (Array.isArray(fetchedEmbedding) && fetchedEmbedding.length > 0) {
           record.embedding = fetchedEmbedding;

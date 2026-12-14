@@ -1,7 +1,8 @@
 import { Component, OnInit, OnDestroy, inject, signal, computed, HostListener, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormControl } from '@angular/forms';
-import { debounceTime } from 'rxjs/operators';
+import { of } from 'rxjs';
+import { debounceTime, switchMap } from 'rxjs/operators';
 import { GetUsersUseCase } from '../../../core/domain/use-cases/get-users.use-case';
 import { CreateUserUseCase } from '../../../core/domain/use-cases/create-user.use-case';
 import { UpdateUserUseCase } from '../../../core/domain/use-cases/update-user.use-case';
@@ -9,9 +10,11 @@ import { UpdateUserPasswordUseCase } from '../../../core/domain/use-cases/update
 import { DeleteUserUseCase } from '../../../core/domain/use-cases/delete-user.use-case';
 import { UserService } from '../../../core/services/user.service';
 import { PermissionsService, BackendRol } from '../../../core/services/permissions.service';
+import { SessionStore } from '../../../core/services/session-store.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
 import { LoggerService } from '../../../core/services/logger.service';
 import { User } from '../../../core/domain/entities/user.entity';
+import { formatUserAccessError } from './helpers/user-access-error.util';
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
@@ -38,6 +41,7 @@ export class Usuarios implements OnInit, OnDestroy {
   private deleteUserUseCase = inject(DeleteUserUseCase);
   public userService = inject(UserService);
   public permissionsService = inject(PermissionsService);
+  private readonly session = inject(SessionStore);
   public sidebarService = inject(SidebarService);
   private fb = inject(FormBuilder);
 
@@ -71,11 +75,13 @@ export class Usuarios implements OnInit, OnDestroy {
   readonly availableRoles = this.permissionsService.allRoles;
 
   readonly roleSelectOptions = computed<SelectOption[]>(() =>
-    this.availableRoles().map(rol => ({
-      value: rol.rol_id,
-      label: rol.nombre,
-      hint: (rol.descripcion || '').split(' || disabled:')[0].trim() || undefined
-    }))
+    this.availableRoles()
+      .filter(rol => typeof rol.rol_id === 'string' && rol.rol_id.trim().length > 0)
+      .map(rol => ({
+        value: rol.rol_id,
+        label: rol.nombre,
+        hint: (rol.descripcion || '').split(' || disabled:')[0].trim() || undefined
+      }))
   );
 
   // Estado de edición de permisos (tab Roles)
@@ -408,6 +414,9 @@ export class Usuarios implements OnInit, OnDestroy {
   readonly showDeleteModal = signal<boolean>(false);
   readonly showCreateRoleModal = signal<boolean>(false);
   readonly selectedUser = signal<User | null>(null);
+  readonly isEditingCurrentUser = computed<boolean>(() =>
+    this.isOwnUser(this.selectedUser())
+  );
   readonly isSaving = signal<boolean>(false);
   readonly showDeleteRoleModal = signal<boolean>(false);
   readonly roleToDelete = signal<BackendRol | null>(null);
@@ -503,7 +512,7 @@ export class Usuarios implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.logger.error('Error loading users:', err);
-        this.errorMessage.set('No se pudieron cargar los usuarios.');
+        this.errorMessage.set(formatUserAccessError('load_users', err));
         this.isLoading.set(false);
       }
     });
@@ -533,9 +542,15 @@ export class Usuarios implements OnInit, OnDestroy {
       return;
     }
 
+    const formVal = this.registerForm.value;
+    const rolId = String(formVal.rol_id || '').trim();
+    if (!rolId) {
+      this.modalFormError.set('El rol seleccionado no tiene un identificador válido. Recarga la vista e inténtalo nuevamente.');
+      return;
+    }
+
     this.modalFormError.set(null);
     this.isSaving.set(true);
-    const formVal = this.registerForm.value;
 
     // El use case espera un User con roleId (UUID del rol seleccionado)
     const newUser = {
@@ -544,7 +559,7 @@ export class Usuarios implements OnInit, OnDestroy {
       lastName: formVal.apellidos,
       name: `${formVal.nombres} ${formVal.apellidos}`.trim(),
       role: '', // El backend resolverá el nombre del rol
-      roleId: formVal.rol_id,
+      roleId: rolId,
       password: formVal.password,
       createdAt: new Date()
     };
@@ -557,8 +572,7 @@ export class Usuarios implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.logger.error('Error registering user:', err);
-        const detailMsg = err.error?.detail?.[0]?.msg || 'Error al registrar al nuevo usuario.';
-        this.modalFormError.set(detailMsg);
+        this.modalFormError.set(formatUserAccessError('register_user', err));
         this.isSaving.set(false);
       }
     });
@@ -574,40 +588,108 @@ export class Usuarios implements OnInit, OnDestroy {
       apellidos: user.lastName || '',
       rol_id: user.roleId || ''
     });
+    const rolControl = this.editForm.get('rol_id');
+    if (this.isOwnUser(user)) {
+      rolControl?.disable({ emitEvent: false });
+    } else {
+      rolControl?.enable({ emitEvent: false });
+    }
     this.showEditModal.set(true);
   }
 
   closeEditModal(): void {
     this.modalFormError.set(null);
+    this.editForm.get('rol_id')?.enable({ emitEvent: false });
     this.showEditModal.set(false);
     this.selectedUser.set(null);
   }
 
+  isOwnUser(user: User | null): boolean {
+    return this.isCurrentSessionUser(user, this.session.user());
+  }
+
+  isOwnRole(rol: BackendRol | null): boolean {
+    const currentUser = this.session.user();
+    if (!rol || !currentUser) return false;
+    if (rol.rol_id && currentUser.roleId) {
+      return rol.rol_id === currentUser.roleId;
+    }
+    const roleName = (rol.nombre || '').trim().toUpperCase();
+    const currentRoleName = (currentUser.role || '').trim().toUpperCase();
+    return !!roleName && !!currentRoleName && roleName === currentRoleName;
+  }
+
+  canEditRolePermissions(rol: BackendRol | null): boolean {
+    return !!rol
+      && !this.isSystemRole(rol.nombre)
+      && !this.isOwnRole(rol)
+      && this.permissionsService.hasPermission('Roles', 'editar');
+  }
+
+  private isCurrentSessionUser(targetUser: User | null, currentSessionUser: User | null): boolean {
+    if (!targetUser || !currentSessionUser) return false;
+    if (targetUser.id && currentSessionUser.id && targetUser.id === currentSessionUser.id) {
+      return true;
+    }
+    const targetEmail = (targetUser.email || '').trim().toLowerCase();
+    const currentEmail = (currentSessionUser.email || '').trim().toLowerCase();
+    return !!targetEmail && !!currentEmail && targetEmail === currentEmail;
+  }
+
   saveUser(): void {
-    if (this.editForm.invalid || !this.selectedUser()) return;
+    const targetUser = this.selectedUser();
+    if (!targetUser) return;
+    if (this.editForm.invalid) {
+      this.editForm.markAllAsTouched();
+      return;
+    }
+
+    const formVal = this.editForm.getRawValue();
+    const isSelfEdit = this.isOwnUser(targetUser);
+    // El backend prohíbe modificar el propio rol; conservamos siempre el rol actual al editar la propia cuenta.
+    const rolId = isSelfEdit
+      ? String(targetUser.roleId || formVal.rol_id || '').trim()
+      : String(formVal.rol_id || '').trim();
+    if (!rolId) {
+      this.modalFormError.set('El rol seleccionado no tiene un identificador válido. Recarga la lista de roles e inténtalo nuevamente.');
+      return;
+    }
 
     this.modalFormError.set(null);
     this.isSaving.set(true);
-    const formVal = this.editForm.value;
     const updatedFields: Partial<User> = {
       email: formVal.email,
       firstName: formVal.nombres,
       lastName: formVal.apellidos,
       name: `${formVal.nombres} ${formVal.apellidos}`.trim(),
-      roleId: formVal.rol_id,
+      roleId: rolId,
       role: '' // El backend resolverá el nombre del rol
     };
 
-    const userId = this.selectedUser()!.id;
+    const userId = targetUser.id;
     this.updateUserUseCase.execute(userId, updatedFields).subscribe({
-      next: () => {
+      next: (savedUser) => {
+        if (isSelfEdit) {
+          const nextRoleId = (savedUser?.roleId || rolId).trim();
+          const matchedRole = this.availableRoles().find(r => r.rol_id === nextRoleId);
+          this.session.patchUser({
+            id: savedUser?.id || userId,
+            email: savedUser?.email || formVal.email,
+            firstName: savedUser?.firstName ?? formVal.nombres,
+            lastName: savedUser?.lastName ?? formVal.apellidos,
+            name: savedUser?.name || `${formVal.nombres} ${formVal.apellidos}`.trim(),
+            roleId: nextRoleId,
+            ...(matchedRole ? { role: matchedRole.nombre.toUpperCase() } : {})
+          });
+          this.permissionsService.loadUserPermissions?.(nextRoleId).subscribe();
+        }
         this.closeEditModal();
         this.isSaving.set(false);
         this.loadUsers();
       },
       error: (err) => {
         this.logger.error('Error updating user:', err);
-        this.modalFormError.set('Error al actualizar datos del usuario.');
+        this.modalFormError.set(formatUserAccessError('update_user', err));
         this.isSaving.set(false);
       }
     });
@@ -648,8 +730,7 @@ export class Usuarios implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.logger.error('Error changing password:', err);
-        const detailMsg = err.error?.detail?.[0]?.msg || 'La contraseña actual es incorrecta.';
-        this.modalFormError.set(detailMsg);
+        this.modalFormError.set(formatUserAccessError('change_password', err));
         this.isSaving.set(false);
       }
     });
@@ -659,6 +740,10 @@ export class Usuarios implements OnInit, OnDestroy {
   openDeleteModal(user: User, event?: Event): void {
     if (event) {
       event.stopPropagation();
+    }
+    if (this.isOwnUser(user)) {
+      this.actionError.set('No puedes eliminar tu propia cuenta activa.');
+      return;
     }
     this.selectedUser.set(user);
     this.showDeleteModal.set(true);
@@ -748,6 +833,11 @@ export class Usuarios implements OnInit, OnDestroy {
   deleteUser(): void {
     const userToDelete = this.selectedUser();
     if (!userToDelete) return;
+    if (this.isOwnUser(userToDelete)) {
+      this.closeDeleteModal();
+      this.actionError.set('No puedes eliminar tu propia cuenta activa.');
+      return;
+    }
 
     this.actionError.set(null);
     this.isSaving.set(true);
@@ -760,7 +850,7 @@ export class Usuarios implements OnInit, OnDestroy {
       error: (err) => {
         this.logger.error('Error deleting user:', err);
         this.closeDeleteModal();
-        this.actionError.set('No se pudo eliminar al usuario.');
+        this.actionError.set(formatUserAccessError('delete_user', err));
         this.isSaving.set(false);
       }
     });
@@ -769,6 +859,10 @@ export class Usuarios implements OnInit, OnDestroy {
   // Delete Role Operations
   openDeleteRoleModal(rol: BackendRol, event: Event): void {
     event.stopPropagation();
+    if (this.isSystemRole(rol.nombre) || this.isOwnRole(rol)) {
+      this.actionError.set('No puedes eliminar tu rol actual ni un rol del sistema.');
+      return;
+    }
     this.roleToDelete.set(rol);
     this.showDeleteRoleModal.set(true);
   }
@@ -781,6 +875,11 @@ export class Usuarios implements OnInit, OnDestroy {
   deleteRoleSubmit(): void {
     const rol = this.roleToDelete();
     if (!rol) return;
+    if (this.isSystemRole(rol.nombre) || this.isOwnRole(rol)) {
+      this.closeDeleteRoleModal();
+      this.actionError.set('No puedes eliminar tu rol actual ni un rol del sistema.');
+      return;
+    }
 
     this.actionError.set(null);
     this.isDeletingRole.set(true);
@@ -795,12 +894,8 @@ export class Usuarios implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.logger.error('Error deleting role:', err);
-        const rawMsg: string = err.error?.detail || '';
-        const errMsg = rawMsg.toLowerCase().includes('assigned to one or more users')
-          ? 'No se puede eliminar el rol porque está asignado a uno o más usuarios.'
-          : rawMsg || 'No se pudo eliminar el rol.';
         this.closeDeleteRoleModal();
-        this.actionError.set(errMsg);
+        this.actionError.set(formatUserAccessError('delete_role', err));
         this.isDeletingRole.set(false);
       }
     });
@@ -901,7 +996,7 @@ export class Usuarios implements OnInit, OnDestroy {
 
   togglePermissionForRole(permisoId: string, isReadPermission: boolean = false, resourcePrefix?: string): void {
     const rol = this.selectedRoleForEdit();
-    if (!rol || this.isSystemRole(rol.nombre)) return;
+    if (!rol || this.isSystemRole(rol.nombre) || this.isOwnRole(rol)) return;
 
     // Calcular el nuevo conjunto de permisos
     const currentPermisos = new Set(this.rolePermissionsEditing());
@@ -1020,7 +1115,8 @@ export class Usuarios implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.logger.error('Error updating role permission in real-time:', err);
-        this.actionError.set('Error al actualizar el permiso.');
+        this.isSavingRole.set(false);
+        this.actionError.set(formatUserAccessError('update_role_permissions', err));
         // Revertir el estado local en caso de error
         this.selectRoleForEdit(rol);
       }
@@ -1082,35 +1178,49 @@ export class Usuarios implements OnInit, OnDestroy {
   }
 
   createRoleSubmit(): void {
-    if (this.createRoleForm.invalid) return;
+    if (this.createRoleForm.invalid) {
+      this.createRoleForm.markAllAsTouched();
+      return;
+    }
 
     this.modalFormError.set(null);
     this.isSaving.set(true);
     const { nombre, descripcion } = this.createRoleForm.value;
-    const permissions: string[] = [];
 
-    // Agregar físicamente los permisos requeridos para inicializar sin bloqueos 403
-    const allPerms = this.permissionsService.availablePermissions();
-    const usersReadPerm = allPerms.find(p => p.codigo.toLowerCase() === 'users.read');
-    const rolesReadPerm = allPerms.find(p => p.codigo.toLowerCase() === 'roles.read');
-    if (usersReadPerm) permissions.push(usersReadPerm.permiso_id);
-    if (rolesReadPerm) permissions.push(rolesReadPerm.permiso_id);
+    const ensurePerms$ =
+      this.permissionsService.availablePermissions().length > 0
+        ? of(undefined)
+        : this.permissionsService.loadAllPermissions();
 
-    // Garantizar que files.read siempre se envíe como activo (no visible en la UI)
-    const filesReadPerm = allPerms.find(p => p.codigo.toLowerCase() === 'files.read');
-    if (filesReadPerm) permissions.push(filesReadPerm.permiso_id);
+    ensurePerms$
+      .pipe(
+        switchMap(() => {
+          const permissions: string[] = [];
+          // Agregar físicamente los permisos requeridos para inicializar sin bloqueos 403
+          const allPerms = this.permissionsService.availablePermissions();
+          const usersReadPerm = allPerms.find(p => p.codigo.toLowerCase() === 'users.read');
+          const rolesReadPerm = allPerms.find(p => p.codigo.toLowerCase() === 'roles.read');
+          if (usersReadPerm) permissions.push(usersReadPerm.permiso_id);
+          if (rolesReadPerm) permissions.push(rolesReadPerm.permiso_id);
 
-    this.permissionsService.createRole(nombre, descripcion, permissions).subscribe({
-      next: () => {
-        this.closeCreateRoleModal();
-        this.isSaving.set(false);
-      },
-      error: (err) => {
-        this.logger.error('Error creating role:', err);
-        this.modalFormError.set('Error al crear el rol.');
-        this.isSaving.set(false);
-      }
-    });
+          // Garantizar que files.read siempre se envíe como activo (no visible en la UI)
+          const filesReadPerm = allPerms.find(p => p.codigo.toLowerCase() === 'files.read');
+          if (filesReadPerm) permissions.push(filesReadPerm.permiso_id);
+
+          return this.permissionsService.createRole(nombre, descripcion, permissions);
+        })
+      )
+      .subscribe({
+        next: () => {
+          this.closeCreateRoleModal();
+          this.isSaving.set(false);
+        },
+        error: (err) => {
+          this.logger.error('Error creating role:', err);
+          this.modalFormError.set(formatUserAccessError('create_role', err));
+          this.isSaving.set(false);
+        }
+      });
   }
 
   // Helpers

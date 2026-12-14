@@ -26,7 +26,7 @@ describe('Metadatos', () => {
   const mockMetadataRepository = {
     getAvailableIndices: vi.fn(() => of([])),
     search: vi.fn(() => of({ records: [], total: 0, filterOptions: { camaras: [], tipoObjeto: [], edades: [], generos: [], reconocimientos: [], colores: [], posturas: [], confiabilidadStats: { min: 0, max: 1 } } })),
-    searchFacesByImage: vi.fn(() => of([])),
+    searchByImage: vi.fn(() => of([])),
     getById: vi.fn(() => of(null))
   };
 
@@ -418,7 +418,7 @@ describe('Metadatos', () => {
     component.activeDatePreset.set('today');
     component.searchControl.setValue('encima', { emitEvent: false });
 
-    // Tarjeta proveniente de searchFacesByImage (sin embedding, pero con id real de OpenSearch)
+    // Tarjeta proveniente de searchByImage (sin embedding, pero con id real de OpenSearch)
     mockMetadataRepository.getById.mockReturnValue(of({
       id: 'face-os-99',
       camara: 'Cam 2',
@@ -558,6 +558,84 @@ describe('Metadatos', () => {
       expect(updateFiltersSpy).toHaveBeenCalledWith({ reconocimiento: ['AB1-23'] });
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('should show image upload button for rostros, personas, and vehiculos, and hide it for otros', () => {
+    const metadataService = (component as any).metadataService;
+
+    for (const index of ['rostros', 'personas', 'vehiculos'] as const) {
+      metadataService.activeIndex.set(index);
+      fixture.detectChanges();
+      expect(component.supportsImageSearch()).toBe(true);
+      expect(fixture.nativeElement.querySelector('.image-search-btn')).not.toBeNull();
+    }
+
+    metadataService.activeIndex.set('otros');
+    fixture.detectChanges();
+    expect(component.supportsImageSearch()).toBe(false);
+    expect(fixture.nativeElement.querySelector('.image-search-btn')).toBeNull();
+  });
+
+  it('should trigger searchByImage for personas and vehiculos when an image is selected', () => {
+    const metadataService = (component as any).metadataService;
+    const createObjUrlSpy = typeof URL.createObjectURL === 'function'
+      ? vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:uploaded-img')
+      : null;
+
+    try {
+      for (const index of ['personas', 'vehiculos'] as const) {
+        mockMetadataRepository.searchByImage.mockClear();
+        metadataService.activeIndex.set(index);
+
+        const file = new File(['img'], `${index}.jpg`, { type: 'image/jpeg' });
+        const fakeInput = document.createElement('input');
+        Object.defineProperty(fakeInput, 'files', { value: [file] });
+
+        component.onImageSelected({ target: fakeInput } as unknown as Event);
+
+        expect(mockMetadataRepository.searchByImage).toHaveBeenCalledWith(index, file, 100);
+        expect(metadataService.filters().imageFile).toBe(file);
+        expect(component.tempFilters().imageFile).toBe(file);
+      }
+    } finally {
+      createObjUrlSpy?.mockRestore();
+    }
+  });
+
+  it('should allow canSearchSimilar and resolve embedding via getById for personas and vehiculos, and reject synthetic IDs', async () => {
+    const metadataService = (component as any).metadataService;
+
+    for (const index of ['personas', 'vehiculos'] as const) {
+      mockMetadataRepository.getById.mockClear();
+      metadataService.activeIndex.set(index);
+
+      expect(component.canSearchSimilar({ id: `img-search-${index}-0-123` })).toBe(false);
+      expect(component.canSearchSimilar({ id: `${index}-real-1` })).toBe(true);
+
+      mockMetadataRepository.getById.mockReturnValue(of({
+        id: `${index}-real-1`,
+        camara: 'Cam 1',
+        timestamp: new Date('2026-12-01T10:00:00Z'),
+        confiabilidad: 0.9,
+        imgMinioObjectName: `${index}/1.jpg`,
+        urlImg: `${index}/1.jpg`,
+        colores: [],
+        embedding: [0.11, 0.22]
+      } as any));
+
+      component.filtrarPorCoincidencia({
+        id: `${index}-real-1`,
+        camara: 'Cam 1',
+        imgMinioObjectName: `${index}/1.jpg`,
+        urlImg: `${index}/1.jpg`
+      });
+      await fixture.whenStable();
+
+      expect(mockMetadataRepository.getById).toHaveBeenCalledWith(index, `${index}-real-1`);
+      expect(metadataService.filters().imageEmbedding).toEqual([0.11, 0.22]);
+      expect(metadataService.filters().imageSearchUrl).toBe(`${index}/1.jpg`);
+      expect(metadataService.filters().imageFile).toBeNull();
     }
   });
 });

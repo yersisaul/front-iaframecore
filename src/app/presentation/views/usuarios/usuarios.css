@@ -319,6 +319,66 @@
   pointer-events: auto !important;
 }
 
+.btn-card-delete:disabled {
+  cursor: not-allowed !important;
+  color: var(--text-muted, #94a3b8) !important;
+  background: transparent !important;
+}
+
+.user-card:hover .btn-card-delete:disabled,
+.user-header-block.user-title-expand-space .btn-card-delete:disabled {
+  opacity: 0.32 !important;
+}
+
+.btn-card-delete:disabled:hover,
+.btn-card-delete:disabled:active,
+:host-context([data-bs-theme="dark"]) .btn-card-delete:disabled:hover,
+:host-context([data-bs-theme="dark"]) .btn-card-delete:disabled:active {
+  background: transparent !important;
+  color: var(--text-muted, #94a3b8) !important;
+}
+
+.btn-card-delete:disabled:hover .icon-trash,
+.btn-card-delete:disabled:active .icon-trash,
+:host-context([data-bs-theme="dark"]) .btn-card-delete:disabled:hover .icon-trash {
+  opacity: 0.7;
+  transform: none;
+  filter: none;
+}
+
+.own-session-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #2563eb;
+  background: rgba(37, 99, 235, 0.1);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  white-space: nowrap;
+}
+
+:host-context([data-bs-theme="dark"]) .own-session-pill {
+  color: #60a5fa;
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(96, 165, 250, 0.28);
+}
+
+.role-btn-delete.is-disabled-action {
+  opacity: 0.3 !important;
+  cursor: not-allowed !important;
+  pointer-events: auto;
+  transform: none !important;
+  filter: none !important;
+}
+
+.premium-hint-msg {
+  font-size: 0.75rem;
+  color: var(--text-muted, #64748b);
+}
+
 /* Expansión del texto al disponer de más espacio */
 .user-card:hover .user-name-marquee-text,
 .user-card:hover .user-email-marquee-text,

@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, throwError } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { IUserRepository } from '../../core/domain/repositories/user.repository';
 import { User } from '../../core/domain/entities/user.entity';
@@ -45,16 +45,39 @@ export class UserHttpRepository implements IUserRepository {
   }
 
   update(id: string, user: Partial<User>): Observable<User> {
+    const safeId = (id || '').trim();
+    const safeRoleId = (user.roleId || '').trim();
+    if (!safeId) {
+      return throwError(() => new Error('El identificador del usuario no es válido.'));
+    }
+    if (!safeRoleId) {
+      return throwError(() => new Error('El rol seleccionado no tiene un identificador válido. Recarga la lista de roles.'));
+    }
+
     // PUT /frontend/users/{user_id} — payload según spec: apellidos, email, nombres, rol_id
     const payload = {
       apellidos: user.lastName || '',
       email: user.email || '',
       nombres: user.firstName || '',
-      rol_id: user.roleId || ''
+      rol_id: safeRoleId
     };
-    
-    return this.http.put<UserDTO>(`${this.apiUrl}/${id}`, payload).pipe(
-      map(UserMapper.toDomain)
+
+    return this.http.put<UserDTO | null>(`${this.apiUrl}/${safeId}`, payload).pipe(
+      map(dto => {
+        if (dto && typeof dto === 'object' && (dto.user_id || dto.email)) {
+          return UserMapper.toDomain(dto);
+        }
+        return {
+          id: safeId,
+          email: payload.email,
+          firstName: payload.nombres,
+          lastName: payload.apellidos,
+          name: `${payload.nombres} ${payload.apellidos}`.trim() || payload.email,
+          role: user.role || '',
+          roleId: safeRoleId,
+          createdAt: user.createdAt ?? new Date()
+        };
+      })
     );
   }
 

@@ -9,7 +9,7 @@
           inputWidth="180px"></app-search-input>
 
         <!-- Botón de Búsqueda por Imagen -->
-        @if (activeIndex() === 'rostros') {
+        @if (supportsImageSearch()) {
         <button type="button" class="btn-ghost image-search-btn d-flex align-items-center justify-content-center ms-1"
           (click)="triggerImageUpload()" title="Buscar por imagen" aria-label="Buscar por imagen">
           <span class="icon-svg icon-camera-photo image-search-icon" style="width: 16px; height: 16px;"></span>

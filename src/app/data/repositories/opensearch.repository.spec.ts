@@ -131,11 +131,11 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     expect(withoutPlate.imgPlateCropMinioObjectName).toBe('');
   });
 
-  it('should sanitize snake_case colors, drop empty colors, and map fields in searchFacesByImage', () => {
+  it('should sanitize snake_case colors, drop empty colors, and map fields in searchByImage for rostros', () => {
     const file = new File(['face-bytes'], 'rostro.jpg', { type: 'image/jpeg' });
     let results: any[] = [];
 
-    repository.searchFacesByImage(file, 50).subscribe(res => {
+    repository.searchByImage('rostros', file, 50).subscribe(res => {
       results = res;
     });
 
@@ -185,6 +185,137 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     expect(results[1].imgMinioObjectName).toBe('faces/face-2.jpg');
     expect(results[1].embedding).toBeUndefined();
     expect(results[1].colores).toEqual([]);
+  });
+
+  it('should call /frontend/extra/search_persons_by_img and map PersonSearchResponse fields', () => {
+    const file = new File(['person-bytes'], 'persona.jpg', { type: 'image/jpeg' });
+    let results: any[] = [];
+
+    repository.searchByImage('personas', file, 25).subscribe(res => {
+      results = res;
+    });
+
+    const req = httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/extra/search_persons_by_img?size=25`);
+    expect(req.request.method).toBe('POST');
+
+    req.flush([
+      {
+        id: 'Qk3n9ZMBx1',
+        similitud: 0.83,
+        score: 0.855,
+        tipo_objeto: 'persona',
+        confiabilidad: 0.91,
+        camara: 'Acceso principal',
+        camara_id: 'camara_001',
+        camara_id_nx: 'nx-cam-1',
+        timestamp: '2026-12-01T10:35:00',
+        img_minio_object_name: 'images/personas/2026/12/01/abc.jpg',
+        edad: 'adulto',
+        genero: 'masculino',
+        colores: [
+          { color_text: 'azul', r: 30, g: 60, b: 160, porcentaje: 42.5 },
+          { color_text: '  ', r: 0, g: 0, b: 0, porcentaje: 1 }
+        ],
+        posturas: [
+          { postura: 'Caminando', conteo: 12 },
+          { postura: '   ', conteo: 1 },
+          null
+        ]
+      },
+      {
+        id: 'pers-sim-fallback',
+        similitud: 0.77,
+        confiabilidad: null,
+        camara: 'Pasillo',
+        timestamp: '2026-12-01T10:40:00',
+        img_minio_object_name: 'images/personas/2.jpg',
+        colores: null,
+        posturas: null
+      }
+    ]);
+
+    expect(results.length).toBe(2);
+    expect(results[0].id).toBe('Qk3n9ZMBx1');
+    expect(results[0].tipoObjeto).toBe('persona');
+    expect(results[0].confiabilidad).toBe(0.91);
+    expect(results[0].edad).toBe('adulto');
+    expect(results[0].genero).toBe('masculino');
+    expect(results[0].camaraIdNx).toBe('nx-cam-1');
+    expect(results[0].imgMinioObjectName).toBe('images/personas/2026/12/01/abc.jpg');
+    expect(results[0].colores).toEqual([
+      { colorText: 'azul', r: 30, g: 60, b: 160, porcentaje: 42.5 }
+    ]);
+    expect(results[0].posturas).toEqual([
+      { postura: 'Caminando', conteo: 12 }
+    ]);
+
+    expect(results[1].id).toBe('pers-sim-fallback');
+    expect(results[1].confiabilidad).toBe(0.77);
+    expect(results[1].colores).toEqual([]);
+    expect(results[1].posturas).toEqual([]);
+  });
+
+  it('should call /frontend/extra/search_vehicles_by_img and map VehicleSearchResponse fields', () => {
+    const file = new File(['veh-bytes'], 'vehiculo.jpg', { type: 'image/jpeg' });
+    let results: any[] = [];
+
+    repository.searchByImage('vehiculos', file, 40).subscribe(res => {
+      results = res;
+    });
+
+    const req = httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/extra/search_vehicles_by_img?size=40`);
+    expect(req.request.method).toBe('POST');
+
+    req.flush([
+      {
+        id: 'Zp2m1ZMBx7',
+        similitud: 0.88,
+        score: 0.893,
+        tipo_objeto: 'auto',
+        confiabilidad: 0.87,
+        camara: 'Portería norte',
+        camara_id: 'camara_007',
+        timestamp: '2026-12-01T10:35:00',
+        img_minio_object_name: 'images/vehiculos/2026/12/01/def.jpg',
+        img_plate_crop_minio_object_name: 'images/vehiculos/2026/12/01/plate.jpg',
+        reconocimiento: 'ABC123',
+        marca: 'Chevrolet',
+        marca_confianza: 0.62,
+        modelo_vehiculo: 'Spark',
+        modelo_vehiculo_confianza: 0.41,
+        colores: [
+          { color_text: 'rojo', r: 170, g: 20, b: 25, porcentaje: 61.0 },
+          { color_text: '', r: 0, g: 0, b: 0, porcentaje: 0 }
+        ]
+      },
+      {
+        id: 'veh-sim-fallback',
+        similitud: 0.81,
+        confiabilidad: null,
+        camara: 'Acceso sur',
+        timestamp: '2026-12-01T10:42:00',
+        img_minio_object_name: 'images/vehiculos/2.jpg',
+        reconocimiento: null,
+        img_plate_crop_minio_object_name: null,
+        colores: []
+      }
+    ]);
+
+    expect(results.length).toBe(2);
+    expect(results[0].id).toBe('Zp2m1ZMBx7');
+    expect(results[0].tipoObjeto).toBe('auto');
+    expect(results[0].confiabilidad).toBe(0.87);
+    expect(results[0].reconocimiento).toBe('ABC123');
+    expect(results[0].imgMinioObjectName).toBe('images/vehiculos/2026/12/01/def.jpg');
+    expect(results[0].imgPlateCropMinioObjectName).toBe('images/vehiculos/2026/12/01/plate.jpg');
+    expect(results[0].colores).toEqual([
+      { colorText: 'rojo', r: 170, g: 20, b: 25, porcentaje: 61.0 }
+    ]);
+
+    expect(results[1].id).toBe('veh-sim-fallback');
+    expect(results[1].confiabilidad).toBe(0.81);
+    expect(results[1].reconocimiento).toBe('');
+    expect(results[1].imgPlateCropMinioObjectName).toBe('');
   });
 });
 

@@ -1,12 +1,15 @@
 import {
   MetaIndexName,
+  MetaImageSearchIndex,
   MetaRecord,
+  MetaBaseRecord,
   MetaPersona,
   MetaVehiculo,
   MetaRostro,
   MetaOtro,
   MetaColor,
-  MetaPostura
+  MetaPostura,
+  buildSyntheticImageSearchId
 } from '../../core/domain/entities/metadata.models';
 import { parseUtcDate } from '../../core/utils/date-utils';
 import { toEpochMs } from '../../core/utils/nx-timestamp.utils';
@@ -17,7 +20,11 @@ import {
   OsRostroDto,
   OsOtroDto,
   OsColorDto,
-  OsPosturaDto
+  OsPosturaDto,
+  ExtraImageSearchBaseDto,
+  ExtraFaceSearchDto,
+  ExtraPersonSearchDto,
+  ExtraVehicleSearchDto
 } from '../repositories/dtos/opensearch-response.dto';
 
 export class MetadataMapper {
@@ -49,9 +56,17 @@ export class MetadataMapper {
 
   static toDomainPostura(dto: OsPosturaDto): MetaPostura {
     return {
-      postura: dto.postura || '',
-      conteo: typeof dto.conteo === 'number' ? dto.conteo : 0
+      postura: typeof dto?.postura === 'string' ? dto.postura.trim() : '',
+      conteo: typeof dto?.conteo === 'number' ? dto.conteo : 0
     };
+  }
+
+  static toDomainPosturas(raw: any): MetaPostura[] {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter(item => item !== null && item !== undefined && typeof item === 'object')
+      .map(item => MetadataMapper.toDomainPostura(item))
+      .filter(item => item.postura.length > 0);
   }
 
   static toDomainPersona(hit: OsHit<OsPersonaDto>): MetaPersona {
@@ -162,6 +177,67 @@ export class MetadataMapper {
         return MetadataMapper.toDomainOtro(hit);
       default:
         throw new Error(`Unknown index: ${index}`);
+    }
+  }
+
+  static toDomainFromImageSearch(
+    index: MetaImageSearchIndex,
+    dto: ExtraImageSearchBaseDto,
+    idx: number
+  ): MetaRecord {
+    const imgObjectName = dto.img_minio_object_name || dto.url_img || '';
+    const confiabilidad =
+      typeof dto.confiabilidad === 'number'
+        ? dto.confiabilidad
+        : (typeof dto.similitud === 'number' ? dto.similitud : 0);
+
+    const base: MetaBaseRecord = {
+      id: dto.id || dto._id || buildSyntheticImageSearchId(index, idx),
+      camara: dto.camara || '',
+      camara_id: dto.camara_id || undefined,
+      camaraIdNx: typeof dto.camara_id_nx === 'string' ? dto.camara_id_nx.trim() || undefined : undefined,
+      timestamp: parseUtcDate(dto.timestamp ?? undefined),
+      timestampReal: toEpochMs(typeof dto.timestamp_real === 'string' ? dto.timestamp_real : undefined),
+      confiabilidad,
+      imgMinioObjectName: imgObjectName,
+      urlImg: imgObjectName,
+      embedding: Array.isArray(dto.embedding) && dto.embedding.length > 0 ? dto.embedding : undefined
+    };
+
+    const colores = MetadataMapper.toDomainColors(dto.colores);
+
+    switch (index) {
+      case 'rostros': {
+        const faceDto = dto as ExtraFaceSearchDto;
+        return {
+          ...base,
+          edad: faceDto.edad || '',
+          genero: faceDto.genero || '',
+          colores,
+          reconocimiento: faceDto.reconocimiento || ''
+        } satisfies MetaRostro;
+      }
+      case 'personas': {
+        const personDto = dto as ExtraPersonSearchDto;
+        return {
+          ...base,
+          tipoObjeto: personDto.tipo_objeto || '',
+          edad: personDto.edad || '',
+          genero: personDto.genero || '',
+          colores,
+          posturas: MetadataMapper.toDomainPosturas(personDto.posturas)
+        } satisfies MetaPersona;
+      }
+      case 'vehiculos': {
+        const vehicleDto = dto as ExtraVehicleSearchDto;
+        return {
+          ...base,
+          tipoObjeto: vehicleDto.tipo_objeto || '',
+          colores,
+          reconocimiento: vehicleDto.reconocimiento || '',
+          imgPlateCropMinioObjectName: vehicleDto.img_plate_crop_minio_object_name || ''
+        } satisfies MetaVehiculo;
+      }
     }
   }
 }

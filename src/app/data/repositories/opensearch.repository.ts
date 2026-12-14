@@ -4,13 +4,17 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, of, forkJoin, EMPTY } from 'rxjs';
 import { map, catchError, expand, reduce } from 'rxjs/operators';
 import { MetaFilterState, MetaFilterOptions, defaultFilterOptions } from '../../core/domain/entities/metadata.filters.models';
-import { MetaIndexName, MetaRecord, MetaIndexInfo, MetaRostro } from '../../core/domain/entities/metadata.models';
+import { MetaIndexName, MetaImageSearchIndex, MetaRecord, MetaIndexInfo } from '../../core/domain/entities/metadata.models';
 import { IMetadataRepository, MetadataSearchOptions, MetadataSearchResult } from '../../core/domain/repositories/metadata.repository';
 import { MetadataMapper } from '../mappers/metadata.mapper';
-import { OsResponse } from './dtos/opensearch-response.dto';
+import { ExtraImageSearchBaseDto, OsResponse } from './dtos/opensearch-response.dto';
 import { AppEnvironment } from '../../core/config/app-environment';
-import { parseUtcDate } from '../../core/utils/date-utils';
-import { toEpochMs } from '../../core/utils/nx-timestamp.utils';
+
+const IMAGE_SEARCH_ENDPOINTS: Record<MetaImageSearchIndex, string> = {
+  rostros: '/frontend/extra/search_faces_by_img',
+  personas: '/frontend/extra/search_persons_by_img',
+  vehiculos: '/frontend/extra/search_vehicles_by_img'
+};
 
 interface InternalMetadataSearchResult extends MetadataSearchResult {
   lastSort?: any[];
@@ -609,31 +613,14 @@ export class OpenSearchRepository implements IMetadataRepository {
     return options;
   }
 
-  searchFacesByImage(file: File, size: number = 100): Observable<MetaRostro[]> {
+  searchByImage(index: MetaImageSearchIndex, file: File, size: number = 100): Observable<MetaRecord[]> {
     const safeSize = Math.min(Math.max(1, size || 100), 100);
     const formData = new FormData();
     formData.append('file', file, file.name);
 
-    return this.http.post<any[]>(`${AppEnvironment.apiUrl}/frontend/extra/search_faces_by_img?size=${safeSize}`, formData).pipe(
-      map(items => (items || []).map((item, idx) => {
-        const imgObjectName = item.img_minio_object_name || item.url_img || '';
-        return {
-          id: item.id || item._id || `face-img-search-${idx}-${Date.now()}`,
-          camara: item.camara || '',
-          camara_id: item.camara_id,
-          camaraIdNx: typeof item.camara_id_nx === 'string' ? item.camara_id_nx.trim() || undefined : undefined,
-          timestamp: parseUtcDate(item.timestamp),
-          timestampReal: toEpochMs(item.timestamp_real),
-          confiabilidad: typeof item.confiabilidad === 'number' ? item.confiabilidad : 0,
-          imgMinioObjectName: imgObjectName,
-          urlImg: imgObjectName,
-          edad: item.edad || '',
-          genero: item.genero || '',
-          colores: MetadataMapper.toDomainColors(item.colores),
-          reconocimiento: item.reconocimiento || '',
-          embedding: Array.isArray(item.embedding) && item.embedding.length > 0 ? item.embedding : undefined
-        } as MetaRostro;
-      }))
+    const endpoint = IMAGE_SEARCH_ENDPOINTS[index];
+    return this.http.post<ExtraImageSearchBaseDto[]>(`${AppEnvironment.apiUrl}${endpoint}?size=${safeSize}`, formData).pipe(
+      map(items => (items || []).map((item, idx) => MetadataMapper.toDomainFromImageSearch(index, item, idx)))
     );
   }
 

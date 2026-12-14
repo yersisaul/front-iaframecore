@@ -5,7 +5,7 @@ import { SessionStore } from './session-store.service';
 import { HttpClient } from '@angular/common/http';
 import { AppEnvironment } from '../config/app-environment';
 import { forkJoin, Observable, of } from 'rxjs';
-import { tap, map, catchError } from 'rxjs/operators';
+import { tap, map, catchError, switchMap } from 'rxjs/operators';
 import { Router } from '@angular/router';
 import { UserDTO } from '../../data/repositories/dtos/user-dto';
 
@@ -247,9 +247,20 @@ export class PermissionsService {
       id_permisos
     };
     return this.http.post<BackendRol>(`${AppEnvironment.apiUrl}/frontend/roles/`, payload).pipe(
-      tap(newRole => {
-        // Agregar el nuevo rol a la señal local
-        this.allRoles.update(roles => [...roles, newRole]);
+      switchMap(newRole => {
+        if (newRole && typeof newRole.rol_id === 'string' && newRole.rol_id.trim()) {
+          this.roleStore.upsert(newRole);
+          return of(newRole);
+        }
+        // Si el backend respondió sin rol_id en el cuerpo, sincronizar el catálogo completo
+        return this.loadAllRoles().pipe(
+          map(() => {
+            const matched = this.allRoles().find(
+              r => r.nombre?.trim().toLowerCase() === nombre.trim().toLowerCase()
+            );
+            return matched ?? newRole;
+          })
+        );
       }),
       catchError(err => {
         this.logger.error('Error creating role:', err);

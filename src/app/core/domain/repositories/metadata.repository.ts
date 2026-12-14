@@ -1,5 +1,5 @@
 import { Observable } from 'rxjs';
-import { MetaIndexName, MetaRecord, MetaIndexInfo, MetaRostro } from '../entities/metadata.models';
+import { MetaIndexName, MetaImageSearchIndex, MetaRecord, MetaIndexInfo } from '../entities/metadata.models';
 import { MetaFilterState, MetaFilterOptions } from '../entities/metadata.filters.models';
 
 export interface MetadataSearchResult {
@@ -22,6 +22,6 @@ export abstract class IMetadataRepository {
     pageSize: number,
     options?: MetadataSearchOptions
   ): Observable<MetadataSearchResult>;
-  abstract searchFacesByImage(file: File, size: number): Observable<MetaRostro[]>;
+  abstract searchByImage(index: MetaImageSearchIndex, file: File, size: number): Observable<MetaRecord[]>;
   abstract getById(index: MetaIndexName, docId: string): Observable<MetaRecord>;
 }
