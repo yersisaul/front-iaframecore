@@ -377,6 +377,37 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     expect(error.kind).toBe('not_found');
   });
 
+  it('findEmbedding should read only the stored vector of the record by id', () => {
+    let embedding: number[] | null = null;
+    repository.findEmbedding('vehiculos', 'veh-7').subscribe(v => { embedding = v; });
+
+    const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`);
+    expect(req.request.body.query).toEqual({ ids: { values: ['veh-7'] } });
+    expect(req.request.body._source).toEqual(['embedding']);
+    req.flush({ hits: { total: { value: 1, relation: 'eq' }, hits: [{ _id: 'veh-7', _source: { embedding: [0.1, 0.2] } }] } });
+    expect(embedding).toEqual([0.1, 0.2]);
+  });
+
+  it('findEmbedding should return null when the record has no vector', () => {
+    let embedding: number[] | null | undefined;
+    repository.findEmbedding('personas', 'p-1').subscribe(v => { embedding = v; });
+    httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/personas/_search`)
+      .flush({ hits: { total: { value: 1, relation: 'eq' }, hits: [{ _id: 'p-1', _source: {} }] } });
+    expect(embedding).toBeNull();
+  });
+
+  it('searchByEmbedding should send a plain k-NN query (no filter inside knn) and map the hits', () => {
+    let records: any[] = [];
+    repository.searchByEmbedding('vehiculos', [0.3, 0.4], 100).subscribe(r => { records = r; });
+
+    const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`);
+    expect(req.request.body.size).toBe(100);
+    expect(req.request.body.query).toEqual({ knn: { embedding: { vector: [0.3, 0.4], k: 100 } } });
+    expect(req.request.body._source).toEqual({ excludes: ['embedding'] });
+    req.flush({ hits: { total: { value: 2, relation: 'eq' }, hits: [lastHit('veh-1'), lastHit('veh-2')] } });
+    expect(records.map(r => r.id)).toEqual(['veh-1', 'veh-2']);
+  });
+
   it('search should cap the count, sort with a tie-breaker, exclude embedding and never send aggregations', () => {
     let result: any;
     repository.search('vehiculos', defaultFilterState(), null, 2).subscribe(r => { result = r; });

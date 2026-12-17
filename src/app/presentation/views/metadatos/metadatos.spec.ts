@@ -31,12 +31,13 @@ describe('Metadatos', () => {
     getFilterOptions: vi.fn(() => of({ camaras: [], tipoObjeto: [], edades: [], generos: [], reconocimientos: [], colores: [], posturas: [], confiabilidadStats: { min: 0, max: 1 } })),
     getOldestTimestamp: vi.fn(() => of(null)),
     searchByImage: vi.fn(() => of([])),
+    findEmbedding: vi.fn(() => of([0.1, 0.9])),
+    searchByEmbedding: vi.fn(() => of([])),
     getById: vi.fn(() => of(null))
   };
 
   const mockMediaFileService = {
-    getFileUrl: (name: string) => of(name ? `https://minio.local/${name}` : ''),
-    downloadAsFile: vi.fn((name: string, fileName: string) => of(new File([name], fileName, { type: 'image/jpeg' })))
+    getFileUrl: (name: string) => of(name ? `https://minio.local/${name}` : '')
   };
 
   const mockListRepository = {
@@ -428,9 +429,9 @@ describe('Metadatos', () => {
     component.activeDatePreset.set('today');
     component.searchControl.setValue('encima', { emitEvent: false });
 
-    // "Similares" desde una tarjeta: descarga la imagen del registro y la envía al endpoint del backend
+    // "Similares" desde una tarjeta: compara el vector guardado del registro directo en OpenSearch
     mockMetadataRepository.searchByImage.mockClear();
-    mockMediaFileService.downloadAsFile.mockClear();
+    mockMetadataRepository.searchByEmbedding.mockClear();
 
     component.filtrarPorCoincidencia({
       id: 'face-os-99',
@@ -440,17 +441,15 @@ describe('Metadatos', () => {
     });
     await fixture.whenStable();
 
-    expect(mockMediaFileService.downloadAsFile).toHaveBeenCalledWith('faces/face-os-99.jpg', 'face-os-99.jpg');
-    expect(mockMetadataRepository.getById).not.toHaveBeenCalled();
-    const sentFile = (mockMetadataRepository.searchByImage.mock.calls[0] as any[])[1] as File;
-    expect(mockMetadataRepository.searchByImage).toHaveBeenCalledWith('rostros', sentFile, 100);
-    expect(sentFile.name).toBe('face-os-99.jpg');
+    expect(mockMetadataRepository.findEmbedding).toHaveBeenCalledWith('rostros', 'face-os-99');
+    expect(mockMetadataRepository.searchByEmbedding).toHaveBeenCalledWith('rostros', [0.1, 0.9], 100);
+    expect(mockMetadataRepository.searchByImage).not.toHaveBeenCalled();
     expect(component.activeDatePreset()).toBeNull();
     expect(component.searchControl.value).toBe('');
     expect(metadataService.filters()).toEqual({
       ...component['getInitialFilters'](),
-      imageFile: sentFile,
-      imageSearchUrl: metadataService.filters().imageSearchUrl
+      similarToRecordId: 'face-os-99',
+      imageSearchUrl: 'faces/face-os-99.jpg'
     });
   });
 
@@ -639,17 +638,17 @@ describe('Metadatos', () => {
     }
   });
 
-  it('should allow canSearchSimilar only with a record image and search through the backend endpoint for personas and vehiculos', async () => {
+  it('should allow canSearchSimilar for indexed records and search with their stored vector for personas and vehiculos', async () => {
     const metadataService = (component as any).metadataService;
 
     for (const index of ['personas', 'vehiculos'] as const) {
       mockMetadataRepository.searchByImage.mockClear();
-      mockMetadataRepository.getById.mockClear();
+      mockMetadataRepository.searchByEmbedding.mockClear();
       metadataService.activeIndex.set(index);
 
-      expect(component.canSearchSimilar({ id: `${index}-real-1` })).toBe(false);
-      expect(component.canSearchSimilar({ id: `img-search-${index}-0-123`, imgMinioObjectName: `${index}/0.jpg` })).toBe(true);
-      expect(component.canSearchSimilar({ id: `${index}-real-1`, imgMinioObjectName: `${index}/1.jpg` })).toBe(true);
+      expect(component.canSearchSimilar({ id: `${index}-real-1` })).toBe(true);
+      expect(component.canSearchSimilar({ id: `img-search-${index}-0-123`, imgMinioObjectName: `${index}/0.jpg` })).toBe(false);
+      expect(component.canSearchSimilar({ id: '' })).toBe(false);
 
       component.filtrarPorCoincidencia({
         id: `${index}-real-1`,
@@ -659,9 +658,10 @@ describe('Metadatos', () => {
       });
       await fixture.whenStable();
 
-      expect(mockMetadataRepository.getById).not.toHaveBeenCalled();
-      expect(mockMetadataRepository.searchByImage).toHaveBeenCalledWith(index, expect.any(File), 100);
-      expect(metadataService.filters().imageFile).toBeInstanceOf(File);
+      expect(mockMetadataRepository.findEmbedding).toHaveBeenCalledWith(index, `${index}-real-1`);
+      expect(mockMetadataRepository.searchByEmbedding).toHaveBeenCalledWith(index, [0.1, 0.9], 100);
+      expect(mockMetadataRepository.searchByImage).not.toHaveBeenCalled();
+      expect(metadataService.filters().similarToRecordId).toBe(`${index}-real-1`);
     }
 
     metadataService.activeIndex.set('otros');

@@ -111,6 +111,30 @@ export class OpenSearchQueryBuilder {
    * `GET /{alias}/_doc/{id}` falla sobre un alias con varios índices; la consulta `ids`
    * funciona igual para registros del índice legado y de los índices nuevos.
    */
+  /** Solo el vector guardado de un registro. */
+  static embeddingByIdBody(docId: string): Record<string, unknown> {
+    return {
+      size: 1,
+      track_total_hits: false,
+      _source: ['embedding'],
+      query: { ids: { values: [docId] } }
+    };
+  }
+
+  /**
+   * k-NN sobre el vector guardado, sin otros criterios: el motor (nmslib) no admite `filter` dentro
+   * de `knn`. Los demás filtros se aplican después sobre estos resultados, como en la búsqueda por imagen.
+   */
+  static similarByEmbeddingBody(embedding: number[], size: number): Record<string, unknown> {
+    return {
+      size,
+      track_total_hits: false,
+      timeout: SEARCH_TIMEOUT,
+      _source: LIST_SOURCE,
+      query: { knn: { embedding: { vector: embedding, k: size } } }
+    };
+  }
+
   static byIdBody(docId: string): Record<string, unknown> {
     return {
       size: 1,

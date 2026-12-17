@@ -6,10 +6,12 @@ import { Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { MetadataService } from '../../../core/services/metadata.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
-import { MetaIndexName, MetaColor, MetaRecord, MetaPostura, isImageSearchableIndex } from '../../../core/domain/entities/metadata.models';
+import {
+  MetaIndexName, MetaColor, MetaRecord, MetaPostura, isImageSearchableIndex, isSyntheticImageSearchId
+} from '../../../core/domain/entities/metadata.models';
 import {
   MetaFilterState, MultiSelectFilterField, MULTI_SELECT_FILTER_FIELDS, DEFAULT_SEARCH_WINDOW_MS, defaultFilterState, isFilterAvailable,
-  isRecognizedValue, rebaseFilterDraft, sameSelection
+  isRecognizedValue, rebaseFilterDraft, sameSelection, similaritySourceOf
 } from '../../../core/domain/entities/metadata.filters.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
 import { classifyFaceUploadError } from '../../../core/utils/face-upload-error.util';
@@ -187,7 +189,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   });
 
   /** Búsqueda por imagen activa: su estado vacío es distinto del de los filtros. */
-  readonly isImageSearchActive = computed(() => !!(this.filters().imageFile || this.filters().imageSearchUrl));
+  readonly isImageSearchActive = computed(() => !!(similaritySourceOf(this.filters()) || this.filters().imageSearchUrl));
   /** Registros similares devueltos por el backend, antes de aplicar los demás filtros. */
   readonly imageSearchResultCount = computed(() => this.metadataService.allImageSearchResults().length);
 
@@ -1274,22 +1276,25 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     this.tempFilters.update(f => ({
       ...f,
       imageSearchUrl: null,
-      imageFile: null
+      imageFile: null,
+      similarToRecordId: null
     }));
     this.metadataService.updateFilters({
       imageSearchUrl: null,
-      imageFile: null
+      imageFile: null,
+      similarToRecordId: null
     });
   }
 
   // ── Watchlist Modal Methods ──
-  /** La similitud usa la imagen del registro con el endpoint del backend; no depende del vector. */
+  /** La similitud usa el vector guardado del registro: basta con que sea un registro indexado. */
   canSearchSimilar(record: MetaRecord | any): boolean {
     return (
       !!record &&
       isImageSearchableIndex(this.activeIndex()) &&
-      typeof record.imgMinioObjectName === 'string' &&
-      record.imgMinioObjectName.trim().length > 0
+      typeof record.id === 'string' &&
+      record.id.trim().length > 0 &&
+      !isSyntheticImageSearchId(record.id)
     );
   }
 
@@ -1356,16 +1361,12 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   filtrarPorCoincidencia(record: any): void {
     if (!this.canSearchSimilar(record)) {
-      this.viewWarning.set('Este registro no tiene una imagen disponible para buscar similares.');
+      this.viewWarning.set('Este registro no admite la búsqueda de similares.');
       return;
     }
     this.resetLocalFilterUi(true);
-    this.metadataService.searchSimilarToRecord(record).subscribe({
-      error: (err) => {
-        this.logger.error('Error descargando la imagen del registro para buscar similares:', err);
-        this.viewWarning.set('No se pudo descargar la imagen del registro para buscar similares.');
-      }
-    });
+    // Los errores de la búsqueda se muestran en el estado de error de la vista (searchError)
+    this.metadataService.searchSimilarToRecord(record).subscribe();
   }
 
   // ── Nx Witness Integration ──

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
-  IFilterCatalogRepository, IIndexStatsRepository, IMetadataImageSource, IMetadataSearchRepository,
+  IFilterCatalogRepository, IIndexStatsRepository, IMetadataSearchRepository,
   ISimilaritySearchRepository, MetadataPage, MetadataSearchError, MetadataSearchOptions, MetadataSearchResult
 } from '../repositories/metadata.repository';
 import {
@@ -85,8 +85,7 @@ describe('Metadata use cases', () => {
   let searchRepo: { [K in keyof IMetadataSearchRepository]: ReturnType<typeof vi.fn> };
   let catalogRepo: { getFilterOptions: ReturnType<typeof vi.fn> };
   let statsRepo: { getAvailableIndices: ReturnType<typeof vi.fn> };
-  let similarityRepo: { searchByImage: ReturnType<typeof vi.fn> };
-  let imageSource: { downloadAsFile: ReturnType<typeof vi.fn> };
+  let similarityRepo: { [K in keyof ISimilaritySearchRepository]: ReturnType<typeof vi.fn> };
 
   const advance = (ms: number) => { now += ms; };
 
@@ -103,16 +102,18 @@ describe('Metadata use cases', () => {
     };
     catalogRepo = { getFilterOptions: vi.fn().mockReturnValue(of({ ...defaultFilterOptions(), colores: ['rojo'] })) };
     statsRepo = { getAvailableIndices: vi.fn().mockReturnValue(of([{ name: 'personas', count: 10 }, { name: 'vehiculos', count: 5 }])) };
-    similarityRepo = { searchByImage: vi.fn().mockReturnValue(of([])) };
-    imageSource = { downloadAsFile: vi.fn().mockReturnValue(of(new File(['x'], 'a.jpg'))) };
+    similarityRepo = {
+      searchByImage: vi.fn().mockReturnValue(of([])),
+      findEmbedding: vi.fn().mockReturnValue(of([0.1, 0.2, 0.3])),
+      searchByEmbedding: vi.fn().mockReturnValue(of([]))
+    };
 
     TestBed.configureTestingModule({
       providers: [
         { provide: IMetadataSearchRepository, useValue: searchRepo },
         { provide: IFilterCatalogRepository, useValue: catalogRepo },
         { provide: IIndexStatsRepository, useValue: statsRepo },
-        { provide: ISimilaritySearchRepository, useValue: similarityRepo },
-        { provide: IMetadataImageSource, useValue: imageSource }
+        { provide: ISimilaritySearchRepository, useValue: similarityRepo }
       ]
     });
   });
@@ -325,16 +326,32 @@ describe('Metadata use cases', () => {
       expect((error as MetadataSearchError).kind).toBe('unavailable');
     });
 
-    it('downloads the image of a record with its file name', () => {
-      TestBed.inject(SearchSimilarMetadataUseCase).imageOf({ imgMinioObjectName: 'images/personas/2026/12/12/foto.jpg' } as MetaRecord).subscribe();
-      expect(imageSource.downloadAsFile).toHaveBeenCalledWith('images/personas/2026/12/12/foto.jpg', 'foto.jpg');
+    it('searches similar records with the stored vector of the record, without the backend model', () => {
+      const similar = [{ id: 'veh-2' }] as MetaRecord[];
+      similarityRepo.searchByEmbedding.mockReturnValue(of(similar));
+      let result: MetaRecord[] = [];
+
+      TestBed.inject(SearchSimilarMetadataUseCase).similarTo('vehiculos', 'veh-1').subscribe(r => result = r);
+
+      expect(similarityRepo.findEmbedding).toHaveBeenCalledWith('vehiculos', 'veh-1');
+      expect(similarityRepo.searchByEmbedding).toHaveBeenCalledWith('vehiculos', [0.1, 0.2, 0.3], MAX_SIMILAR_RESULTS);
+      expect(similarityRepo.searchByImage).not.toHaveBeenCalled();
+      expect(result).toBe(similar);
     });
 
-    it('fails when the record has no image', () => {
+    it('fails with no_vector when the record has no stored vector', () => {
+      similarityRepo.findEmbedding.mockReturnValue(of(null));
       let error: unknown;
-      TestBed.inject(SearchSimilarMetadataUseCase).imageOf({} as MetaRecord).subscribe({ error: e => error = e });
-      expect(error).toBeInstanceOf(MetadataSearchError);
-      expect(imageSource.downloadAsFile).not.toHaveBeenCalled();
+      TestBed.inject(SearchSimilarMetadataUseCase).similarTo('personas', 'p-1').subscribe({ error: e => error = e });
+      expect((error as MetadataSearchError).kind).toBe('no_vector');
+      expect(similarityRepo.searchByEmbedding).not.toHaveBeenCalled();
+    });
+
+    it('rejects families without similarity search', () => {
+      let error: unknown;
+      TestBed.inject(SearchSimilarMetadataUseCase).similarTo('otros' as any, 'o-1').subscribe({ error: e => error = e });
+      expect((error as MetadataSearchError).kind).toBe('invalid_query');
+      expect(similarityRepo.findEmbedding).not.toHaveBeenCalled();
     });
   });
 

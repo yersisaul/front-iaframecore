@@ -1,39 +1,43 @@
 import { Injectable } from '@angular/core';
-import { Observable, throwError } from 'rxjs';
-import { IMetadataImageSource, ISimilaritySearchRepository, MetadataSearchError } from '../repositories/metadata.repository';
+import { Observable, switchMap, throwError } from 'rxjs';
+import { ISimilaritySearchRepository, MetadataSearchError } from '../repositories/metadata.repository';
 import { MetaImageSearchIndex, MetaRecord, isImageSearchableIndex } from '../entities/metadata.models';
 
 /** Resultados por búsqueda; los endpoints del backend aceptan de 1 a 100. */
 export const MAX_SIMILAR_RESULTS = 100;
 
 /**
- * Búsqueda por similitud siempre en el backend (sin k-NN desde el navegador): por archivo, o
- * desde un registro descargando su imagen y enviándola al mismo endpoint. Los errores se
- * propagan; nunca se reemplazan por resultados cronológicos.
+ * Búsqueda por similitud. Un archivo subido va al endpoint del backend, que calcula su vector;
+ * "Buscar similares" desde un registro compara su vector guardado directo en OpenSearch (k-NN),
+ * sin depender del modelo del backend. Los errores se propagan; nunca se reemplazan por
+ * resultados cronológicos.
  */
 @Injectable({
   providedIn: 'root'
 })
 export class SearchSimilarMetadataUseCase {
-  constructor(
-    private similarityRepository: ISimilaritySearchRepository,
-    private imageSource: IMetadataImageSource
-  ) {}
+  constructor(private similarityRepository: ISimilaritySearchRepository) {}
 
   execute(index: MetaImageSearchIndex, file: File, size = MAX_SIMILAR_RESULTS): Observable<MetaRecord[]> {
     if (!isImageSearchableIndex(index)) {
       return throwError(() => new MetadataSearchError('invalid_query', `"${index}" no admite búsqueda por imagen`));
     }
-    const safeSize = Math.min(Math.max(1, Math.floor(size) || MAX_SIMILAR_RESULTS), MAX_SIMILAR_RESULTS);
-    return this.similarityRepository.searchByImage(index, file, safeSize);
+    return this.similarityRepository.searchByImage(index, file, safeSize(size));
   }
 
-  /** Imagen de un registro como archivo, lista para `execute`. */
-  imageOf(record: MetaRecord): Observable<File> {
-    const objectName = record?.imgMinioObjectName || '';
-    if (!objectName) {
-      return throwError(() => new MetadataSearchError('invalid_query', 'El registro no tiene imagen'));
+  /** Registros parecidos al registro `docId`, usando su vector guardado. */
+  similarTo(index: MetaImageSearchIndex, docId: string, size = MAX_SIMILAR_RESULTS): Observable<MetaRecord[]> {
+    if (!isImageSearchableIndex(index)) {
+      return throwError(() => new MetadataSearchError('invalid_query', `"${index}" no admite búsqueda por similitud`));
     }
-    return this.imageSource.downloadAsFile(objectName, objectName.split('/').pop() || 'imagen.jpg');
+    return this.similarityRepository.findEmbedding(index, docId).pipe(
+      switchMap(embedding => embedding && embedding.length > 0
+        ? this.similarityRepository.searchByEmbedding(index, embedding, safeSize(size))
+        : throwError(() => new MetadataSearchError('no_vector', `El registro "${docId}" no tiene vector de características`)))
+    );
   }
+}
+
+function safeSize(size: number): number {
+  return Math.min(Math.max(1, Math.floor(size) || MAX_SIMILAR_RESULTS), MAX_SIMILAR_RESULTS);
 }

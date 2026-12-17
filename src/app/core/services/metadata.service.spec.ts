@@ -5,7 +5,6 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { MetadataService } from './metadata.service';
 import { IMetadataRepository, MetadataSearchError } from '../domain/repositories/metadata.repository';
 import { provideMetadataPorts } from '../../data/repositories/opensearch.repository';
-import { MediaFileService } from './media-file.service';
 import { SearchMetadataUseCase } from '../domain/use-cases/search-metadata.use-case';
 import { defaultFilterOptions, defaultFilterState } from '../domain/entities/metadata.filters.models';
 
@@ -26,7 +25,6 @@ describe('MetadataService (Pause & Buffer)', () => {
   useFamilyAliasOnly();
   let service: MetadataService;
   let mockMetadataRepo: any;
-  let mockMediaFileService: any;
 
   const makeRecord = (id: string, timestamp: string) => ({
     id,
@@ -49,10 +47,9 @@ describe('MetadataService (Pause & Buffer)', () => {
       getFilterOptions: vi.fn().mockReturnValue(of(defaultFilterOptions())),
       getOldestTimestamp: vi.fn().mockReturnValue(of(null)),
       searchByImage: vi.fn().mockReturnValue(of([])),
+      findEmbedding: vi.fn().mockReturnValue(of([0.5, 0.5])),
+      searchByEmbedding: vi.fn().mockReturnValue(of([])),
       getById: vi.fn().mockReturnValue(of(null))
-    };
-    mockMediaFileService = {
-      downloadAsFile: vi.fn()
     };
 
     TestBed.resetTestingModule();
@@ -61,8 +58,7 @@ describe('MetadataService (Pause & Buffer)', () => {
         MetadataService,
         SearchMetadataUseCase,
         { provide: IMetadataRepository, useValue: mockMetadataRepo },
-        ...provideMetadataPorts(),
-        { provide: MediaFileService, useValue: mockMediaFileService }
+        ...provideMetadataPorts()
       ]
     });
 
@@ -511,34 +507,49 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(mockMetadataRepo.searchByImage).not.toHaveBeenCalled();
   });
 
-  it('should search similar records by downloading the record image and sending it to the backend endpoint', () => {
-    service.activeIndex.set('rostros');
+  it('should search similar records with the stored vector of the record, directly in OpenSearch', () => {
+    service.activeIndex.set('vehiculos');
     service.filters.set({ ...defaultFilterState(), camaras: ['Cam 1'], search: 'algo' });
-    const downloaded = new File(['img'], 'target.jpg', { type: 'image/jpeg' });
-    mockMediaFileService.downloadAsFile.mockReturnValue(of(downloaded));
-    mockMetadataRepo.searchByImage.mockReturnValue(of([makeRecord('sim-1', '2026-11-25T10:00:00Z')]));
+    mockMetadataRepo.searchByEmbedding.mockReturnValue(of([makeRecord('sim-1', '2026-11-25T10:00:00Z')]));
 
-    service.searchSimilarToRecord({ ...makeRecord('rec-1', '2026-11-20T10:00:00Z'), imgMinioObjectName: 'faces/target.jpg' }).subscribe();
+    service.searchSimilarToRecord({ ...makeRecord('rec-1', '2026-11-20T10:00:00Z'), imgMinioObjectName: 'veh/1.jpg' }).subscribe();
 
-    expect(mockMediaFileService.downloadAsFile).toHaveBeenCalledWith('faces/target.jpg', 'target.jpg');
-    expect(mockMetadataRepo.searchByImage).toHaveBeenCalledWith('rostros', downloaded, 100);
+    expect(mockMetadataRepo.findEmbedding).toHaveBeenCalledWith('vehiculos', 'rec-1');
+    expect(mockMetadataRepo.searchByEmbedding).toHaveBeenCalledWith('vehiculos', [0.5, 0.5], 100);
+    expect(mockMetadataRepo.searchByImage).not.toHaveBeenCalled();
     expect(mockMetadataRepo.search).not.toHaveBeenCalled();
     expect(service.filters().camaras).toEqual([]);
-    expect(service.filters().imageFile).toBe(downloaded);
+    expect(service.filters().similarToRecordId).toBe('rec-1');
+    expect(service.filters().imageSearchUrl).toBe('veh/1.jpg');
     expect(service.records().map(r => r.id)).toEqual(['sim-1']);
+
+    // Cambiar de página reutiliza los resultados sin volver a consultar
+    const queriesBefore = mockMetadataRepo.searchByEmbedding.mock.calls.length;
+    service.setPage(1);
+    expect(mockMetadataRepo.searchByEmbedding.mock.calls.length).toBe(queriesBefore);
   });
 
-  it('should turn off loading when the record image cannot be downloaded', () => {
-    service.activeIndex.set('vehiculos');
-    mockMediaFileService.downloadAsFile.mockReturnValue(throwError(() => new Error('minio')));
-    let failed = false;
+  it('should show a search error (not an empty list) when the record has no stored vector', () => {
+    service.activeIndex.set('personas');
+    mockMetadataRepo.findEmbedding.mockReturnValue(of(null));
 
-    service.searchSimilarToRecord({ ...makeRecord('rec-2', '2026-11-20T10:00:00Z'), imgMinioObjectName: 'veh/2.jpg' })
-      .subscribe({ error: () => { failed = true; } });
+    service.searchSimilarToRecord(makeRecord('rec-2', '2026-11-20T10:00:00Z')).subscribe();
 
-    expect(failed).toBe(true);
     expect(service.isLoading()).toBe(false);
-    expect(mockMetadataRepo.searchByImage).not.toHaveBeenCalled();
+    expect(service.searchError()).toContain('no tiene vector');
+    expect(mockMetadataRepo.searchByEmbedding).not.toHaveBeenCalled();
+  });
+
+  it('should clear the similarity results when the similarity search is removed', () => {
+    service.activeIndex.set('personas');
+    mockMetadataRepo.searchByEmbedding.mockReturnValue(of([makeRecord('sim-1', '2026-11-25T10:00:00Z')]));
+    service.searchSimilarToRecord(makeRecord('rec-3', '2026-11-20T10:00:00Z')).subscribe();
+    expect(service.allImageSearchResults().length).toBe(1);
+
+    service.updateFilters({ similarToRecordId: null, imageSearchUrl: null });
+
+    expect(service.allImageSearchResults()).toEqual([]);
+    expect(mockMetadataRepo.search).toHaveBeenCalled();
   });
 });
 
@@ -574,8 +585,7 @@ describe('MetadataService (Fase 0: filtros iniciales, errores, cursores y caché
         MetadataService,
         SearchMetadataUseCase,
         { provide: IMetadataRepository, useValue: repo },
-        ...provideMetadataPorts(),
-        { provide: MediaFileService, useValue: { downloadAsFile: vi.fn() } }
+        ...provideMetadataPorts()
       ]
     });
     service = TestBed.inject(MetadataService);
@@ -783,8 +793,7 @@ describe('MetadataService (Fase 2: búsqueda progresiva)', () => {
       providers: [
         MetadataService,
         { provide: IMetadataRepository, useValue: repo },
-        ...provideMetadataPorts(),
-        { provide: MediaFileService, useValue: { downloadAsFile: vi.fn() } }
+        ...provideMetadataPorts()
       ]
     });
     service = TestBed.inject(MetadataService);
@@ -895,8 +904,7 @@ describe('MetadataService (Fase 3: reintento y filtros por familia)', () => {
       providers: [
         MetadataService,
         { provide: IMetadataRepository, useValue: repo },
-        ...provideMetadataPorts(),
-        { provide: MediaFileService, useValue: { downloadAsFile: vi.fn() } }
+        ...provideMetadataPorts()
       ]
     });
     service = TestBed.inject(MetadataService);

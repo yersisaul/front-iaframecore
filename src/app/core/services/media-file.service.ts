@@ -1,8 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { LoggerService } from '../../core/services/logger.service';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of, timer, EMPTY, throwError } from 'rxjs';
-import { map, shareReplay, catchError, retry, switchMap } from 'rxjs/operators';
+import { Observable, of, timer, EMPTY } from 'rxjs';
+import { map, shareReplay, catchError, retry } from 'rxjs/operators';
 import { AppEnvironment } from '../config/app-environment';
 
 export interface ExtraFileResponse {
@@ -100,19 +100,6 @@ export class MediaFileService {
       const cleanName = objectName.trim().replace(/^\/+/, '');
       this.cache.delete(cleanName);
     }
-  }
-
-  /**
-   * Descarga un objeto de MinIO como archivo (p. ej. para reenviarlo a la búsqueda por imagen).
-   * Falla con error explícito si el objeto no tiene URL disponible.
-   */
-  downloadAsFile(objectName: string, fileName = 'imagen.jpg'): Observable<File> {
-    return this.getFileUrl(objectName).pipe(
-      switchMap(url => url
-        ? this.http.get(url, { responseType: 'blob' })
-        : throwError(() => new Error(`[MediaFileService] Sin URL para el objeto "${objectName}"`))),
-      map(blob => new File([blob], fileName, { type: blob.type || 'image/jpeg' }))
-    );
   }
 
   /**

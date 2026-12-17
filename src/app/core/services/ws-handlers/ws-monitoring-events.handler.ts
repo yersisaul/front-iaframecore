@@ -5,6 +5,7 @@ import { EventService } from '../event.service';
 import { MediaFileService } from '../media-file.service';
 import { GetMetadataByIdUseCase } from '../../domain/use-cases/get-metadata-by-id.use-case';
 import { isMetaIndexName } from '../../domain/entities/metadata.models';
+import { similaritySourceOf } from '../../domain/entities/metadata.filters.models';
 import { IEventRepository } from '../../domain/repositories/event.repository';
 
 export type WsExitRemover = (viewActive: boolean, markDeleting: () => void, remove: () => void) => void;
@@ -67,7 +68,7 @@ export class WsMonitoringEventsHandler {
     // Si el índice del metadato coincide con el activo en pantalla, recargar los detalles.
     // Con una búsqueda por imagen activa la lista es el top del backend: no se insertan registros en vivo.
     const activeFilters = this.metadataService.filters();
-    const isImageSearchActive = !!(activeFilters?.imageSearchUrl || activeFilters?.imageFile);
+    const isImageSearchActive = !!(activeFilters?.imageSearchUrl || similaritySourceOf(activeFilters));
     if (this.metadataService.isViewActive() && this.metadataService.activeIndex() === indexName && !isImageSearchActive) {
       this.logger.debug(`[WebSocket] Consultando OpenSearch para metadato en vivo del índice activo "${indexName}"`);
       this.getMetadataById.executeJustIndexed(indexName, String(docId)).subscribe({

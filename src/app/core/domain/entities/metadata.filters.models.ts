@@ -17,6 +17,8 @@ export interface MetaFilterState {
   search: string;           // Búsqueda unificada, "empieza por"
   imageSearchUrl?: string | null;
   imageFile?: File | null;
+  /** Id del registro cuyo vector guardado se usa en "Buscar similares" (k-NN directo en OpenSearch). */
+  similarToRecordId?: string | null;
   coincidenciaFiltro?: 'all' | 'coincidencia' | 'sin_coincidencia' | null;
 }
 
@@ -91,6 +93,7 @@ export function copyFilters(f: MetaFilterState): MetaFilterState {
     search: f.search || '',
     imageSearchUrl: f.imageSearchUrl || null,
     imageFile: f.imageFile || null,
+    similarToRecordId: f.similarToRecordId || null,
     coincidenciaFiltro: f.coincidenciaFiltro || 'all'
   };
   for (const field of MULTI_SELECT_FILTER_FIELDS) {
@@ -173,8 +176,17 @@ export function defaultFilterState(): MetaFilterState {
     search: '',
     imageSearchUrl: null,
     imageFile: null,
+    similarToRecordId: null,
     coincidenciaFiltro: 'all'
   };
+}
+
+/**
+ * Origen de la búsqueda por similitud activa: el archivo subido (vector calculado por el backend)
+ * o el id del registro cuyo vector guardado se compara en OpenSearch. `null` sin similitud.
+ */
+export function similaritySourceOf(f: MetaFilterState | null | undefined): File | string | null {
+  return f?.imageFile || f?.similarToRecordId || null;
 }
 
 export function defaultFilterOptions(): MetaFilterOptions {

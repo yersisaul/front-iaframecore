@@ -51,7 +51,7 @@ export interface MetadataTimeRange {
   hasta: Date | null;
 }
 
-export type MetadataSearchErrorKind = 'not_found' | 'forbidden' | 'timeout' | 'invalid_query' | 'unavailable';
+export type MetadataSearchErrorKind = 'not_found' | 'forbidden' | 'timeout' | 'invalid_query' | 'no_vector' | 'unavailable';
 
 /** Error de búsqueda explícito: la vista lo muestra en lugar de "0 resultados". */
 export class MetadataSearchError extends Error {
@@ -96,14 +96,16 @@ export abstract class IIndexStatsRepository {
   abstract getAvailableIndices(): Observable<MetaIndexInfo[]>;
 }
 
-/** Búsqueda por similitud en los endpoints del backend (sin k-NN desde el navegador). */
+/**
+ * Búsqueda por similitud. Una imagen subida necesita el modelo del backend para obtener su vector;
+ * un registro ya indexado trae su vector guardado y se compara directo en OpenSearch (k-NN).
+ */
 export abstract class ISimilaritySearchRepository {
   abstract searchByImage(index: MetaImageSearchIndex, file: File, size: number): Observable<MetaRecord[]>;
-}
-
-/** Descarga la imagen de un registro desde el almacenamiento de objetos. */
-export abstract class IMetadataImageSource {
-  abstract downloadAsFile(objectName: string, fileName?: string): Observable<File>;
+  /** Vector guardado de un registro; `null` si el registro no existe o no tiene vector. */
+  abstract findEmbedding(index: MetaImageSearchIndex, docId: string): Observable<number[] | null>;
+  /** Registros más parecidos a `embedding`, del más al menos similar. */
+  abstract searchByEmbedding(index: MetaImageSearchIndex, embedding: number[], size: number): Observable<MetaRecord[]>;
 }
 
 /**

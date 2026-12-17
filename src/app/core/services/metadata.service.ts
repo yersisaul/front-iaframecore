@@ -2,11 +2,13 @@ import { Injectable, inject, signal } from '@angular/core';
 import { LoggerService } from './logger.service';
 import { createHighlightIds } from '../utils/highlight-ids.util';
 import { Observable, of, Subscription, share } from 'rxjs';
-import { tap, catchError, map, switchMap, finalize } from 'rxjs/operators';
-import { MetaIndexName, MetaImageSearchIndex, MetaRecord, MetaIndexInfo, isImageSearchableIndex } from '../domain/entities/metadata.models';
+import { tap, catchError, map, switchMap } from 'rxjs/operators';
+import {
+  MetaIndexName, MetaImageSearchIndex, MetaRecord, MetaIndexInfo, isImageSearchableIndex, isSyntheticImageSearchId
+} from '../domain/entities/metadata.models';
 import {
   MetaFilterState, MetaFilterOptions, defaultFilterState, defaultFilterOptions,
-  matchesMetadataFilters, MULTI_SELECT_FILTER_FIELDS, filtersForIndex, sameSelection
+  matchesMetadataFilters, MULTI_SELECT_FILTER_FIELDS, filtersForIndex, sameSelection, similaritySourceOf
 } from '../domain/entities/metadata.filters.models';
 import {
   MetadataPage, MetadataPagePosition, MetadataSearchError, MetadataSearchOptions, MetadataTimeRange
@@ -61,6 +63,8 @@ export function describeSearchError(err: unknown): string {
       return 'La búsqueda tardó demasiado. Acota el rango de fechas o agrega filtros e inténtalo de nuevo.';
     case 'invalid_query':
       return 'OpenSearch rechazó la consulta. Revisa los filtros aplicados.';
+    case 'no_vector':
+      return 'Este registro no tiene vector de características, así que no se pueden buscar similares.';
     case 'not_found':
       return 'El índice consultado no está disponible en esta instalación.';
     case 'forbidden':
@@ -116,7 +120,8 @@ export class MetadataService {
    */
   readonly snapshotCutoff = signal<Date | null>(null);
   readonly allImageSearchResults = signal<MetaRecord[]>([]);
-  private imageSearchLoadedFor: { index: MetaImageSearchIndex; file: File } | null = null;
+  /** Búsqueda por similitud cuyos resultados están en `allImageSearchResults`. */
+  private imageSearchLoadedFor: { index: MetaImageSearchIndex; source: File | string } | null = null;
 
   /** Posición (alias y cursor `search_after`) con la que empieza cada página conocida. */
   private pagePositions = new Map<number, MetadataPagePosition>([[1, { scope: 'familia', after: null }]]);
@@ -193,7 +198,7 @@ export class MetadataService {
            (f.coincidenciaFiltro || 'all') !== 'all' ||
            !!(f.search && f.search.trim()) ||
            !!f.imageSearchUrl ||
-           !!f.imageFile;
+           !!similaritySourceOf(f);
   }
 
   /** Coincidencia de un registro con los filtros activos (misma regla que la consulta a OpenSearch). */
@@ -463,11 +468,11 @@ export class MetadataService {
   updateFilters(newFilters: Partial<MetaFilterState>): void {
     this.bufferedEvents.set([]);
     this.snapshotCutoff.set(null);
-    if (newFilters.imageFile === null || (newFilters.imageFile === undefined && !this.filters().imageFile)) {
+    const merged = { ...this.filters(), ...newFilters };
+    if (!similaritySourceOf(merged)) {
       this.allImageSearchResults.set([]);
       this.imageSearchLoadedFor = null;
     }
-    const merged = { ...this.filters(), ...newFilters };
     const idx = this.activeIndex();
     const valid = idx ? filtersForIndex(idx, merged) : merged;
     this.filters.set(valid);
@@ -551,11 +556,13 @@ export class MetadataService {
     const mergedFilters = indexChanged ? {
       ...incoming,
       imageSearchUrl: null,
-      imageFile: null
+      imageFile: null,
+      similarToRecordId: null
     } : {
       ...incoming,
       imageSearchUrl: currentFilters.imageSearchUrl,
-      imageFile: currentFilters.imageFile
+      imageFile: currentFilters.imageFile,
+      similarToRecordId: currentFilters.similarToRecordId
     };
     if (!this.areFiltersEqual(currentFilters, mergedFilters)) {
       this.filters.set(mergedFilters);
@@ -616,7 +623,7 @@ export class MetadataService {
 
   /** Las posiciones solo valen para la misma familia, filtros y tamaño de página. */
   private syncCursorQuery(index: MetaIndexName, filters: MetaFilterState, pageSize: number): void {
-    const { imageFile, imageSearchUrl, ...criteria } = filters;
+    const { imageFile, imageSearchUrl, similarToRecordId, ...criteria } = filters;
     const key = JSON.stringify([index, pageSize, criteria]);
     if (key !== this.cursorQueryKey) {
       this.cursorQueryKey = key;
@@ -716,18 +723,18 @@ export class MetadataService {
     this.isLoadingHistory.set(false);
 
     const filters = this.filters();
-    if (isImageSearchableIndex(idx) && filters.imageFile) {
-      if (this.imageSearchLoadedFor?.index === idx && this.imageSearchLoadedFor?.file === filters.imageFile) {
+    const similaritySource = similaritySourceOf(filters);
+    if (isImageSearchableIndex(idx) && similaritySource) {
+      if (this.imageSearchLoadedFor?.index === idx && this.imageSearchLoadedFor?.source === similaritySource) {
         this.applyImagePagination(bufferPrefix);
         return;
       }
 
       this.isLoading.set(true);
       this.searchError.set(null);
-      const targetFile = filters.imageFile;
-      this.activeSubscription = this.searchSimilar.execute(idx, targetFile).subscribe({
+      this.activeSubscription = this.runSimilarity(idx, similaritySource).subscribe({
         next: records => {
-          this.imageSearchLoadedFor = { index: idx, file: targetFile };
+          this.imageSearchLoadedFor = { index: idx, source: similaritySource };
           this.allImageSearchResults.set(records);
           records.forEach(r => this.incorporateRecordIntoFilterOptions(r));
           this.applyImagePagination(bufferPrefix);
@@ -736,7 +743,7 @@ export class MetadataService {
         error: err => {
           this.imageSearchLoadedFor = null;
           this.allImageSearchResults.set([]);
-          this.failSearch(err, `Error searching "${idx}" by image in loadCurrentPage:`);
+          this.failSearch(err, `Error searching "${idx}" by similarity in loadCurrentPage:`);
         }
       });
       return;
@@ -922,9 +929,31 @@ export class MetadataService {
     }
   }
 
+  /** Búsqueda por una imagen subida: el backend calcula su vector. */
   searchByImage(file: File, searchUrl?: string): Observable<MetaRecord[]> {
+    return this.startSimilaritySearch({ imageFile: file, imageSearchUrl: searchUrl || null });
+  }
+
+  /**
+   * "Buscar similares" desde un registro: compara su vector guardado directo en OpenSearch (k-NN),
+   * sin pasar por el modelo del backend. La vista previa muestra la imagen del propio registro.
+   */
+  searchSimilarToRecord(record: MetaRecord): Observable<MetaRecord[]> {
+    if (!record?.id || isSyntheticImageSearchId(record.id)) {
+      return of([]);
+    }
+    return this.startSimilaritySearch({ similarToRecordId: record.id, imageSearchUrl: record.imgMinioObjectName || null });
+  }
+
+  /** Reemplaza los filtros por la búsqueda por similitud indicada y la ejecuta. */
+  private startSimilaritySearch(similarity: Partial<MetaFilterState>): Observable<MetaRecord[]> {
     const idx = this.activeIndex();
     if (!isImageSearchableIndex(idx)) {
+      return of([]);
+    }
+    const filters: MetaFilterState = { ...defaultFilterState(), ...similarity };
+    const source = similaritySourceOf(filters);
+    if (!source) {
       return of([]);
     }
 
@@ -932,11 +961,7 @@ export class MetadataService {
     this.snapshotCutoff.set(null);
     this.allImageSearchResults.set([]);
     this.imageSearchLoadedFor = null;
-    this.filters.set({
-      ...defaultFilterState(),
-      imageFile: file,
-      imageSearchUrl: searchUrl || null
-    });
+    this.filters.set(filters);
     this.currentPage.set(1);
     this.isLoading.set(true);
     this.isLoadingHistory.set(false);
@@ -946,9 +971,9 @@ export class MetadataService {
       this.activeSubscription.unsubscribe();
     }
 
-    const searchObs = this.searchSimilar.execute(idx, file).pipe(
+    const searchObs = this.runSimilarity(idx, source).pipe(
       tap(records => {
-        this.imageSearchLoadedFor = { index: idx, file };
+        this.imageSearchLoadedFor = { index: idx, source };
         this.allImageSearchResults.set(records);
         records.forEach(r => this.incorporateRecordIntoFilterOptions(r));
         this.applyImagePagination();
@@ -957,7 +982,7 @@ export class MetadataService {
       catchError(err => {
         this.imageSearchLoadedFor = null;
         this.allImageSearchResults.set([]);
-        this.failSearch(err, `Error searching "${idx}" by image in service:`);
+        this.failSearch(err, `Error searching "${idx}" by similarity in service:`);
         return of([]);
       }),
       share()
@@ -967,31 +992,11 @@ export class MetadataService {
     return searchObs;
   }
 
-  /**
-   * "Buscar similares" desde un registro: descarga su imagen de MinIO y la envía al mismo
-   * endpoint de búsqueda por imagen del backend (sin k-NN desde el navegador).
-   */
-  searchSimilarToRecord(record: MetaRecord): Observable<MetaRecord[]> {
-    if (!isImageSearchableIndex(this.activeIndex()) || !record?.imgMinioObjectName) {
-      return of([]);
-    }
-    this.isLoading.set(true);
-    let searchStarted = false;
-    return this.searchSimilar.imageOf(record).pipe(
-      switchMap(file => {
-        searchStarted = true;
-        const displayUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
-          ? URL.createObjectURL(file)
-          : undefined;
-        return this.searchByImage(file, displayUrl);
-      }),
-      // Si la descarga falla, searchByImage no llegó a ejecutarse y el indicador se apaga aquí
-      finalize(() => {
-        if (!searchStarted) {
-          this.isLoading.set(false);
-        }
-      })
-    );
+  /** Un archivo va al backend; el id de un registro usa su vector guardado. */
+  private runSimilarity(index: MetaImageSearchIndex, source: File | string): Observable<MetaRecord[]> {
+    return typeof source === 'string'
+      ? this.searchSimilar.similarTo(index, source)
+      : this.searchSimilar.execute(index, source);
   }
 
   private areFiltersEqual(a: MetaFilterState, b: MetaFilterState): boolean {
@@ -1001,6 +1006,7 @@ export class MetadataService {
     if (a.coincidenciaFiltro !== b.coincidenciaFiltro) return false;
     if (a.imageSearchUrl !== b.imageSearchUrl) return false;
     if (a.imageFile !== b.imageFile) return false;
+    if ((a.similarToRecordId || null) !== (b.similarToRecordId || null)) return false;
 
     // Compare dates
     const dateA = a.timestampDesde ? new Date(a.timestampDesde).getTime() : null;

@@ -5,11 +5,10 @@ import { map, catchError, expand, last } from 'rxjs/operators';
 import { MetaFilterState, MetaFilterOptions, defaultFilterOptions } from '../../core/domain/entities/metadata.filters.models';
 import { META_INDEX_NAMES, MetaIndexName, MetaImageSearchIndex, MetaRecord, MetaIndexInfo } from '../../core/domain/entities/metadata.models';
 import {
-  IMetadataRepository, IFilterCatalogRepository, IIndexStatsRepository, IMetadataImageSource,
+  IMetadataRepository, IFilterCatalogRepository, IIndexStatsRepository,
   IMetadataSearchRepository, ISimilaritySearchRepository, MetadataSearchError, MetadataSearchOptions,
   MetadataSearchResult, MetadataTimeRange, SearchCursor
 } from '../../core/domain/repositories/metadata.repository';
-import { MediaFileService } from '../../core/services/media-file.service';
 import { MetadataMapper } from '../mappers/metadata.mapper';
 import { ExtraImageSearchBaseDto, OsResponse } from './dtos/opensearch-response.dto';
 import { AppEnvironment } from '../../core/config/app-environment';
@@ -25,15 +24,14 @@ const IMAGE_SEARCH_ENDPOINTS: Record<MetaImageSearchIndex, string> = {
 
 /**
  * Enlace de los puertos de metadatos: cada puerto reutiliza el adaptador registrado como
- * `IMetadataRepository`, y la imagen de un registro se descarga con `MediaFileService`.
+ * `IMetadataRepository`.
  */
 export function provideMetadataPorts(): Provider[] {
   return [
     { provide: IMetadataSearchRepository, useExisting: IMetadataRepository },
     { provide: IFilterCatalogRepository, useExisting: IMetadataRepository },
     { provide: IIndexStatsRepository, useExisting: IMetadataRepository },
-    { provide: ISimilaritySearchRepository, useExisting: IMetadataRepository },
-    { provide: IMetadataImageSource, useExisting: MediaFileService }
+    { provide: ISimilaritySearchRepository, useExisting: IMetadataRepository }
   ];
 }
 
@@ -173,6 +171,23 @@ export class OpenSearchRepository implements IMetadataRepository {
     const endpoint = IMAGE_SEARCH_ENDPOINTS[index];
     return this.http.post<ExtraImageSearchBaseDto[]>(`${AppEnvironment.apiUrl}${endpoint}?size=${size}`, formData).pipe(
       map(items => (items || []).map((item, idx) => MetadataMapper.toDomainFromImageSearch(index, item, idx)))
+    );
+  }
+
+  findEmbedding(index: MetaImageSearchIndex, docId: string): Observable<number[] | null> {
+    return this.http.post<OsResponse<{ embedding?: number[] }>>(this.url(index, '_search'), OpenSearchQueryBuilder.embeddingByIdBody(docId)).pipe(
+      map(res => {
+        const embedding = res.hits?.hits?.[0]?._source?.embedding;
+        return Array.isArray(embedding) && embedding.length > 0 ? embedding : null;
+      }),
+      catchError(err => throwError(() => this.toSearchError(err)))
+    );
+  }
+
+  searchByEmbedding(index: MetaImageSearchIndex, embedding: number[], size: number): Observable<MetaRecord[]> {
+    return this.http.post<OsResponse<any>>(this.url(index, '_search'), OpenSearchQueryBuilder.similarByEmbeddingBody(embedding, size)).pipe(
+      map(res => (res.hits?.hits || []).map(hit => MetadataMapper.toDomain(index, hit))),
+      catchError(err => throwError(() => this.toSearchError(err)))
     );
   }
 
