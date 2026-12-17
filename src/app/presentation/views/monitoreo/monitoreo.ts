@@ -37,7 +37,7 @@ import { MonitoringTimelineComponent } from '../../shared/monitoring-timeline/mo
 import { MonitoringEventsSidebarComponent } from '../../shared/monitoring-events-sidebar/monitoring-events-sidebar.component';
 import { MediaUrlPipe } from '../../shared/pipes/media-url.pipe';
 
-import { MonitoringStateService, GridSlot, CanvasStateSnapshot } from '../../../core/services/monitoring-state.service';
+import { MAX_MONITORING_CAMERAS, MonitoringStateService, GridSlot, CanvasStateSnapshot } from '../../../core/services/monitoring-state.service';
 import { MonitoringStreamService } from '../../../core/services/monitoring-stream.service';
 import {
   DEFAULT_PTZ_POPOVER_HEIGHT_PX,
@@ -582,6 +582,8 @@ export class Monitoreo implements OnInit, OnDestroy, AfterViewInit {
 
   // Multi-select camera signal inside the modal
   readonly selectedCameraIds = signal<Set<string>>(new Set());
+  /** Tope de cámaras en el lienzo; el modal de selección no deja pasar de aquí. */
+  readonly maxMonitoringCameras = MAX_MONITORING_CAMERAS;
 
 
 

@@ -72,4 +72,43 @@ describe('SessionStore', () => {
     expect(store.user()?.role).toBe('OPERADOR');
     expect(JSON.parse(sessionStorage.getItem('auth_user')!).roleId).toBe('r-2');
   });
+
+  it('restore limpia la sesión si el JWT está expirado', () => {
+    const enc = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const expiredJwt = `${enc({ alg: 'HS256' })}.${enc({ sub: 'a@iaframecore.com', user_id: 'u-1', exp: 1000 })}.sig`;
+    store.start(expiredJwt, user);
+
+    TestBed.resetTestingModule();
+    const freshStore = TestBed.inject(SessionStore);
+    expect(freshStore.restore()).toBeNull();
+    expect(sessionStorage.getItem('auth_token')).toBeNull();
+    expect(sessionStorage.getItem('auth_user')).toBeNull();
+  });
+
+  describe('restore con el usuario del token', () => {
+    const enc = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    // Claims que emite el backend al iniciar sesión
+    const jwtFor = (userId: string) => `${enc({ alg: 'HS256' })}.${enc({
+      sub: 'real@iaframecore.com', role: 'r-1', user_id: userId, exp: Math.floor(Date.now() / 1000) + 3600
+    })}.sig`;
+
+    it('descarta la sesión si el usuario guardado no es el del token', () => {
+      store.start(jwtFor('u-real'), { ...user, id: 'real@iaframecore.com' });
+
+      TestBed.resetTestingModule();
+      const freshStore = TestBed.inject(SessionStore);
+      expect(freshStore.restore()).toBeNull();
+      expect(freshStore.user()).toBeNull();
+      expect(sessionStorage.getItem('auth_token')).toBeNull();
+      expect(sessionStorage.getItem('auth_user')).toBeNull();
+    });
+
+    it('restaura la sesión cuando el usuario guardado es el del token', () => {
+      store.start(jwtFor('u-real'), { ...user, id: 'u-real' });
+
+      TestBed.resetTestingModule();
+      const freshStore = TestBed.inject(SessionStore);
+      expect(freshStore.restore()?.id).toBe('u-real');
+    });
+  });
 });

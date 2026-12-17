@@ -115,7 +115,23 @@ export class MetadataMapper {
       tipoObjeto: src.tipo_objeto || '',
       colores: MetadataMapper.toDomainColors(src.colores),
       reconocimiento: src.reconocimiento || '',
+      ...MetadataMapper.toDomainVehicleModel(src),
       embedding: src.embedding
+    };
+  }
+
+  /** Marca y modelo (mapping v4): solo se incluyen si el backend los calculó. */
+  private static toDomainVehicleModel(src: {
+    marca?: string | null; marca_confianza?: number | null;
+    modelo_vehiculo?: string | null; modelo_vehiculo_confianza?: number | null;
+  }): Pick<MetaVehiculo, 'marca' | 'marcaConfianza' | 'modeloVehiculo' | 'modeloVehiculoConfianza'> {
+    const marca = src.marca?.trim();
+    const modelo = src.modelo_vehiculo?.trim();
+    return {
+      ...(marca ? { marca } : {}),
+      ...(marca && typeof src.marca_confianza === 'number' ? { marcaConfianza: src.marca_confianza } : {}),
+      ...(modelo ? { modeloVehiculo: modelo } : {}),
+      ...(modelo && typeof src.modelo_vehiculo_confianza === 'number' ? { modeloVehiculoConfianza: src.modelo_vehiculo_confianza } : {})
     };
   }
 
@@ -235,7 +251,8 @@ export class MetadataMapper {
           tipoObjeto: vehicleDto.tipo_objeto || '',
           colores,
           reconocimiento: vehicleDto.reconocimiento || '',
-          imgPlateCropMinioObjectName: vehicleDto.img_plate_crop_minio_object_name || ''
+          imgPlateCropMinioObjectName: vehicleDto.img_plate_crop_minio_object_name || '',
+          ...MetadataMapper.toDomainVehicleModel(vehicleDto)
         } satisfies MetaVehiculo;
       }
     }

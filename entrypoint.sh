@@ -6,7 +6,8 @@ if [ -n "$OPENSEARCH_USER" ] && [ -n "$OPENSEARCH_PASSWORD" ]; then
   OPENSEARCH_AUTH_BASE64=$(printf "%s:%s" "$OPENSEARCH_USER" "$OPENSEARCH_PASSWORD" | base64 | tr -d '\r\n')
   export OPENSEARCH_AUTH_HEADER="proxy_set_header Authorization \"Basic ${OPENSEARCH_AUTH_BASE64}\";"
 else
-  export OPENSEARCH_AUTH_HEADER=""
+  # Sin credencial de servicio, el Bearer del usuario (solo sirve para auth_request) no se reenvía a OpenSearch
+  export OPENSEARCH_AUTH_HEADER="proxy_set_header Authorization \"\";"
 fi
 
 # 2. Configurar header X-API-Key si se proporciona JWT_SECRET_KEY

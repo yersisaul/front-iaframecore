@@ -16,7 +16,7 @@ import {
 import { getAnalyticEventColor, getAnalyticEventLabel } from '../../../core/utils/analytic-display.util';
 import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
-import { MonitoringStateService, GridSlot } from '../../../core/services/monitoring-state.service';
+import { MAX_MONITORING_CAMERAS, MonitoringStateService, GridSlot } from '../../../core/services/monitoring-state.service';
 import { CameraService } from '../../../core/services/camera.service';
 import {
   Camera,
@@ -48,6 +48,9 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   readonly getAnalyticLabel = getAnalyticEventLabel;
   private readonly logger = inject(LoggerService);
   public monitoringStateService = inject(MonitoringStateService);
+  /** Con el lienzo lleno (`MAX_MONITORING_CAMERAS`) se desactivan la celda vacía y los expansores. */
+  readonly canAddCamera = this.monitoringStateService.canAddCamera;
+  readonly addLimitTitle = `Límite de ${MAX_MONITORING_CAMERAS} cámaras alcanzado`;
   private readonly cameraService = inject(CameraService);
   private elementRef = inject(ElementRef);
 
@@ -512,6 +515,7 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
 
   // --- Manejadores de Eventos del Lienzo ---
   onSlotClick(slot: GridSlot, event: MouseEvent): void {
+    if (slot.isEmpty && !this.canAddCamera()) return;
     this.slotClick.emit({ slot, event });
   }
 
@@ -610,6 +614,7 @@ export class CameraGridCanvasComponent implements OnInit, OnDestroy, AfterViewIn
   }
 
   onExpanderClick(col: number, row: number, type: 'add-column' | 'add-row'): void {
+    if (!this.canAddCamera()) return;
     this.expanderClick.emit({ col, row, type });
   }
 }

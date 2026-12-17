@@ -14,7 +14,7 @@ import { HostService } from '../../../core/services/host.service';
 import { IAuthRepository } from '../../../core/domain/repositories/auth.repository';
 import { AuthHttpRepository } from '../../../data/repositories/auth-http.repository';
 import { IMetadataRepository } from '../../../core/domain/repositories/metadata.repository';
-import { OpenSearchRepository } from '../../../data/repositories/opensearch.repository';
+import { OpenSearchRepository, provideMetadataPorts } from '../../../data/repositories/opensearch.repository';
 import { IEventRepository } from '../../../core/domain/repositories/event.repository';
 import { EventHttpRepository } from '../../../data/repositories/event-http.repository';
 import { ICameraRepository } from '../../../core/domain/repositories/camera.repository';
@@ -63,6 +63,7 @@ describe('DashboardLayout', () => {
         provideRouter([]),
         { provide: IAuthRepository, useClass: AuthHttpRepository },
         { provide: IMetadataRepository, useClass: OpenSearchRepository },
+        ...provideMetadataPorts(),
         { provide: IEventRepository, useClass: EventHttpRepository },
         { provide: ICameraRepository, useClass: CameraHttpRepository },
         { provide: IHostRepository, useClass: HostHttpRepository },

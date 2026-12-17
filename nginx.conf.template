@@ -132,7 +132,7 @@ server {
         proxy_read_timeout 15s;
     }
 
-    # Validación de sesión del panel: los GET /frontend/* del backend core exigen el JWT del usuario
+    # Validación de sesión del panel (proxy de Azor Panel y OpenSearch): los GET /frontend/* del backend core exigen el JWT del usuario
     location = /_azor_proxy_auth {
         internal;
         proxy_method GET;
@@ -158,11 +158,21 @@ server {
     }
 
     # SECURE REVERSE PROXY FOR OPENSEARCH
-    # 1. Search endpoints (POST only)
-    location ~ ^/opensearch/([a-zA-Z0-9_\-]+)/_search$ {
+    # Protecciones: sesión del panel obligatoria (auth_request con el JWT del usuario), lista blanca de
+    # alias, cuerpo y tiempo acotados. A OpenSearch solo llega la credencial de servicio.
+    # Las familias son alias sobre un índice por día (más -recientes e -historico).
+    # 1. Búsquedas (solo POST)
+    location ~ "^/opensearch/((personas|vehiculos|rostros|otros)(-recientes|-historico)?|eventos|detalle_listas|identidades)/_search$" {
         limit_except POST {
             deny all;
         }
+        auth_request /_azor_proxy_auth;
+        # Sin Authorization, /frontend/permisos/ responde 403: se normaliza a 401 como sesión inválida
+        error_page 401 403 = @opensearch_auth_denied;
+        client_max_body_size 256k;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 30s;
+        proxy_read_timeout 30s;
         rewrite ^/opensearch/(.*)$ /$1 break;
         proxy_pass ${OPENSEARCH_HOST};
         proxy_set_header Host $proxy_host;
@@ -170,14 +180,22 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_hide_header WWW-Authenticate;
+        # Reemplaza el Bearer del usuario por la credencial de servicio (o lo elimina si no hay credencial)
         ${OPENSEARCH_AUTH_HEADER}
     }
 
-    # 2. Count endpoints (GET only)
-    location ~ ^/opensearch/([a-zA-Z0-9_\-]+)/_count$ {
+    # 2. Conteos por familia (solo GET)
+    location ~ "^/opensearch/(personas|vehiculos|rostros|otros|eventos)/_count$" {
         limit_except GET {
             deny all;
         }
+        auth_request /_azor_proxy_auth;
+        # Sin Authorization, /frontend/permisos/ responde 403: se normaliza a 401 como sesión inválida
+        error_page 401 403 = @opensearch_auth_denied;
+        client_max_body_size 256k;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 30s;
+        proxy_read_timeout 30s;
         rewrite ^/opensearch/(.*)$ /$1 break;
         proxy_pass ${OPENSEARCH_HOST};
         proxy_set_header Host $proxy_host;
@@ -185,14 +203,23 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_hide_header WWW-Authenticate;
+        # Reemplaza el Bearer del usuario por la credencial de servicio (o lo elimina si no hay credencial)
         ${OPENSEARCH_AUTH_HEADER}
     }
 
-    # 3. Document fetch endpoints (GET only)
-    location ~ ^/opensearch/([a-zA-Z0-9_\-]+)/_doc/(.+)$ {
+    # 3. Documento por id (solo GET), solo en eventos (índice único).
+    #    Sobre los alias de familia _doc responde 400: el frontend usa _search con una consulta ids.
+    location ~ "^/opensearch/eventos/_doc/(.+)$" {
         limit_except GET {
             deny all;
         }
+        auth_request /_azor_proxy_auth;
+        # Sin Authorization, /frontend/permisos/ responde 403: se normaliza a 401 como sesión inválida
+        error_page 401 403 = @opensearch_auth_denied;
+        client_max_body_size 256k;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 30s;
+        proxy_read_timeout 30s;
         rewrite ^/opensearch/(.*)$ /$1 break;
         proxy_pass ${OPENSEARCH_HOST};
         proxy_set_header Host $proxy_host;
@@ -200,25 +227,17 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_hide_header WWW-Authenticate;
+        # Reemplaza el Bearer del usuario por la credencial de servicio (o lo elimina si no hay credencial)
         ${OPENSEARCH_AUTH_HEADER}
     }
 
-    # 4. Indices cat endpoint (GET only)
-    location = /opensearch/_cat/indices {
-        limit_except GET {
-            deny all;
-        }
-        rewrite ^/opensearch/(.*)$ /$1 break;
-        proxy_pass ${OPENSEARCH_HOST};
-        proxy_set_header Host $proxy_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_hide_header WWW-Authenticate;
-        ${OPENSEARCH_AUTH_HEADER}
+    # Sesión inválida o expirada al consultar OpenSearch
+    location @opensearch_auth_denied {
+        default_type application/json;
+        return 401 '{"detail":"Sesión inválida o expirada"}';
     }
 
-    # 5. Deny access to any other OpenSearch paths
+    # 4. Cualquier otra ruta o índice de OpenSearch queda denegado
     location /opensearch/ {
         deny all;
     }

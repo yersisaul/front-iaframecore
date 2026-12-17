@@ -108,6 +108,92 @@ describe('AuthService', () => {
       const req = httpMock.expectOne(`${AppEnvironment.apiUrl}/auth/login`);
       req.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
     });
+
+    it('should resolve the JWT user even when /frontend/users/ lists another user with the same rol_id first', () => {
+      const makeJwt = (payload: Record<string, unknown>): string => {
+        const enc = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        return `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc(payload)}.sig`;
+      };
+
+      const roleId = 'role-shared-admin';
+      const jwtToken = makeJwt({ sub: 'realb@iaframecore.com', user_id: 'uuid-real-b', role: roleId });
+      let loggedUser: any;
+
+      service.login({ email: 'realb@iaframecore.com', password: 'secret' }).subscribe(u => {
+        loggedUser = u;
+      });
+
+      httpMock.expectOne(`${AppEnvironment.apiUrl}/auth/login`).flush({
+        access_token: jwtToken,
+        token_type: 'bearer',
+        usuario: 'realb@iaframecore.com',
+        rol_id: roleId
+      });
+
+      httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/roles/`).flush([
+        { rol_id: roleId, nombre: 'ADMIN', descripcion: '', id_permisos: ['p1'] }
+      ]);
+      httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/permisos/`).flush([
+        { permiso_id: 'p1', codigo: 'roles.create', descripcion: 'Crear roles' }
+      ]);
+      httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/users/`).flush([
+        {
+          user_id: 'uuid-other-a',
+          email: 'othera@iaframecore.com',
+          nombres: 'Otro',
+          apellidos: 'Usuario',
+          rol_id: roleId,
+          created_at: '2026-01-01T00:00:00Z'
+        },
+        {
+          user_id: 'uuid-real-b',
+          email: 'realb@iaframecore.com',
+          nombres: 'Real',
+          apellidos: 'Usuario B',
+          rol_id: roleId,
+          created_at: '2026-01-02T00:00:00Z'
+        }
+      ]);
+
+      expect(loggedUser).toBeTruthy();
+      expect(loggedUser.id).toBe('uuid-real-b');
+      expect(loggedUser.email).toBe('realb@iaframecore.com');
+      expect(loggedUser.firstName).toBe('Real');
+      expect(loggedUser.lastName).toBe('Usuario B');
+      expect(loggedUser.role).toBe('ADMIN');
+    });
+
+    it('should keep the token user_id and email when /frontend/users/ fails with 403', () => {
+      const enc = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const roleId = 'role-op';
+      const jwtToken = `${enc({ alg: 'HS256' })}.${enc({ sub: 'operador@iaframecore.com', user_id: 'uuid-op-1', role: roleId })}.sig`;
+      let loggedUser: any;
+
+      service.login({ email: 'operador@iaframecore.com', password: 'secret' }).subscribe(u => {
+        loggedUser = u;
+      });
+
+      httpMock.expectOne(`${AppEnvironment.apiUrl}/auth/login`).flush({
+        access_token: jwtToken,
+        token_type: 'bearer',
+        usuario: 'operador@iaframecore.com',
+        rol_id: roleId
+      });
+
+      httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/roles/`).flush([
+        { rol_id: roleId, nombre: 'OPERADOR', descripcion: '', id_permisos: [] }
+      ]);
+      httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/permisos/`).flush([]);
+      httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/users/`).flush('Forbidden', {
+        status: 403,
+        statusText: 'Forbidden'
+      });
+
+      expect(loggedUser).toBeTruthy();
+      expect(loggedUser.id).toBe('uuid-op-1');
+      expect(loggedUser.email).toBe('operador@iaframecore.com');
+      expect(loggedUser.role).toBe('OPERADOR');
+    });
   });
 
   describe('logout', () => {

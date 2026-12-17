@@ -556,3 +556,33 @@
   cursor: not-allowed;
   box-shadow: none;
 }
+/* Límite de cámaras seleccionables */
+.selection-limit-counter {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.selection-limit-counter.is-full {
+  color: var(--color-warning);
+}
+
+.camera-list-item.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed !important;
+}
+
+.camera-list-item.is-disabled:hover {
+  border-color: var(--border-color) !important;
+  background-color: var(--bg-surface) !important;
+  transform: none;
+  box-shadow: none;
+}
+
+.custom-chk-indicator.disabled,
+.btn-premium-toggle-all:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

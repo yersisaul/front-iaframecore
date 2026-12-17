@@ -23,6 +23,9 @@ import { WebsocketConnectionService } from './websocket-connection.service';
 import { IEventRepository } from '../domain/repositories/event.repository';
 import { EventRecord, isExcludedEventAnalytic } from '../domain/entities/event.models';
 
+/** Máximo de cámaras simultáneas en el lienzo de monitoreo (cada una mantiene su propio stream). */
+export const MAX_MONITORING_CAMERAS = 16;
+
 export interface GridSlot {
   id: string;
   camera: Camera | null;
@@ -261,6 +264,8 @@ export class MonitoringStateService {
   );
   readonly hasActiveCameras = computed(() => this.occupiedSlots().length > 0);
   readonly activeCameraCount = computed(() => this.occupiedSlots().length);
+  /** Queda lugar para otra cámara en el lienzo (máximo `MAX_MONITORING_CAMERAS`). */
+  readonly canAddCamera = computed(() => this.activeCameraCount() < MAX_MONITORING_CAMERAS);
 
   /**
    * Visibilidad del PiP: Activo solo si NO estamos en la vista de monitoreo,
@@ -1100,6 +1105,7 @@ export class MonitoringStateService {
 
     const currentOccupied = this.occupiedSlots();
     const alreadyPresent = currentOccupied.some(s => s.camera?.id === camera.id);
+    if (!alreadyPresent && !this.canAddCamera()) return;
 
     if (!alreadyPresent) {
       const existingIds = new Set(this.gridSlots().map(s => s.id));
@@ -1154,7 +1160,10 @@ export class MonitoringStateService {
     }
   }
 
-  /** Alterna una cámara dentro del monitoreo/PiP; devuelve `true` si quedó agregada o `false` si se quitó. */
+  /**
+   * Alterna una cámara dentro del monitoreo/PiP; devuelve `true` si quedó en el lienzo y `false` si
+   * se quitó o si el lienzo ya tiene `MAX_MONITORING_CAMERAS`.
+   */
   toggleCameraInMonitoring(camera: Camera): boolean {
     if (!camera?.id) return false;
     if (this.isCameraInMonitoring(camera.id)) {
@@ -1162,7 +1171,7 @@ export class MonitoringStateService {
       return false;
     }
     this.addCameraToMonitoring(camera);
-    return true;
+    return this.isCameraInMonitoring(camera.id);
   }
 
   private applyPackedMonitoringSlots(occupied: GridSlot[]): void {

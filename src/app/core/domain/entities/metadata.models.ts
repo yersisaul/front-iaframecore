@@ -1,5 +1,12 @@
 export type MetaIndexName = 'personas' | 'vehiculos' | 'rostros' | 'otros';
 
+/** Familias de metadatos: nombres de alias, nunca índices físicos (`personas-000001`). */
+export const META_INDEX_NAMES: readonly MetaIndexName[] = ['personas', 'vehiculos', 'rostros', 'otros'];
+
+export function isMetaIndexName(value: unknown): value is MetaIndexName {
+  return typeof value === 'string' && (META_INDEX_NAMES as readonly string[]).includes(value);
+}
+
 export type MetaImageSearchIndex = 'rostros' | 'personas' | 'vehiculos';
 
 export const IMAGE_SEARCHABLE_INDICES: readonly MetaImageSearchIndex[] = [
@@ -70,6 +77,11 @@ export interface MetaVehiculo extends MetaBaseRecord {
   colores: MetaColor[];
   reconocimiento: string;
   imgPlateCropMinioObjectName?: string;
+  /** Mapping v4; vacío mientras el backend no lo calcule. */
+  marca?: string;
+  marcaConfianza?: number;
+  modeloVehiculo?: string;
+  modeloVehiculoConfianza?: number;
 }
 
 export interface MetaRostro extends MetaBaseRecord {

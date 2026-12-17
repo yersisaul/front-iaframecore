@@ -1,5 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { User } from '../domain/entities/user.entity';
+import { extractJwtIdentity, isJwtExpired } from '../utils/jwt.util';
 
 const TOKEN_KEY = 'auth_token';
 const USER_KEY = 'auth_user';
@@ -51,15 +52,28 @@ export class SessionStore {
     this.setUser(user);
   }
 
-  /** Sesión guardada en el navegador (token + usuario), o `null` si no hay o está dañada. */
+  /**
+   * Sesión guardada en el navegador (token + usuario), o `null` si no hay, está dañada, expiró o el
+   * usuario guardado no es el del token (p. ej. una sesión del formato anterior, con el email como id).
+   */
   restore(): User | null {
     const token = sessionStorage.getItem(TOKEN_KEY);
     const raw = sessionStorage.getItem(USER_KEY);
     if (!token || !raw) {
       return null;
     }
+    if (isJwtExpired(token)) {
+      this.clear();
+      return null;
+    }
     try {
       const stored = JSON.parse(raw) as StoredUser;
+      const tokenUserId = extractJwtIdentity(token)?.userId;
+      if (tokenUserId && tokenUserId !== stored.id) {
+        this.clear();
+        return null;
+      }
+
       const user: User = {
         id: stored.id,
         email: stored.email,

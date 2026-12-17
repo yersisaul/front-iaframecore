@@ -6,10 +6,14 @@ import { Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { MetadataService } from '../../../core/services/metadata.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
-import { MetaIndexName, MetaColor, MetaRecord, MetaPostura, isImageSearchableIndex, isSyntheticImageSearchId } from '../../../core/domain/entities/metadata.models';
-import { MetaFilterState } from '../../../core/domain/entities/metadata.filters.models';
+import { MetaIndexName, MetaColor, MetaRecord, MetaPostura, isImageSearchableIndex } from '../../../core/domain/entities/metadata.models';
+import {
+  MetaFilterState, MultiSelectFilterField, MULTI_SELECT_FILTER_FIELDS, DEFAULT_SEARCH_WINDOW_MS, defaultFilterState, isFilterAvailable,
+  isRecognizedValue, rebaseFilterDraft, sameSelection
+} from '../../../core/domain/entities/metadata.filters.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
 import { classifyFaceUploadError } from '../../../core/utils/face-upload-error.util';
+import { computePeruvianPlateEdit, isValidPeruvianPlate } from '../../../core/utils/peru-plate.util';
 import { IStorageRepository } from '../../../core/domain/repositories/storage.repository';
 import { CommonModule } from '@angular/common';
 import { FormsModule, FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -85,6 +89,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   @ViewChild('metadataContainer', { static: false }) metadataContainer!: ElementRef<HTMLDivElement>;
   @ViewChild('imageInput') imageInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('plateFilterInput') plateFilterInput?: ElementRef<HTMLInputElement>;
 
   // Expose signals from service
   readonly activeIndex = this.metadataService.activeIndex;
@@ -99,6 +104,12 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   readonly newRecordIds = this.metadataService.newRecordIds;
   readonly bufferedEvents = this.metadataService.bufferedEvents;
   readonly isLivePaused = this.metadataService.isLivePaused;
+  readonly totalIsLowerBound = this.metadataService.totalIsLowerBound;
+  readonly hasMoreResults = this.metadataService.hasMoreResults;
+  readonly searchError = this.metadataService.searchError;
+  /** Búsqueda progresiva: resultados recientes en pantalla mientras responde `-historico`. */
+  readonly isLoadingHistory = this.metadataService.isLoadingHistory;
+  readonly retentionStart = this.metadataService.retentionStart;
 
   applyBufferedEvents(): void {
     this.metadataService.applyBufferedEvents();
@@ -154,15 +165,31 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     return Array.from(new Set([...systemCameras, ...dynamic, ...temp])).filter(Boolean).sort();
   });
 
+  /** Sujetos reconocidos: sin los valores de "sin coincidencia" (misma regla que el filtro de coincidencia). */
   readonly reconocimientosOptions = computed<string[]>(() => {
     const opts = this.filterOptions();
     const dynamic = opts ? opts.reconocimientos || [] : [];
     const temp = this.tempFilters()?.reconocimiento || [];
-    const nonMatchTerms = ['desconocid', 'pendient', 'unknown', 'none', 'null', 'sin_coincidencia', 'sin coincidencia', 'no_match', 'no match', 'n/a', '-'];
-    return Array.from(new Set([...dynamic, ...temp]))
-      .filter(r => Boolean(r) && !nonMatchTerms.some(n => r.toLowerCase().trim().startsWith(n) || r.toLowerCase().trim() === n))
-      .sort();
+    return Array.from(new Set([...dynamic, ...temp])).filter(isRecognizedValue).sort();
   });
+
+  /** Marca y modelo (mapping v4): el menú solo aparece cuando el catálogo trae valores o hay selección. */
+  readonly marcasOptions = computed<string[]>(() => {
+    const dynamic = this.filterOptions()?.marcas || [];
+    const temp = this.tempFilters()?.marca || [];
+    return Array.from(new Set([...dynamic, ...temp])).filter(Boolean).sort();
+  });
+
+  readonly modelosVehiculoOptions = computed<string[]>(() => {
+    const dynamic = this.filterOptions()?.modelosVehiculo || [];
+    const temp = this.tempFilters()?.modeloVehiculo || [];
+    return Array.from(new Set([...dynamic, ...temp])).filter(Boolean).sort();
+  });
+
+  /** Búsqueda por imagen activa: su estado vacío es distinto del de los filtros. */
+  readonly isImageSearchActive = computed(() => !!(this.filters().imageFile || this.filters().imageSearchUrl));
+  /** Registros similares devueltos por el backend, antes de aplicar los demás filtros. */
+  readonly imageSearchResultCount = computed(() => this.metadataService.allImageSearchResults().length);
 
   // ── Pagination conscious of grid ──
   readonly columns = signal(this.getInitialColumns());
@@ -195,9 +222,12 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   private readonly plateFilterSubject = new Subject<{ value: string; seq: number }>();
   private plateFilterSeq = 0;
   private pendingPlateFilter: string | null = null;
+  private lastPlateInputValue = '';
 
   // Local draft filters state
-  readonly tempFilters = signal<MetaFilterState>(this.getInitialFilters());
+  readonly tempFilters = signal<MetaFilterState>(rebaseFilterDraft(null, null, this.metadataService.filters()));
+  /** Filtros aplicados en la última sincronización: distinguen lo editado sin aplicar en el borrador. */
+  private lastAppliedFilters: MetaFilterState | null = null;
 
 
 
@@ -217,6 +247,12 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   readonly timeDesdeStr = signal<string>('00:00');
   readonly timeHastaStr = signal<string>('23:59');
   readonly activeDatePreset = signal<'today' | '24h' | '7d' | null>(null);
+
+  /** Sin rango se busca en todo el historial; cualquier rango (incluido "24h") es un filtro. */
+  readonly isDateFilterActive = computed(() => {
+    const f = this.tempFilters();
+    return !!(f.timestampDesde || f.timestampHasta);
+  });
 
   readonly calendarGrid = computed(() => {
     const month = this.calendarViewMonth();
@@ -261,7 +297,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   selectCalendarDay(day: number): void {
     const field = this.activeCalendarField();
-    if (!field) return;
+    if (!field || this.isCalendarDayDisabled(day)) return;
     const pad = (n: number) => n.toString().padStart(2, '0');
     const dateStr = `${this.calendarViewYear()}-${pad(this.calendarViewMonth() + 1)}-${pad(day)}`;
     if (field === 'desde') {
@@ -273,6 +309,21 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     }
     this.activeDatePreset.set(null);
     this.activeCalendarField.set(null);
+  }
+
+  /** Días anteriores al dato más antiguo retenido o posteriores a hoy no se pueden elegir. */
+  isCalendarDayDisabled(day: number): boolean {
+    const dayStart = new Date(this.calendarViewYear(), this.calendarViewMonth(), day, 0, 0, 0, 0);
+    const dayEnd = new Date(this.calendarViewYear(), this.calendarViewMonth(), day, 23, 59, 59, 999);
+    const retention = this.retentionStart();
+    if (retention && dayEnd.getTime() < retention.getTime()) return true;
+    return dayStart.getTime() > Date.now();
+  }
+
+  /** Una fecha "desde" anterior a la retención se ajusta al primer dato disponible. */
+  private clampToRetention(date: Date): Date {
+    const retention = this.retentionStart();
+    return retention && date.getTime() < retention.getTime() ? new Date(retention) : date;
   }
 
   isCalendarDaySelected(day: number): boolean {
@@ -401,7 +452,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
     const date = new Date(year, month, day, hour, min, sec);
     if (isNaN(date.getTime())) return;
-    if (field === 'desde') this.tempFilters.update(f => ({ ...f, timestampDesde: date }));
+    if (field === 'desde') this.tempFilters.update(f => ({ ...f, timestampDesde: this.clampToRetention(date) }));
     else this.tempFilters.update(f => ({ ...f, timestampHasta: date }));
   }
 
@@ -416,52 +467,13 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     return new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'long' }).format(date);
   }
 
-  // Computed check to see if any filter is active in the service
-  readonly hasActiveFilters = computed<boolean>(() => {
-    const f = this.filters();
-    return f.camaras.length > 0 ||
-      f.tipoObjeto.length > 0 ||
-      f.edad.length > 0 ||
-      f.genero.length > 0 ||
-      f.reconocimiento.length > 0 ||
-      f.colores.length > 0 ||
-      f.posturas.length > 0 ||
-      f.confiabilidadMin > 0 ||
-      f.confiabilidadMax < 1 ||
-      f.timestampDesde !== null ||
-      f.timestampHasta !== null ||
-      Boolean(f.search && f.search.trim().length > 0) ||
-      (f.imageEmbedding !== null && f.imageEmbedding !== undefined) ||
-      (f.imageSearchUrl !== null && f.imageSearchUrl !== undefined) ||
-      f.coincidenciaFiltro !== 'all';
-  });
-
-  readonly hasActiveTempFilters = computed<boolean>(() => {
-    const f = this.tempFilters();
-    return f.camaras.length > 0 ||
-      f.tipoObjeto.length > 0 ||
-      f.edad.length > 0 ||
-      f.genero.length > 0 ||
-      f.reconocimiento.length > 0 ||
-      f.colores.length > 0 ||
-      f.posturas.length > 0 ||
-      f.confiabilidadMin > 0 ||
-      f.confiabilidadMax < 1 ||
-      f.timestampDesde !== null ||
-      f.timestampHasta !== null ||
-      Boolean(f.search && f.search.trim().length > 0) ||
-      (f.imageEmbedding !== null && f.imageEmbedding !== undefined) ||
-      (f.imageSearchUrl !== null && f.imageSearchUrl !== undefined) ||
-      f.coincidenciaFiltro !== 'all';
-  });
+  // El rango por defecto (últimas 24 h) no cuenta como filtro activo
+  readonly hasActiveFilters = computed<boolean>(() => this.metadataService.hasActiveFilters(this.filters()));
 
   // True only when tempFilters differ from the currently applied filters (dirty state)
   readonly hasPendingFilterChanges = computed(() => {
     const t = this.tempFilters();
     const a = this.filters();
-
-    const arraysEqual = (x: string[], y: string[]) =>
-      x.length === y.length && x.every((v, i) => v === y[i]);
 
     const datesEqual = (x: Date | null, y: Date | null) => {
       if (x === null && y === null) return true;
@@ -469,13 +481,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
       return x.getTime() === y.getTime();
     };
 
-    return !arraysEqual([...t.camaras].sort(), [...a.camaras].sort()) ||
-      !arraysEqual([...t.tipoObjeto].sort(), [...a.tipoObjeto].sort()) ||
-      !arraysEqual([...t.edad].sort(), [...a.edad].sort()) ||
-      !arraysEqual([...t.genero].sort(), [...a.genero].sort()) ||
-      !arraysEqual([...t.reconocimiento].sort(), [...a.reconocimiento].sort()) ||
-      !arraysEqual([...t.colores].sort(), [...a.colores].sort()) ||
-      !arraysEqual([...t.posturas].sort(), [...a.posturas].sort()) ||
+    return MULTI_SELECT_FILTER_FIELDS.some(field => !sameSelection(t[field], a[field])) ||
       t.confiabilidadMin !== a.confiabilidadMin ||
       t.confiabilidadMax !== a.confiabilidadMax ||
       !datesEqual(t.timestampDesde, a.timestampDesde) ||
@@ -489,25 +495,9 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   private resizeSubscription?: Subscription;
   private resizeObserver?: ResizeObserver;
 
+  /** Filtros vacíos, sin rango de fechas (base de la búsqueda por imagen). */
   private getInitialFilters(): MetaFilterState {
-    return {
-      camaras: [],
-      tipoObjeto: [],
-      edad: [],
-      genero: [],
-      reconocimiento: [],
-      colores: [],
-      posturas: [],
-      confiabilidadMin: 0,
-      confiabilidadMax: 1,
-      timestampDesde: null,
-      timestampHasta: null,
-      search: '',
-      imageEmbedding: null,
-      imageSearchUrl: null,
-      imageFile: null,
-      coincidenciaFiltro: 'all'
-    };
+    return defaultFilterState();
   }
 
   constructor() {
@@ -515,31 +505,18 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     toObservable(this.filters).pipe(
       takeUntilDestroyed()
     ).subscribe(f => {
-      this.tempFilters.set({
-        camaras: [...f.camaras],
-        tipoObjeto: [...f.tipoObjeto],
-        edad: [...f.edad],
-        genero: [...f.genero],
-        reconocimiento: this.pendingPlateFilter !== null
-          ? (this.pendingPlateFilter ? [this.pendingPlateFilter] : [])
-          : [...f.reconocimiento],
-        colores: [...f.colores],
-        posturas: [...f.posturas],
-        confiabilidadMin: f.confiabilidadMin,
-        confiabilidadMax: f.confiabilidadMax,
-        timestampDesde: f.timestampDesde ? new Date(f.timestampDesde) : null,
-        timestampHasta: f.timestampHasta ? new Date(f.timestampHasta) : null,
-        search: f.search || '',
-        imageEmbedding: f.imageEmbedding || null,
-        imageSearchUrl: f.imageSearchUrl || null,
-        imageFile: f.imageFile || null,
-        coincidenciaFiltro: f.coincidenciaFiltro || 'all'
-      });
+      // Texto y placa se aplican al instante: lo demás que el usuario editó sin aplicar se conserva
+      const draft = rebaseFilterDraft(this.tempFilters(), this.lastAppliedFilters, f);
+      this.lastAppliedFilters = f;
+      if (this.pendingPlateFilter !== null) {
+        draft.reconocimiento = this.pendingPlateFilter ? [this.pendingPlateFilter] : [];
+      }
+      this.tempFilters.set(draft);
       const targetSearch = f.search || '';
       if (this.searchControl.value !== targetSearch) {
         this.searchControl.setValue(targetSearch, { emitEvent: false });
       }
-      this.syncDateTimePickerStrings(f.timestampDesde, f.timestampHasta);
+      this.syncDateTimePickerStrings(draft.timestampDesde, draft.timestampHasta);
     });
 
     // Unified search debounce subscriber
@@ -550,7 +527,6 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
       const text = val || '';
       this.tempFilters.update(f => ({ ...f, search: text }));
       this.metadataService.updateFilters({ search: text });
-      this.metadataService.setPage(1);
     });
 
     // Debounce para el filtro de placa en tiempo real (evita sobreescribir el input mientras se edita)
@@ -615,8 +591,14 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     ).subscribe(params => {
       const idx = params.get('indexName') as MetaIndexName;
       if (idx) {
-        const estimatedSize = this.columns() * 10;
-        this.metadataService.initializeIndexAndState(idx, 1, estimatedSize, this.filters());
+        const indexChanged = this.activeIndex() !== idx;
+        // Tamaño real de la grilla si ya está medida: evita una segunda consulta al ajustar columnas
+        const pageSize = this.measurePageSize() ?? this.columns() * 10;
+        this.metadataService.initializeIndexAndState(idx, 1, pageSize, this.filters());
+        if (indexChanged) {
+          // El borrador de otra familia no se arrastra: el panel parte de lo aplicado en esta
+          this.discardFilterDraft();
+        }
       }
     });
   }
@@ -640,21 +622,24 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     // Trigger initial adjustment — always sync pageSize to actual columns*10
     // even if column count hasn't changed from the estimate, to fix the 24-record default.
     setTimeout(() => {
-      if (this.metadataContainer) {
-        const width = this.metadataContainer.nativeElement.getBoundingClientRect().width;
-        if (width > 0) {
-          const realCols = Math.max(1, Math.floor((width + 24) / (335 + 24)));
-          const correctSize = realCols * 10;
-          this.columns.set(realCols);
-          if (this.metadataService.pageSize() !== correctSize) {
-            this.metadataService.setPageSize(correctSize);
-          }
-        }
+      const correctSize = this.measurePageSize();
+      if (correctSize !== null && this.metadataService.pageSize() !== correctSize) {
+        this.metadataService.setPageSize(correctSize);
       }
     }, 50);
   }
 
+  /** Columnas reales de la grilla × 10 filas; null si el contenedor aún no tiene ancho. */
+  private measurePageSize(): number | null {
+    const width = this.metadataContainer?.nativeElement?.getBoundingClientRect().width ?? 0;
+    if (width <= 0) return null;
+    const realCols = Math.max(1, Math.floor((width + 24) / (335 + 24)));
+    this.columns.set(realCols);
+    return realCols * 10;
+  }
+
   ngOnDestroy(): void {
+    this.metadataService.cancelPendingSearch();
     this.metadataService.isViewActive.set(false);
     this.metadataService.activeIndex.set(null);
     this.metadataService.bufferedEvents.set([]);
@@ -711,41 +696,8 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   onLimitValueChange(val: any): void {
     const newLimit = parseInt(val, 10);
     if (!isNaN(newLimit)) {
-      this.metadataService.setPageSize(newLimit);
-      this.metadataService.setPage(1);
+      this.metadataService.setPageSize(newLimit, true);
     }
-  }
-
-  private parseFiltersFromParams(params: any): MetaFilterState {
-    const camaras = params['camaras'] ? params['camaras'].split(',') : [];
-    const tipoObjeto = params['tipoObjeto'] ? params['tipoObjeto'].split(',') : [];
-    const edad = params['edad'] ? params['edad'].split(',') : [];
-    const genero = params['genero'] ? params['genero'].split(',') : [];
-    const reconocimiento = params['reconocimiento'] ? params['reconocimiento'].split(',') : [];
-    const colores = params['colores'] ? params['colores'].split(',') : [];
-    const posturas = params['posturas'] ? params['posturas'].split(',') : [];
-    const confiabilidadMin = params['confiabilidadMin'] ? parseFloat(params['confiabilidadMin']) : 0;
-    const confiabilidadMax = params['confiabilidadMax'] ? parseFloat(params['confiabilidadMax']) : 1;
-    const timestampDesde = params['desde'] && !isNaN(Date.parse(params['desde'])) ? new Date(params['desde']) : null;
-    const timestampHasta = params['hasta'] && !isNaN(Date.parse(params['hasta'])) ? new Date(params['hasta']) : null;
-    const search = params['search'] || '';
-    const coincidenciaFiltro = params['coincidenciaFiltro'] || 'all';
-
-    return {
-      camaras,
-      tipoObjeto,
-      edad,
-      genero,
-      reconocimiento,
-      colores,
-      posturas,
-      confiabilidadMin,
-      confiabilidadMax,
-      timestampDesde,
-      timestampHasta,
-      search,
-      coincidenciaFiltro
-    };
   }
 
   // --- Filter helpers & operations ---
@@ -774,26 +726,57 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     this.activeTimeField.set(null);
   }
 
+  /** El panel vuelve a mostrar exactamente los filtros aplicados. */
+  private discardFilterDraft(): void {
+    this.lastAppliedFilters = null;
+    const draft = rebaseFilterDraft(null, null, this.filters());
+    this.tempFilters.set(draft);
+    this.syncDateTimePickerStrings(draft.timestampDesde, draft.timestampHasta);
+  }
+
+  /** Filtros que existen en la familia activa (misma tabla que usa la consulta). */
+  filterAvailable(field: MultiSelectFilterField | 'coincidenciaFiltro'): boolean {
+    return isFilterAvailable(this.activeIndex(), field);
+  }
+
+  retrySearch(): void {
+    this.metadataService.retryLastSearch();
+  }
+
   onResetFilters(): void {
+    // Restablecer descarta lo editado sin aplicar, la imagen elegida y los menús abiertos
+    this.resetLocalFilterUi(true);
     this.pendingPlateFilter = null;
+    this.lastPlateInputValue = '';
     this.plateFilterSeq++;
-    this.activeDatePreset.set(null);
-    this.searchControl.setValue('', { emitEvent: false });
-    this.tempFilters.set(this.getInitialFilters());
-    this.syncDateTimePickerStrings(null, null);
+    // El servicio vuelve al rango por defecto; tempFilters y el calendario se sincronizan desde él
     this.metadataService.resetFilters();
-    this.metadataService.setPage(1);
+  }
+
+  /**
+   * Aplica solo el rango de fechas, conservando el resto del borrador. El rango del borrador se
+   * iguala antes a lo aplicado para que la sincronización tome el valor nuevo.
+   */
+  private applyDateRange(desde: Date | null, hasta: Date | null): void {
+    const applied = this.filters();
+    this.tempFilters.update(f => ({
+      ...f,
+      timestampDesde: applied.timestampDesde ? new Date(applied.timestampDesde) : null,
+      timestampHasta: applied.timestampHasta ? new Date(applied.timestampHasta) : null
+    }));
+    this.activeDatePreset.set(null);
+    this.activeDropdown.set(null);
+    this.metadataService.updateFilters({ timestampDesde: desde, timestampHasta: hasta });
   }
 
   onApplyFilters(): void {
     this.pendingPlateFilter = null;
     this.plateFilterSeq++;
     this.metadataService.updateFilters(this.tempFilters());
-    this.metadataService.setPage(1);
   }
 
   // Multi-select terms (e.g. tipoObjeto, colores, posturas, camaras, edad, genero, reconocimiento)
-  toggleMultiSelectFilter(field: 'tipoObjeto' | 'colores' | 'posturas' | 'camaras' | 'edad' | 'genero' | 'reconocimiento', value: string): void {
+  toggleMultiSelectFilter(field: MultiSelectFilterField, value: string): void {
     const currentList = (this.tempFilters()[field] as string[]) || [];
     const newList = currentList.includes(value)
       ? currentList.filter(item => item !== value)
@@ -807,7 +790,20 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     this.activeDropdown.set(null);
   }
 
-  // --- Filtro de Placa en Tiempo Real (Vehículos) ---
+  // --- Filtro de Placa en Tiempo Real (Vehículos - Formato Perú) ---
+  isPlateValid(value: string = this.tempFilters().reconocimiento[0] || ''): boolean {
+    return isValidPeruvianPlate(value);
+  }
+
+  onPlateEnter(event: Event): void {
+    event.preventDefault();
+    const input = event.target as HTMLInputElement;
+    const val = input.value.trim();
+    this.pendingPlateFilter = null;
+    this.plateFilterSeq++;
+    this.metadataService.updateFilters({ reconocimiento: val ? [val] : [] });
+  }
+
   onPlateKeyDown(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const input = event.target as HTMLInputElement;
@@ -819,8 +815,11 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     // Si el cursor está justo delante del guion ('-') y pulsa Supr/Delete, borra el carácter siguiente al guion
     if (event.key === 'Delete' && val[start] === '-') {
       event.preventDefault();
-      const nextRaw = start + 1 < val.length ? val.slice(0, start) + val.slice(start + 2) : val;
-      this.applyPlateEdit(input, nextRaw, start);
+      if (start + 1 >= val.length) {
+        return;
+      }
+      const nextRaw = val.slice(0, start) + val.slice(start + 2);
+      this.applyPlateEdit(input, nextRaw, start, { keepBeforeHyphen: true });
       return;
     }
 
@@ -828,28 +827,27 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     if (event.key === 'Backspace' && start > 1 && val[start - 1] === '-') {
       event.preventDefault();
       const nextRaw = val.slice(0, start - 2) + val.slice(start - 1);
-      this.applyPlateEdit(input, nextRaw, start - 2);
+      this.applyPlateEdit(input, nextRaw, start - 2, { keepBeforeHyphen: true });
     }
   }
 
   onRealtimePlateInput(event: Event): void {
     const input = event.target as HTMLInputElement;
     const caret = input.selectionStart ?? input.value.length;
-    this.applyPlateEdit(input, input.value, caret);
+    const inputType = typeof InputEvent !== 'undefined' && event instanceof InputEvent ? event.inputType : undefined;
+    this.applyPlateEdit(input, input.value, caret, {
+      previousFormatted: this.lastPlateInputValue,
+      inputType
+    });
   }
 
-  private applyPlateEdit(input: HTMLInputElement, rawValue: string, caretIndex: number): void {
-    const safeCaret = Math.max(0, Math.min(caretIndex, rawValue.length));
-    const alnumBeforeCaret = rawValue.slice(0, safeCaret).replace(/[^A-Za-z0-9]/g, '').length;
-
-    let raw = rawValue.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    if (raw.length > 6) {
-      raw = raw.slice(0, 6);
-    }
-    const formatted = raw.length > 3 ? `${raw.slice(0, 3)}-${raw.slice(3)}` : raw;
-
-    const clampedAlnum = Math.min(alnumBeforeCaret, raw.length);
-    const nextCaret = clampedAlnum > 3 ? clampedAlnum + 1 : clampedAlnum;
+  private applyPlateEdit(
+    input: HTMLInputElement,
+    rawValue: string,
+    caretIndex: number,
+    options?: { keepBeforeHyphen?: boolean; previousFormatted?: string; inputType?: string }
+  ): void {
+    const { formatted, nextCaret } = computePeruvianPlateEdit(rawValue, caretIndex, options);
 
     if (input.value !== formatted) {
       input.value = formatted;
@@ -859,6 +857,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     }
 
     const val = formatted.trim();
+    this.lastPlateInputValue = val;
     this.pendingPlateFilter = val;
     this.plateFilterSeq++;
     this.tempFilters.update(f => ({ ...f, reconocimiento: val ? [val] : [] }));
@@ -868,9 +867,14 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   clearPlateFilter(event?: Event): void {
     if (event) event.stopPropagation();
     this.pendingPlateFilter = null;
+    this.lastPlateInputValue = '';
     this.plateFilterSeq++;
+    if (this.plateFilterInput?.nativeElement) {
+      this.plateFilterInput.nativeElement.value = '';
+    }
     this.tempFilters.update(f => ({ ...f, reconocimiento: [] }));
-    this.metadataService.updateFilters(this.tempFilters());
+    // Solo quita la placa: lo demás que esté sin aplicar sigue en el panel
+    this.metadataService.updateFilters({ reconocimiento: [] });
     this.activeDropdown.set(null);
   }
 
@@ -923,28 +927,34 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
       this.tempFilters.update(f => ({ ...f, timestampDesde: todayStart, timestampHasta: todayEnd }));
       this.activeDatePreset.set('today');
     } else if (preset === '24h') {
-      const past24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      // Sin "hasta", para que los metadatos en vivo sigan entrando
+      const past24h = this.clampToRetention(new Date(now.getTime() - DEFAULT_SEARCH_WINDOW_MS));
       this.dateDesdeStr.set(toDateStr(past24h));
       this.timeDesdeStr.set(toTimeStr(past24h));
-      this.dateHastaStr.set(toDateStr(now));
-      this.timeHastaStr.set(toTimeStr(now));
-      this.tempFilters.update(f => ({ ...f, timestampDesde: past24h, timestampHasta: now }));
-      this.activeDatePreset.set('24h');
-    } else if (preset === '7d') {
-      const past7d = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      this.dateDesdeStr.set(toDateStr(past7d));
-      this.timeDesdeStr.set(toTimeStr(past7d));
-      this.dateHastaStr.set(toDateStr(now));
-      this.timeHastaStr.set(toTimeStr(now));
-      this.tempFilters.update(f => ({ ...f, timestampDesde: past7d, timestampHasta: now }));
-      this.activeDatePreset.set('7d');
-    } else if (preset === 'clear') {
-      this.dateDesdeStr.set('');
-      this.timeDesdeStr.set('00:00');
       this.dateHastaStr.set('');
       this.timeHastaStr.set('23:59');
-      this.tempFilters.update(f => ({ ...f, timestampDesde: null, timestampHasta: null }));
-      this.activeDatePreset.set(null);
+      this.tempFilters.update(f => ({ ...f, timestampDesde: past24h, timestampHasta: null }));
+      this.activeDatePreset.set('24h');
+    } else if (preset === '7d') {
+      // Sin "hasta": un "hasta" igual a ahora descartaría los metadatos en vivo
+      const past7d = this.clampToRetention(new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000));
+      this.dateDesdeStr.set(toDateStr(past7d));
+      this.timeDesdeStr.set(toTimeStr(past7d));
+      this.dateHastaStr.set('');
+      this.timeHastaStr.set('23:59');
+      this.tempFilters.update(f => ({ ...f, timestampDesde: past7d, timestampHasta: null }));
+      this.activeDatePreset.set('7d');
+    } else if (preset === 'clear') {
+      // Quitar el filtro de fechas (todo el historial) y aplicarlo al instante
+      const applied = this.filters();
+      if (!applied.timestampDesde && !applied.timestampHasta) {
+        // Ya está aplicado sin rango: solo se descarta la elección sin aplicar, sin repetir la consulta
+        this.tempFilters.update(f => ({ ...f, timestampDesde: null, timestampHasta: null }));
+        this.syncDateTimePickerStrings(null, null);
+        this.activeDatePreset.set(null);
+        return;
+      }
+      this.applyDateRange(null, null);
     }
   }
 
@@ -979,13 +989,11 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   totalPages(): number {
     const total = this.totalRecords();
     const size = this.pageSize();
-    return total > 0 ? Math.ceil(total / size) : 1;
+    const counted = total > 0 ? Math.ceil(total / size) : 1;
+    if (!this.totalIsLowerBound()) return counted;
+    // Con total acotado se puede seguir avanzando mientras OpenSearch devuelva una página siguiente
+    return Math.max(counted, this.currentPage() + (this.hasMoreResults() ? 1 : 0));
   }
-
-  readonly pages = computed(() => {
-    const total = this.totalPages();
-    return Array.from({ length: total }, (_, i) => i + 1);
-  });
 
   readonly visiblePages = computed(() =>
     computeVisiblePages(this.currentPage(), this.totalPages())
@@ -1007,6 +1015,9 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   }
 
   formatTotalRecords(val: number): string {
+    if (this.totalIsLowerBound()) {
+      return `más de ${val.toLocaleString('es-ES')}`;
+    }
     if (val >= 1000000) {
       const millions = val / 1000000;
       const formatted = millions % 1 === 0 ? millions.toFixed(0) : millions.toFixed(1);
@@ -1050,6 +1061,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     return Boolean(
       this.getTipoObjeto(record) ||
       this.getReconocimiento(record) ||
+      this.getMarcaModelo(record) ||
       this.getGenero(record) ||
       this.getEdad(record) ||
       this.getPosturas(record).length > 0 ||
@@ -1075,6 +1087,12 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   getReconocimiento(record: MetaRecord): string {
     return ('reconocimiento' in record) ? (record as any).reconocimiento : '';
+  }
+
+  /** "Marca Modelo" del vehículo; vacío mientras el backend no los calcule. */
+  getMarcaModelo(record: MetaRecord): string {
+    const r = record as any;
+    return [r.marca, r.modeloVehiculo].filter((v: unknown) => typeof v === 'string' && v.trim()).join(' ');
   }
 
   getPosturas(record: MetaRecord): MetaPostura[] {
@@ -1199,7 +1217,8 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  private resetLocalFilterUiForSimilarity(clearFileInput: boolean, preserveUrl?: string): void {
+  /** Estado local del panel al restablecer o al iniciar una búsqueda por imagen. */
+  private resetLocalFilterUi(clearFileInput: boolean, preserveUrl?: string): void {
     this.revokeBlobUrlIfNeeded(this.tempFilters().imageSearchUrl, preserveUrl);
     this.revokeBlobUrlIfNeeded(this.filters().imageSearchUrl, preserveUrl);
     if (clearFileInput && this.imageInput?.nativeElement) {
@@ -1209,6 +1228,12 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     this.cameraSearch.set('');
     this.activeDropdown.set(null);
     this.viewWarning.set(null);
+    this.lastPlateInputValue = '';
+    if (this.plateFilterInput?.nativeElement) {
+      this.plateFilterInput.nativeElement.value = '';
+    }
+    // Se parte de los filtros aplicados: no se conserva el borrador anterior
+    this.lastAppliedFilters = null;
     this.searchControl.setValue('', { emitEvent: false });
     this.syncDateTimePickerStrings(null, null);
   }
@@ -1223,7 +1248,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
       ? URL.createObjectURL(file)
       : '';
 
-    this.resetLocalFilterUiForSimilarity(false, localUrl || undefined);
+    this.resetLocalFilterUi(false, localUrl || undefined);
     this.tempFilters.set({
       ...this.getInitialFilters(),
       imageSearchUrl: localUrl || null,
@@ -1248,29 +1273,23 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     this.revokeBlobUrlIfNeeded(this.tempFilters().imageSearchUrl);
     this.tempFilters.update(f => ({
       ...f,
-      imageEmbedding: null,
       imageSearchUrl: null,
       imageFile: null
     }));
     this.metadataService.updateFilters({
-      imageEmbedding: null,
       imageSearchUrl: null,
       imageFile: null
     });
-    this.metadataService.setPage(1);
   }
 
   // ── Watchlist Modal Methods ──
+  /** La similitud usa la imagen del registro con el endpoint del backend; no depende del vector. */
   canSearchSimilar(record: MetaRecord | any): boolean {
-    if (!record) return false;
-    if (Array.isArray(record.embedding) && record.embedding.length > 0) {
-      return true;
-    }
     return (
+      !!record &&
       isImageSearchableIndex(this.activeIndex()) &&
-      typeof record.id === 'string' &&
-      record.id.trim().length > 0 &&
-      !isSyntheticImageSearchId(record.id)
+      typeof record.imgMinioObjectName === 'string' &&
+      record.imgMinioObjectName.trim().length > 0
     );
   }
 
@@ -1336,47 +1355,17 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   }
 
   filtrarPorCoincidencia(record: any): void {
-    const applyWithEmbedding = (embedding: number[], imageUrl: string) => {
-      this.resetLocalFilterUiForSimilarity(true);
-      this.tempFilters.set({
-        ...this.getInitialFilters(),
-        imageEmbedding: embedding,
-        imageSearchUrl: imageUrl || null,
-        imageFile: null
-      });
-      this.metadataService.applySimilarityByEmbedding(embedding, imageUrl || null);
-    };
-
-    if (record && Array.isArray(record.embedding) && record.embedding.length > 0) {
-      applyWithEmbedding(record.embedding, record.imgMinioObjectName || record.urlImg || '');
+    if (!this.canSearchSimilar(record)) {
+      this.viewWarning.set('Este registro no tiene una imagen disponible para buscar similares.');
       return;
     }
-
-    const idx = this.activeIndex();
-    if (
-      isImageSearchableIndex(idx) &&
-      record &&
-      typeof record.id === 'string' &&
-      record.id.trim().length > 0 &&
-      !isSyntheticImageSearchId(record.id)
-    ) {
-      this.viewWarning.set(null);
-      this.metadataService.getRecordById(idx, record.id).subscribe(fetched => {
-        const fetchedEmbedding = (fetched as any)?.embedding;
-        if (Array.isArray(fetchedEmbedding) && fetchedEmbedding.length > 0) {
-          record.embedding = fetchedEmbedding;
-          applyWithEmbedding(
-            fetchedEmbedding,
-            record.imgMinioObjectName || record.urlImg || (fetched as any)?.imgMinioObjectName || ''
-          );
-        } else {
-          this.viewWarning.set('Este registro no contiene un vector de características (embedding) disponible para filtrar.');
-        }
-      });
-      return;
-    }
-
-    this.viewWarning.set('Este registro no contiene un vector de características (embedding) disponible para filtrar.');
+    this.resetLocalFilterUi(true);
+    this.metadataService.searchSimilarToRecord(record).subscribe({
+      error: (err) => {
+        this.logger.error('Error descargando la imagen del registro para buscar similares:', err);
+        this.viewWarning.set('No se pudo descargar la imagen del registro para buscar similares.');
+      }
+    });
   }
 
   // ── Nx Witness Integration ──

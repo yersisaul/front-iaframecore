@@ -37,6 +37,8 @@ export class PaginationControlsComponent {
   @Input() currentPage: number = 1;
   @Input() totalPages: number = 1;
   @Input() totalRecords: number = 1;
+  /** El total de páginas es un mínimo (se contó hasta el tope): se muestra "de N+". */
+  @Input() totalPagesIsLowerBound: boolean = false;
   @Input() visiblePages: number[] = [];
   @Input() inline: boolean = false;
 

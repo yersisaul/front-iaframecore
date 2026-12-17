@@ -131,7 +131,7 @@ describe('AnalyticCanvasComponent - Insignias interactivas A y B', () => {
     component.geometryType = 'line';
     component.currentGeometryType.set('line');
     component.cameraId = 'cam-1';
-    component.imageUrlSignal.set('data:image/png;base64,test');
+    fixture.componentRef.setInput('imageUrl', 'data:image/png;base64,test');
     component.setShapes([{ ...closedLineShape, points: closedLineShape.points.map(p => ({ ...p })) }]);
     component.hasUserModifiedGeometry.set(false);
     fixture.detectChanges();
@@ -601,21 +601,7 @@ describe('AnalyticCanvasComponent - caracterización de la analítica tradiciona
     }
   });
 
-  it('sin captura (bloqueo desactivado por ahora) se traza sobre la rejilla con la resolución por defecto', async () => {
-    await setup({ geometryType: 'polygon' }, false);
-    expect(component.isCanvasLocked()).toBe(false);
-    expect(host.querySelector('.zones-empty-grid-bg')?.textContent).toContain('Puedes trazar áreas directamente sobre la rejilla');
-    click(100, 100);
-    click(300, 100);
-    click(300, 300);
-    click(101, 101);
-    expect(component.shapes()[0].isClosed).toBe(true);
-    expect(last().canvas_resolution).toEqual({ width: 1920, height: 1080 });
-    expect(last().polygons[0].original_area).toEqual([{ x: 240, y: 240 }, { x: 720, y: 240 }, { x: 720, y: 720 }]);
-  });
-
-  // Bloqueo sin captura: desactivado temporalmente (ANALYTIC_LOCK_WITHOUT_CAPTURE = false). Al reactivarlo, quitar el skip.
-  it.skip('sin captura el lienzo queda bloqueado: no traza, no deshace y lo indica en la barra y el estado', async () => {
+  it('sin captura el lienzo queda bloqueado: no traza, no deshace y lo indica en la barra y el estado', async () => {
     await setup({ geometryType: 'polygon' }, false);
     click(100, 100);
     expect(component.shapes()).toEqual([]);

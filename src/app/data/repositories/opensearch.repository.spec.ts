@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { OpenSearchRepository } from './opensearch.repository';
 import { MetadataMapper } from '../mappers/metadata.mapper';
 import { defaultFilterState } from '../../core/domain/entities/metadata.filters.models';
+import { MetadataSearchError } from '../../core/domain/repositories/metadata.repository';
 import { AppEnvironment } from '../../core/config/app-environment';
 
 describe('OpenSearchRepository (Snapshot query options)', () => {
@@ -39,7 +40,7 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     };
 
     let result: any;
-    repository.search('personas', filters, 2, 60, {
+    repository.search('personas', filters, ['2026-11-12T09:00:00Z', 'img/a.jpg'], 60, {
       snapshotHasta,
       excludeIds: ['buf-1', 'buf-2']
     }).subscribe(res => {
@@ -48,7 +49,8 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
 
     const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/personas/_search`);
     expect(req.request.method).toBe('POST');
-    expect(req.request.body.from).toBe(60);
+    expect(req.request.body.from).toBeUndefined();
+    expect(req.request.body.search_after).toEqual(['2026-11-12T09:00:00Z', 'img/a.jpg']);
     expect(req.request.body.size).toBe(60);
 
     const filterClauses = req.request.body.query.bool.filter;
@@ -78,7 +80,7 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
       timestampHasta: new Date('2026-11-10T12:00:00.000Z')
     };
 
-    repository.search('personas', filters, 1, 60, {
+    repository.search('personas', filters, null, 60, {
       snapshotHasta: new Date('2026-11-12T10:00:00.000Z'),
       excludeIds: []
     }).subscribe();
@@ -316,6 +318,244 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     expect(results[1].confiabilidad).toBe(0.81);
     expect(results[1].reconocimiento).toBe('');
     expect(results[1].imgPlateCropMinioObjectName).toBe('');
+
+    // Marca y modelo (mapping v4) solo cuando el backend los calculó
+    expect(results[0]).toMatchObject({ marca: 'Chevrolet', marcaConfianza: 0.62, modeloVehiculo: 'Spark', modeloVehiculoConfianza: 0.41 });
+    expect(results[1]).not.toHaveProperty('marca');
+    expect(results[1]).not.toHaveProperty('modeloVehiculo');
+  });
+
+  it('should map brand and model on listed vehicles only when present', () => {
+    const base = { camara: 'Entrada', timestamp: '2026-11-17T10:00:00Z', confiabilidad: 0.9, tipo_objeto: 'auto', colores: [], reconocimiento: '' };
+    const withModel = MetadataMapper.toDomainVehiculo({
+      _id: 'veh-m', _source: { ...base, marca: ' Mazda ', marca_confianza: 0.7, modelo_vehiculo: 'CX-5', modelo_vehiculo_confianza: 0.5 }
+    } as any);
+    expect(withModel).toMatchObject({ marca: 'Mazda', marcaConfianza: 0.7, modeloVehiculo: 'CX-5', modeloVehiculoConfianza: 0.5 });
+
+    const empty = MetadataMapper.toDomainVehiculo({ _id: 'veh-e', _source: { ...base, marca: '', marca_confianza: 0.2, modelo_vehiculo: null } } as any);
+    expect(empty).not.toHaveProperty('marca');
+    expect(empty).not.toHaveProperty('marcaConfianza');
+    expect(empty).not.toHaveProperty('modeloVehiculo');
+  });
+
+  it('should read brand and model menus from the catalog aggregations', () => {
+    let options: any;
+    repository.getFilterOptions('vehiculos', { desde: null, hasta: null }).subscribe(o => options = o);
+    const req = httpMock.expectOne(r => r.url.includes('/vehiculos/_search'));
+    expect(req.request.body.aggs.marca_vals).toEqual({ terms: { field: 'marca', size: 200 } });
+    req.flush({ hits: { hits: [] }, aggregations: {
+      marca_vals: { buckets: [{ key: 'Mazda', doc_count: 3 }] },
+      modelo_vehiculo_vals: { buckets: [{ key: 'CX-5', doc_count: 2 }] }
+    } });
+    expect(options.marcas).toEqual(['Mazda']);
+    expect(options.modelosVehiculo).toEqual(['CX-5']);
+  });
+
+  // ── Fase 0: contrato de índices por alias ──────────────────────────────────
+
+  const lastHit = (id: string) => ({ _id: id, _score: null, _source: { camara: 'C', timestamp: '2026-11-12T10:00:00Z', confiabilidad: 0.9, colores: [] }, sort: [1762941600000, `img/${id}.jpg`] });
+
+  it('getById should use _search with an ids query (works on aliases) instead of _doc', () => {
+    let record: any;
+    repository.getById('vehiculos', 'doc-42').subscribe(r => { record = r; });
+
+    const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.size).toBe(1);
+    expect(req.request.body.query).toEqual({ ids: { values: ['doc-42'] } });
+    expect(req.request.body._source).toEqual({ excludes: ['embedding'] });
+    req.flush({ hits: { total: { value: 1, relation: 'eq' }, hits: [{ ...lastHit('doc-42'), _index: 'vehiculos-legacy' }] } });
+    expect(record.id).toBe('doc-42');
+  });
+
+  it('getById should fail with not_found when the alias has no such document', () => {
+    let error: any;
+    repository.getById('personas', 'missing').subscribe({ error: e => { error = e; } });
+    httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/personas/_search`)
+      .flush({ hits: { total: { value: 0, relation: 'eq' }, hits: [] } });
+    expect(error).toBeInstanceOf(MetadataSearchError);
+    expect(error.kind).toBe('not_found');
+  });
+
+  it('search should cap the count, sort with a tie-breaker, exclude embedding and never send aggregations', () => {
+    let result: any;
+    repository.search('vehiculos', defaultFilterState(), null, 2).subscribe(r => { result = r; });
+
+    const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`);
+    const body = req.request.body;
+    expect(body.track_total_hits).toBe(10000);
+    expect(body.timeout).toBe('10s');
+    expect(body._source).toEqual({ excludes: ['embedding'] });
+    expect(body.sort).toEqual([
+      { timestamp: { order: 'desc' } },
+      { img_minio_object_name: { order: 'asc', unmapped_type: 'keyword' } }
+    ]);
+    expect(body.aggs).toBeUndefined();
+    expect(body.from).toBeUndefined();
+    expect(body.search_after).toBeUndefined();
+    expect(body.query).toEqual({ match_all: {} });
+
+    req.flush({ hits: { total: { value: 10000, relation: 'gte' }, hits: [lastHit('a'), lastHit('b')] } });
+    expect(result.total).toBe(10000);
+    expect(result.totalIsLowerBound).toBe(true);
+    expect(result.nextCursor).toEqual([1762941600000, 'img/b.jpg']);
+  });
+
+  it('search should report no next cursor on the last page', () => {
+    let result: any;
+    repository.search('vehiculos', defaultFilterState(), null, 60).subscribe(r => { result = r; });
+    httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`)
+      .flush({ hits: { total: { value: 1, relation: 'eq' }, hits: [lastHit('only')] } });
+    expect(result.nextCursor).toBeNull();
+    expect(result.totalIsLowerBound).toBe(false);
+  });
+
+  it('search should use keyword fields with prefix/term case_insensitive: no .keyword, wildcard, fuzzy or query_string', () => {
+    const filters = {
+      ...defaultFilterState(),
+      search: 'Entrada',
+      reconocimiento: ['abc-123'],
+      camaras: ['Portería Norte'],
+      tipoObjeto: ['auto', 'camioneta'],
+      colores: ['Rojo']
+    };
+    repository.search('vehiculos', filters, null, 60).subscribe();
+
+    const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`);
+    const json = JSON.stringify(req.request.body);
+    expect(json).not.toContain('.keyword');
+    expect(json).not.toContain('wildcard');
+    expect(json).not.toContain('fuzziness');
+    expect(json).not.toContain('query_string');
+    expect(json).not.toContain('"global"');
+
+    const clauses = req.request.body.query.bool.filter;
+    expect(clauses).toContainEqual({ term: { camara: { value: 'Portería Norte', case_insensitive: true } } });
+    expect(clauses).toContainEqual({
+      bool: {
+        should: [
+          { term: { tipo_objeto: { value: 'auto', case_insensitive: true } } },
+          { term: { tipo_objeto: { value: 'camioneta', case_insensitive: true } } }
+        ],
+        minimum_should_match: 1
+      }
+    });
+    expect(clauses).toContainEqual({
+      bool: {
+        should: [
+          { prefix: { reconocimiento: { value: 'abc-123', case_insensitive: true } } },
+          { prefix: { reconocimiento: { value: 'abc123', case_insensitive: true } } }
+        ],
+        minimum_should_match: 1
+      }
+    });
+    expect(clauses).toContainEqual({
+      nested: { path: 'colores', query: { term: { 'colores.color_text': { value: 'Rojo', case_insensitive: true } } }, ignore_unmapped: true }
+    });
+    expect(clauses).toContainEqual({
+      bool: {
+        should: [
+          { prefix: { camara: { value: 'Entrada', case_insensitive: true } } },
+          { prefix: { reconocimiento: { value: 'Entrada', case_insensitive: true } } },
+          { prefix: { tipo_objeto: { value: 'Entrada', case_insensitive: true } } }
+        ],
+        minimum_should_match: 1
+      }
+    });
+    req.flush({ hits: { total: { value: 0, relation: 'eq' }, hits: [] } });
+  });
+
+  it('search should propagate errors without retrying a simplified query', () => {
+    let error: any;
+    repository.search('rostros', defaultFilterState(), null, 60).subscribe({ error: e => { error = e; } });
+    httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/rostros/_search`)
+      .flush({ error: 'down' }, { status: 503, statusText: 'Service Unavailable' });
+    httpMock.expectNone(`${AppEnvironment.openSearchBaseUrl}/rostros/_search`);
+    expect(error).toBeInstanceOf(MetadataSearchError);
+    expect(error.kind).toBe('unavailable');
+  });
+
+  it('search should treat a timed_out response as an error', () => {
+    let error: any;
+    repository.search('rostros', defaultFilterState(), null, 60).subscribe({ error: e => { error = e; } });
+    httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/rostros/_search`)
+      .flush({ timed_out: true, hits: { total: { value: 3, relation: 'eq' }, hits: [] } });
+    expect(error.kind).toBe('timeout');
+  });
+
+  it('skipCursor should advance with sort values only and return the last cursor', () => {
+    let cursor: any;
+    repository.skipCursor('vehiculos', defaultFilterState(), ['start'], 2).subscribe(c => { cursor = c; });
+
+    const req = httpMock.expectOne(r => r.url === `${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`);
+    expect(req.request.body._source).toBe(false);
+    expect(req.request.body.size).toBe(2);
+    expect(req.request.body.search_after).toEqual(['start']);
+    expect(req.request.params.get('filter_path')).toBe('timed_out,hits.hits.sort');
+    req.flush({ hits: { hits: [{ sort: [2, 'x'] }, { sort: [1, 'y'] }] } });
+    expect(cursor).toEqual([1, 'y']);
+  });
+
+  it('skipCursor should return null when there are fewer results than requested', () => {
+    let cursor: any = 'unset';
+    repository.skipCursor('vehiculos', defaultFilterState(), null, 5).subscribe(c => { cursor = c; });
+    httpMock.expectOne(r => r.url === `${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`)
+      .flush({ hits: { hits: [{ sort: [2, 'x'] }] } });
+    expect(cursor).toBeNull();
+  });
+
+  it('getFilterOptions should aggregate the last 24 h over the family alias without a range and never use global', () => {
+    let options: any;
+    repository.getFilterOptions('vehiculos', { desde: null, hasta: null }).subscribe(o => { options = o; });
+
+    const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`);
+    expect(req.request.body.size).toBe(0);
+    expect(req.request.body.query).toEqual({ range: { timestamp: { gte: 'now-24h' } } });
+    expect(JSON.stringify(req.request.body)).not.toContain('"global"');
+    expect(req.request.body.aggs.camara_vals).toBeUndefined();
+    req.flush({
+      aggregations: {
+        tipo_objeto_vals: { buckets: [{ key: 'auto' }] },
+        reconocimiento_vals: { buckets: [{ key: 'ABC123' }] },
+        colores_nested: { color_vals: { buckets: [{ key: 'rojo' }] } },
+        confiabilidad_stats: { min: 0.2, max: 0.99 }
+      }
+    });
+    expect(options.tipoObjeto).toEqual(['auto']);
+    expect(options.reconocimientos).toEqual(['ABC123']);
+    expect(options.colores).toEqual(['rojo']);
+    expect(options.confiabilidadStats).toEqual({ min: 0.2, max: 0.99 });
+  });
+
+  it('getFilterOptions should aggregate over the family alias within the chosen range', () => {
+    repository.getFilterOptions('personas', { desde: new Date('2026-11-01T00:00:00Z'), hasta: null }).subscribe();
+    const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/personas/_search`);
+    expect(req.request.body.query).toEqual({ range: { timestamp: { gte: '2026-11-01T00:00:00.000Z' } } });
+    req.flush({ aggregations: {} });
+  });
+
+  it('getAvailableIndices should count each family with GET _count', () => {
+    let counts: any;
+    repository.getAvailableIndices().subscribe(c => { counts = c; });
+    for (const [name, count] of [['personas', 6], ['vehiculos', 22], ['rostros', 12], ['otros', 1]] as const) {
+      const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/${name}/_count`);
+      expect(req.request.method).toBe('GET');
+      req.flush({ count });
+    }
+    expect(counts).toEqual([
+      { name: 'personas', count: 6 },
+      { name: 'vehiculos', count: 22 },
+      { name: 'rostros', count: 12 },
+      { name: 'otros', count: 1 }
+    ]);
+  });
+
+  it('getOldestTimestamp should read the min aggregation', () => {
+    let oldest: any;
+    repository.getOldestTimestamp('rostros').subscribe(d => { oldest = d; });
+    const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/rostros/_search`);
+    expect(req.request.body.aggs).toEqual({ min_ts: { min: { field: 'timestamp' } } });
+    req.flush({ aggregations: { min_ts: { value: 1761955200000, value_as_string: '2026-11-01T00:00:00.000Z' } } });
+    expect(oldest.toISOString()).toBe('2026-11-01T00:00:00.000Z');
   });
 });
-

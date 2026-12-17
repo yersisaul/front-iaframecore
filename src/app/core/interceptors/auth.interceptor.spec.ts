@@ -80,6 +80,28 @@ describe('authInterceptor', () => {
     req.flush({});
   });
 
+  it('should send only the session Bearer (no core x-api-key) to the OpenSearch proxy', () => {
+    sessionStorage.setItem('auth_token', 'session-jwt');
+    AppEnvironment.apiKey = 'core-static-key';
+    const url = `${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`;
+    httpClient.post(url, {}).subscribe();
+
+    const req = httpTestingController.expectOne(url);
+    expect(req.request.headers.get('Authorization')).toBe('Bearer session-jwt');
+    expect(req.request.headers.has('x-api-key')).toBe(false);
+    expect(req.request.headers.has('X-API-Key')).toBe(false);
+    req.flush({});
+  });
+
+  it('should not attach Authorization to the OpenSearch proxy without a session', () => {
+    const url = `${AppEnvironment.openSearchBaseUrl}/personas/_count`;
+    httpClient.get(url).subscribe();
+
+    const req = httpTestingController.expectOne(url);
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    req.flush({});
+  });
+
   it('should not attach Authorization to the Azor Panel proxy without a session', () => {
     const url = '/azor-proxy/http/10.0.0.5/3010/others/report-types';
     httpClient.get(url).subscribe();

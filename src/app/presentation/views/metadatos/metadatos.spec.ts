@@ -8,6 +8,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { Metadatos } from './metadatos';
 import { IStorageRepository } from '../../../core/domain/repositories/storage.repository';
 import { IMetadataRepository } from '../../../core/domain/repositories/metadata.repository';
+import { provideMetadataPorts } from '../../../data/repositories/opensearch.repository';
 import { IListRepository } from '../../../core/domain/repositories/list.repository';
 import { ICameraRepository } from '../../../core/domain/repositories/camera.repository';
 import { ISceneRuleRepository } from '../../../core/domain/repositories/scene-rule.repository';
@@ -25,9 +26,17 @@ describe('Metadatos', () => {
 
   const mockMetadataRepository = {
     getAvailableIndices: vi.fn(() => of([])),
-    search: vi.fn(() => of({ records: [], total: 0, filterOptions: { camaras: [], tipoObjeto: [], edades: [], generos: [], reconocimientos: [], colores: [], posturas: [], confiabilidadStats: { min: 0, max: 1 } } })),
+    search: vi.fn(() => of({ records: [], total: 0, totalIsLowerBound: false, nextCursor: null })),
+    skipCursor: vi.fn(() => of(null)),
+    getFilterOptions: vi.fn(() => of({ camaras: [], tipoObjeto: [], edades: [], generos: [], reconocimientos: [], colores: [], posturas: [], confiabilidadStats: { min: 0, max: 1 } })),
+    getOldestTimestamp: vi.fn(() => of(null)),
     searchByImage: vi.fn(() => of([])),
     getById: vi.fn(() => of(null))
+  };
+
+  const mockMediaFileService = {
+    getFileUrl: (name: string) => of(name ? `https://minio.local/${name}` : ''),
+    downloadAsFile: vi.fn((name: string, fileName: string) => of(new File([name], fileName, { type: 'image/jpeg' })))
   };
 
   const mockListRepository = {
@@ -59,11 +68,12 @@ describe('Metadatos', () => {
         provideHttpClientTesting(),
         { provide: IStorageRepository, useValue: mockStorageRepository },
         { provide: IMetadataRepository, useValue: mockMetadataRepository },
+        ...provideMetadataPorts(),
         { provide: IListRepository, useValue: mockListRepository },
         { provide: ICameraRepository, useValue: mockCameraRepository },
         { provide: ISceneRuleRepository, useClass: SceneRuleHttpRepository },
         { provide: IAuthRepository, useValue: { login: () => of() } },
-        { provide: MediaFileService, useValue: { getFileUrl: (name: string) => of(name ? `https://minio.local/${name}` : '') } }
+        { provide: MediaFileService, useValue: mockMediaFileService }
       ]
     }).compileComponents();
 
@@ -418,17 +428,9 @@ describe('Metadatos', () => {
     component.activeDatePreset.set('today');
     component.searchControl.setValue('encima', { emitEvent: false });
 
-    // Tarjeta proveniente de searchByImage (sin embedding, pero con id real de OpenSearch)
-    mockMetadataRepository.getById.mockReturnValue(of({
-      id: 'face-os-99',
-      camara: 'Cam 2',
-      timestamp: new Date('2026-11-30T11:00:00Z'),
-      confiabilidad: 0.91,
-      imgMinioObjectName: 'faces/face-os-99.jpg',
-      urlImg: 'faces/face-os-99.jpg',
-      colores: [],
-      embedding: [0.55, 0.66]
-    } as any));
+    // "Similares" desde una tarjeta: descarga la imagen del registro y la envía al endpoint del backend
+    mockMetadataRepository.searchByImage.mockClear();
+    mockMediaFileService.downloadAsFile.mockClear();
 
     component.filtrarPorCoincidencia({
       id: 'face-os-99',
@@ -438,14 +440,17 @@ describe('Metadatos', () => {
     });
     await fixture.whenStable();
 
-    expect(mockMetadataRepository.getById).toHaveBeenCalledWith('rostros', 'face-os-99');
+    expect(mockMediaFileService.downloadAsFile).toHaveBeenCalledWith('faces/face-os-99.jpg', 'face-os-99.jpg');
+    expect(mockMetadataRepository.getById).not.toHaveBeenCalled();
+    const sentFile = (mockMetadataRepository.searchByImage.mock.calls[0] as any[])[1] as File;
+    expect(mockMetadataRepository.searchByImage).toHaveBeenCalledWith('rostros', sentFile, 100);
+    expect(sentFile.name).toBe('face-os-99.jpg');
     expect(component.activeDatePreset()).toBeNull();
     expect(component.searchControl.value).toBe('');
     expect(metadataService.filters()).toEqual({
       ...component['getInitialFilters'](),
-      imageEmbedding: [0.55, 0.66],
-      imageSearchUrl: 'faces/face-os-99.jpg',
-      imageFile: null
+      imageFile: sentFile,
+      imageSearchUrl: metadataService.filters().imageSearchUrl
     });
   });
 
@@ -500,62 +505,93 @@ describe('Metadatos', () => {
     expect(colorPillsCard2[0].textContent?.trim()).toBe('Claro');
   });
 
-  it('debe preservar el cursor al tipear en medio y borrar correctamente con Supr (Delete) y Backspace alrededor del guion en el filtro de placa', () => {
+  it('debe renderizar el input de placa directamente en la píldora, formatear placas de Perú en tiempo real y preservar el cursor al editar o borrar', () => {
     vi.useFakeTimers();
     try {
       const metadataService = (component as any).metadataService;
       const updateFiltersSpy = vi.spyOn(metadataService, 'updateFilters');
       metadataService.activeIndex.set('vehiculos');
-      component.activeDropdown.set('placa');
       fixture.detectChanges();
 
-      const input = fixture.nativeElement.querySelector('.dropdown-placa input') as HTMLInputElement | null;
+      expect(fixture.nativeElement.querySelector('.dropdown-placa')).toBeNull();
+      const pill = fixture.nativeElement.querySelector('.plate-filter-pill') as HTMLElement | null;
+      const input = fixture.nativeElement.querySelector('.plate-filter-pill input.plate-filter-input') as HTMLInputElement | null;
+      expect(pill).not.toBeNull();
       expect(input).not.toBeNull();
       const plateInput = input!;
       plateInput.focus();
 
+      // 0. Reglas de formato de Perú: <=2 sin guion, 3..6 según 3.º carácter, 7 siempre XXX-XXXX
+      const typeVal = (val: string, caret = val.length) => {
+        plateInput.value = val;
+        plateInput.setSelectionRange(caret, caret);
+        plateInput.dispatchEvent(new Event('input'));
+      };
+
+      typeVal('ab');
+      expect(plateInput.value).toBe('AB');
+      expect(component.isPlateValid()).toBe(false);
+
+      typeVal('abc');
+      expect(plateInput.value).toBe('ABC-');
+      expect(plateInput.selectionStart).toBe(4);
+
+      typeVal('ab1');
+      expect(plateInput.value).toBe('AB-1');
+
+      typeVal('a12345');
+      expect(plateInput.value).toBe('A1-2345');
+      expect(component.isPlateValid()).toBe(true);
+
+      typeVal('ab12345 xyz');
+      expect(plateInput.value).toBe('AB1-2345');
+      expect(plateInput.selectionStart).toBe(8);
+      expect(component.isPlateValid()).toBe(true);
+
       // 1. Tipeo en medio (A|BC-12 + X -> AXB-C12, cursor en 2)
-      plateInput.value = 'AxBC-12';
-      plateInput.setSelectionRange(2, 2);
-      plateInput.dispatchEvent(new Event('input'));
+      typeVal('AxBC-12', 2);
       expect(plateInput.value).toBe('AXB-C12');
       expect(plateInput.selectionStart).toBe(2);
       expect(component.tempFilters().reconocimiento).toEqual(['AXB-C12']);
+      expect(component.isPlateValid()).toBe(true);
 
-      // 2. Supr (Delete) justo delante del guion ('-') debe borrar el carácter siguiente ('C'), no quedarse atascado
+      // 2. Supr (Delete) justo delante del guion ('-') debe borrar el carácter siguiente, no quedarse atascado
       plateInput.value = 'ABC-123';
       plateInput.setSelectionRange(3, 3);
       plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }));
       expect(plateInput.value).toBe('ABC-23');
       expect(plateInput.selectionStart).toBe(3);
 
-      // Otra pulsación de Delete en 3 borra '2' y luego '3', quitando el guion al quedar <= 3 chars
       plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }));
       expect(plateInput.value).toBe('ABC-3');
       expect(plateInput.selectionStart).toBe(3);
       plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }));
-      expect(plateInput.value).toBe('ABC');
+      expect(plateInput.value).toBe('ABC-');
       expect(plateInput.selectionStart).toBe(3);
 
-      // 3. Supr (Delete) en medio (A|BC-123 -> AC1-23) debe mantener cursor en 1
-      plateInput.value = 'AC-123';
-      plateInput.setSelectionRange(1, 1);
-      plateInput.dispatchEvent(new Event('input'));
-      expect(plateInput.value).toBe('AC1-23');
+      // 3. Backspace al final de 'ABC-|' borra 'C' sin quedarse bloqueado en el guion
+      plateInput.setSelectionRange(4, 4);
+      plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }));
+      expect(plateInput.value).toBe('AB');
+      expect(plateInput.selectionStart).toBe(2);
+
+      // 4. Edición en medio (A|CD-12 -> ACD-12, cursor en 1)
+      typeVal('ACD-12', 1);
+      expect(plateInput.value).toBe('ACD-12');
       expect(plateInput.selectionStart).toBe(1);
 
-      // 4. Backspace justo después del guion ('ABC-|123') debe borrar 'C' y reacomodar cursor en 2
+      // 5. Backspace justo después del guion ('ABC-|123' -> 'AB-123', cursor en 2)
       plateInput.value = 'ABC-123';
       plateInput.setSelectionRange(4, 4);
       plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }));
-      expect(plateInput.value).toBe('AB1-23');
+      expect(plateInput.value).toBe('AB-123');
       expect(plateInput.selectionStart).toBe(2);
 
-      // 5. Debounce despacha una sola actualización con el último valor
+      // 6. Debounce despacha una sola actualización con el último valor
       expect(updateFiltersSpy).not.toHaveBeenCalled();
       vi.advanceTimersByTime(260);
       expect(updateFiltersSpy).toHaveBeenCalledTimes(1);
-      expect(updateFiltersSpy).toHaveBeenCalledWith({ reconocimiento: ['AB1-23'] });
+      expect(updateFiltersSpy).toHaveBeenCalledWith({ reconocimiento: ['AB-123'] });
     } finally {
       vi.useRealTimers();
     }
@@ -603,26 +639,17 @@ describe('Metadatos', () => {
     }
   });
 
-  it('should allow canSearchSimilar and resolve embedding via getById for personas and vehiculos, and reject synthetic IDs', async () => {
+  it('should allow canSearchSimilar only with a record image and search through the backend endpoint for personas and vehiculos', async () => {
     const metadataService = (component as any).metadataService;
 
     for (const index of ['personas', 'vehiculos'] as const) {
+      mockMetadataRepository.searchByImage.mockClear();
       mockMetadataRepository.getById.mockClear();
       metadataService.activeIndex.set(index);
 
-      expect(component.canSearchSimilar({ id: `img-search-${index}-0-123` })).toBe(false);
-      expect(component.canSearchSimilar({ id: `${index}-real-1` })).toBe(true);
-
-      mockMetadataRepository.getById.mockReturnValue(of({
-        id: `${index}-real-1`,
-        camara: 'Cam 1',
-        timestamp: new Date('2026-12-01T10:00:00Z'),
-        confiabilidad: 0.9,
-        imgMinioObjectName: `${index}/1.jpg`,
-        urlImg: `${index}/1.jpg`,
-        colores: [],
-        embedding: [0.11, 0.22]
-      } as any));
+      expect(component.canSearchSimilar({ id: `${index}-real-1` })).toBe(false);
+      expect(component.canSearchSimilar({ id: `img-search-${index}-0-123`, imgMinioObjectName: `${index}/0.jpg` })).toBe(true);
+      expect(component.canSearchSimilar({ id: `${index}-real-1`, imgMinioObjectName: `${index}/1.jpg` })).toBe(true);
 
       component.filtrarPorCoincidencia({
         id: `${index}-real-1`,
@@ -632,11 +659,332 @@ describe('Metadatos', () => {
       });
       await fixture.whenStable();
 
-      expect(mockMetadataRepository.getById).toHaveBeenCalledWith(index, `${index}-real-1`);
-      expect(metadataService.filters().imageEmbedding).toEqual([0.11, 0.22]);
-      expect(metadataService.filters().imageSearchUrl).toBe(`${index}/1.jpg`);
-      expect(metadataService.filters().imageFile).toBeNull();
+      expect(mockMetadataRepository.getById).not.toHaveBeenCalled();
+      expect(mockMetadataRepository.searchByImage).toHaveBeenCalledWith(index, expect.any(File), 100);
+      expect(metadataService.filters().imageFile).toBeInstanceOf(File);
     }
+
+    metadataService.activeIndex.set('otros');
+    expect(component.canSearchSimilar({ id: 'otros-1', imgMinioObjectName: 'otros/1.jpg' })).toBe(false);
+  });
+
+  it('should show the search error instead of the empty state when OpenSearch fails', async () => {
+    const metadataService = (component as any).metadataService;
+    metadataService.records.set([]);
+    metadataService.isLoading.set(false);
+    metadataService.searchError.set('No se pudo consultar OpenSearch.');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('.app-alert[role="alert"]')?.textContent).toContain('No se pudo consultar OpenSearch.');
+    expect(host.querySelector('app-empty-state')).toBeNull();
+  });
+
+  describe('limpiar y restablecer filtros', () => {
+    const settle = async () => { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); };
+    const svc = () => (component as any).metadataService;
+    const host = () => fixture.nativeElement as HTMLElement;
+    const buttonWith = (text: string) => Array.from(host().querySelectorAll('button'))
+      .find(b => (b.textContent || '').trim() === text) as HTMLButtonElement | undefined;
+    const lastQueryFilters = () => (mockMetadataRepository.search as any).mock.calls.at(-1)?.[1];
+
+    beforeEach(async () => {
+      svc().activeIndex.set('personas');
+      svc().filterOptions.update((o: any) => ({ ...o, colores: ['rojo', 'azul'] }));
+      await settle();
+    });
+
+    it('applies a color from the menu and clears it with "Limpiar Filtros"', async () => {
+      (Array.from(host().querySelectorAll('button.btn-filter-dropdown')).find(b => (b.textContent || '').includes('Colores')) as HTMLButtonElement).click();
+      await settle();
+      buttonWith('rojo')!.click();
+      await settle();
+      (Array.from(host().querySelectorAll('button')).find(b => (b.textContent || '').includes('Aplicar Filtros')) as HTMLButtonElement).click();
+      await settle();
+      expect(svc().filters().colores).toEqual(['rojo']);
+
+      (Array.from(host().querySelectorAll('button')).find(b => (b.textContent || '').includes('Limpiar Filtros')) as HTMLButtonElement).click();
+      await settle();
+      expect(svc().filters().colores).toEqual([]);
+      expect(component.tempFilters().colores).toEqual([]);
+      expect(lastQueryFilters().colores).toEqual([]);
+      expect(component.hasActiveFilters()).toBe(false);
+      expect(component.hasPendingFilterChanges()).toBe(false);
+    });
+
+    it('clears unapplied choices, text and confidence with "Limpiar Filtros"', async () => {
+      component.selectConfiabilidadPreset('high');
+      component.onApplyFilters();
+      component.searchControl.setValue('abc');
+      await new Promise(r => setTimeout(r, 350));
+      component.toggleMultiSelectFilter('colores', 'azul');
+      await settle();
+
+      component.onResetFilters();
+      await settle();
+      expect(svc().filters()).toMatchObject({ search: '', confiabilidadMin: 0, colores: [] });
+      expect(component.tempFilters()).toMatchObject({ search: '', confiabilidadMin: 0, colores: [] });
+      expect(component.searchControl.value).toBe('');
+      expect(component.hasPendingFilterChanges()).toBe(false);
+    });
+
+    it('applies an unselected value as removed', async () => {
+      component.toggleMultiSelectFilter('colores', 'rojo');
+      component.onApplyFilters();
+      await settle();
+      component.toggleMultiSelectFilter('colores', 'rojo');
+      expect(component.hasPendingFilterChanges()).toBe(true);
+      component.onApplyFilters();
+      await settle();
+      expect(svc().filters().colores).toEqual([]);
+    });
+
+    it('opens without a date range and treats "24h" as a shortcut filter', async () => {
+      expect(svc().filters().timestampDesde).toBeNull();
+      expect(component.isDateFilterActive()).toBe(false);
+
+      component.setDatePreset('24h');
+      expect(component.activeDatePreset()).toBe('24h');
+      expect(component.isDateFilterActive()).toBe(true);
+      component.onApplyFilters();
+      await settle();
+      const ageMs = Date.now() - new Date(svc().filters().timestampDesde).getTime();
+      expect(ageMs).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000 - 1000);
+      expect(ageMs).toBeLessThan(24 * 60 * 60 * 1000 + 5000);
+      expect(component.hasActiveFilters()).toBe(true);
+
+      component.onResetFilters();
+      await settle();
+      expect(svc().filters().timestampDesde).toBeNull();
+      expect(component.isDateFilterActive()).toBe(false);
+      expect(component.activeDatePreset()).toBeNull();
+    });
+
+    it('removes an applied date range at once with the date "Limpiar" (B3)', async () => {
+      component.setDatePreset('7d');
+      component.toggleMultiSelectFilter('colores', 'rojo');
+      component.onApplyFilters();
+      await settle();
+      component.toggleMultiSelectFilter('colores', 'azul'); // sin aplicar
+
+      component.setDatePreset('clear');
+      await settle();
+      expect(svc().filters().timestampDesde).toBeNull();
+      expect(lastQueryFilters().timestampDesde).toBeNull();
+      expect(svc().filters().colores).toEqual(['rojo']);
+      expect(component.tempFilters().colores).toEqual(['rojo', 'azul']);
+      expect(component.isDateFilterActive()).toBe(false);
+    });
+
+    it('drops an unapplied date choice with the date "Limpiar" without querying again', async () => {
+      const calls = (mockMetadataRepository.search as any).mock.calls.length;
+      component.setDatePreset('7d');
+      component.setDatePreset('clear');
+      await settle();
+      expect(component.tempFilters().timestampDesde).toBeNull();
+      expect(component.hasPendingFilterChanges()).toBe(false);
+      expect((mockMetadataRepository.search as any).mock.calls.length).toBe(calls);
+    });
+
+    it('does not offer a useless reset when nothing is filtered and the family is empty', async () => {
+      svc().records.set([]);
+      svc().isLoading.set(false);
+      svc().searchError.set(null);
+      await settle();
+      expect(host().textContent).toContain('Sin metadatos registrados');
+      expect(host().textContent).not.toContain('Restablecer Filtros');
+    });
+
+    it('marks the page count as a minimum ("de N+") only when the total is a lower bound', async () => {
+      svc().records.set(Array.from({ length: 3 }, (_, i) => ({ id: `r${i}`, camara: 'c', timestamp: '2026-12-17T10:00:00Z', colores: [] })));
+      svc().isLoading.set(false);
+      svc().totalRecords.set(10000);
+      svc().totalIsLowerBound.set(true);
+      svc().hasMoreResults.set(true);
+      await settle();
+      const label = () => Array.from(host().querySelectorAll('.jump-to-page-container span')).map(e => e.textContent!.trim()).join(' ');
+      expect(label()).toMatch(/de [\d.]+\+/);
+
+      svc().totalRecords.set(22_700_000);
+      svc().totalIsLowerBound.set(false);
+      await settle();
+      expect(label()).not.toContain('+');
+    });
+
+    it('keeps "Restablecer Filtros" in the empty state when the user filtered', async () => {
+      component.toggleMultiSelectFilter('colores', 'rojo');
+      component.onApplyFilters();
+      svc().records.set([]);
+      svc().isLoading.set(false);
+      svc().searchError.set(null);
+      await settle();
+      expect(host().textContent).toContain('Restablecer Filtros');
+    });
+
+    it('lets the same image be chosen again and closes menus after a reset (B4, B5)', async () => {
+      const input = { value: 'C:\\fakepath\\x.jpg' } as HTMLInputElement;
+      (component as any).imageInput = { nativeElement: input };
+      component.activeDropdown.set('colores');
+      component.cameraSearch.set('pat');
+
+      component.onResetFilters();
+      expect(input.value).toBe('');
+      expect(component.activeDropdown()).toBeNull();
+      expect(component.cameraSearch()).toBe('');
+    });
+  });
+
+  it('should offer "Reintentar" on a search error and repeat the last search', async () => {
+    const metadataService = (component as any).metadataService;
+    const retry = vi.spyOn(metadataService, 'retryLastSearch').mockImplementation(() => {});
+    metadataService.isLoading.set(false);
+    metadataService.searchError.set('No se pudo consultar OpenSearch.');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const button = fixture.nativeElement.querySelector('[data-testid="retry-search"]') as HTMLButtonElement;
+    expect(button?.textContent).toContain('Reintentar');
+    button.click();
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('should explain an empty image search instead of blaming the filters', async () => {
+    const metadataService = (component as any).metadataService;
+    metadataService.activeIndex.set('vehiculos');
+    metadataService.filters.update((f: any) => ({ ...f, imageSearchUrl: 'blob:x' }));
+    metadataService.records.set([]);
+    metadataService.isLoading.set(false);
+    metadataService.searchError.set(null);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Sin coincidencias para esta imagen');
+    expect(text).toContain('embedding ReID');
+    expect(text).not.toContain('Restablecer Filtros');
+  });
+
+  it('should keep unapplied panel choices when the text search is applied', async () => {
+    const metadataService = (component as any).metadataService;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.toggleMultiSelectFilter('colores', 'rojo');
+
+    metadataService.updateFilters({ search: 'ABC' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.tempFilters().colores).toEqual(['rojo']);
+    expect(component.tempFilters().search).toBe('ABC');
+    expect(metadataService.filters().colores).toEqual([]);
+  });
+
+  it('should clear only the plate filter, leaving other unapplied choices in the panel', async () => {
+    const metadataService = (component as any).metadataService;
+    const update = vi.spyOn(metadataService, 'updateFilters');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.toggleMultiSelectFilter('colores', 'rojo');
+
+    component.clearPlateFilter();
+
+    expect(update).toHaveBeenCalledWith({ reconocimiento: [] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.tempFilters().colores).toEqual(['rojo']);
+  });
+
+  it('should leave "hasta" open in the 24 h and 7 day shortcuts so live records keep arriving', () => {
+    component.setDatePreset('24h');
+    expect(component.tempFilters().timestampHasta).toBeNull();
+    const ageMs = Date.now() - component.tempFilters().timestampDesde!.getTime();
+    expect(ageMs).toBeGreaterThanOrEqual(24 * 60 * 60 * 1000 - 1000);
+    expect(ageMs).toBeLessThan(24 * 60 * 60 * 1000 + 5000);
+
+    component.setDatePreset('7d');
+    expect(component.tempFilters().timestampHasta).toBeNull();
+    expect(component.tempFilters().timestampDesde).not.toBeNull();
+  });
+
+  it('should show brand and model menus only on vehicles with catalog values', async () => {
+    const metadataService = (component as any).metadataService;
+    metadataService.activeIndex.set('vehiculos');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).not.toContain('Marca (');
+
+    metadataService.filterOptions.update((o: any) => ({ ...o, marcas: ['Mazda'], modelosVehiculo: ['CX-5'] }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Marca (Todos)');
+    expect(fixture.nativeElement.textContent).toContain('Modelo (Todos)');
+
+    metadataService.activeIndex.set('personas');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).not.toContain('Marca (');
+  });
+
+  it('should tell the user the history is still loading while recent results are shown', async () => {
+    const metadataService = (component as any).metadataService;
+    metadataService.isLoading.set(false);
+    metadataService.isLoadingHistory.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain('Buscando en el histórico');
+
+    metadataService.isLoadingHistory.set(false);
+    fixture.detectChanges();
+    expect(host.textContent).not.toContain('Buscando en el histórico');
+  });
+
+  it('should cancel a pending search when leaving the view', () => {
+    const metadataService = (component as any).metadataService;
+    const cancel = vi.spyOn(metadataService, 'cancelPendingSearch');
+    fixture.destroy();
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('should show "más de" when the total is a lower bound and allow moving past the counted pages', () => {
+    const metadataService = (component as any).metadataService;
+    metadataService.pageSize.set(60);
+    metadataService.totalRecords.set(10000);
+    metadataService.totalIsLowerBound.set(true);
+    metadataService.hasMoreResults.set(true);
+    metadataService.currentPage.set(167);
+
+    expect(component.formatTotalRecords(10000)).toBe(`más de ${(10000).toLocaleString('es-ES')}`);
+    expect(component.totalPages()).toBe(168);
+  });
+
+  it('should disable calendar days before the retention window and after today', () => {
+    const metadataService = (component as any).metadataService;
+    metadataService.retentionStart.set(new Date(2026, 10, 5, 8, 0, 0));
+    component.calendarViewYear.set(2026);
+    component.calendarViewMonth.set(10);
+
+    expect(component.isCalendarDayDisabled(4)).toBe(true);
+    expect(component.isCalendarDayDisabled(5)).toBe(false);
+    expect(component.isCalendarDayDisabled(6)).toBe(false);
+
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    component.calendarViewYear.set(tomorrow.getFullYear());
+    component.calendarViewMonth.set(tomorrow.getMonth());
+    expect(component.isCalendarDayDisabled(tomorrow.getDate())).toBe(true);
+  });
+
+  it('should apply filters with a single search (one progressive pass: -recientes, then -historico)', () => {
+    const metadataService = (component as any).metadataService;
+    metadataService.activeIndex.set('personas');
+    mockMetadataRepository.search.mockClear();
+
+    component.tempFilters.update(f => ({ ...f, camaras: ['Cam 1'] }));
+    component.onApplyFilters();
+
+    expect(mockMetadataRepository.search.mock.calls.map((c: any[]) => c[4]?.scope)).toEqual(['recientes', 'historico']);
   });
 });
 

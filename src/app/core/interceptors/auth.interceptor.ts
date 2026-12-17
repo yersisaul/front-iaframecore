@@ -19,9 +19,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const isAzorProxyRequest = isInternal && req.url.startsWith(AppEnvironment.azorProxyUrl + '/');
   const isLoginRequest = req.url.includes('/auth/login');
 
-  // Las peticiones a OpenSearch no deben llevar el Bearer token JWT ni x-api-key del backend
+  // OpenSearch: solo el Bearer, para que nginx valide la sesión del panel (auth_request).
+  // Nunca la x-api-key del backend; nginx reemplaza el Bearer por la credencial de servicio.
   if (isOpenSearchRequest) {
-    return next(req);
+    const sessionToken = inject(SessionStore).token();
+    return next(sessionToken ? req.clone({ setHeaders: { Authorization: `Bearer ${sessionToken}` } }) : req);
   }
 
   // Proxy de Azor Panel: solo el Bearer, para que el proxy valide la sesión del panel.

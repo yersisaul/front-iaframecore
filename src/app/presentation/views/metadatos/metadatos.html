@@ -89,7 +89,7 @@
       </div>
 
       <!-- 2. TIPO DE OBJETO -->
-      @if (activeIndex() === 'personas' || activeIndex() === 'vehiculos' || activeIndex() === 'otros') {
+      @if (filterAvailable('tipoObjeto')) {
       <div class="filter-dropdown-wrapper position-relative">
         <button class="btn btn-filter-dropdown d-flex align-items-center gap-2 text-capitalize"
           [class.active]="tempFilters().tipoObjeto.length > 0" (click)="toggleDropdown('tipoObjeto', $event)">
@@ -156,7 +156,7 @@
       }
 
       <!-- 7. POSTURAS -->
-      @if (activeIndex() === 'personas') {
+      @if (filterAvailable('posturas')) {
       <div class="filter-dropdown-wrapper position-relative">
         <button class="btn btn-filter-dropdown d-flex align-items-center gap-2 text-capitalize"
           [class.active]="tempFilters().posturas.length > 0" (click)="toggleDropdown('posturas', $event)">
@@ -187,7 +187,7 @@
       }
 
       <!-- 3. EDAD -->
-      @if (activeIndex() === 'personas' || activeIndex() === 'rostros') {
+      @if (filterAvailable('edad')) {
       <div class="filter-dropdown-wrapper position-relative">
         <button class="btn btn-filter-dropdown d-flex align-items-center gap-2 text-capitalize"
           [class.active]="tempFilters().edad.length > 0" (click)="toggleDropdown('edad', $event)">
@@ -218,7 +218,7 @@
       }
 
       <!-- 4. GÉNERO -->
-      @if (activeIndex() === 'personas' || activeIndex() === 'rostros') {
+      @if (filterAvailable('genero')) {
       <div class="filter-dropdown-wrapper position-relative">
         <button class="btn btn-filter-dropdown d-flex align-items-center gap-2 text-capitalize"
           [class.active]="tempFilters().genero.length > 0" (click)="toggleDropdown('genero', $event)">
@@ -280,35 +280,75 @@
       </div>
       }
 
-      <!-- FILTRO PLACA (SOLO PARA VEHÍCULOS) - DESPLEGABLE CON ENTRADA EN TIEMPO REAL -->
+      <!-- FILTRO PLACA (SOLO PARA VEHÍCULOS) - INPUT DIRECTO EN LA PÍLDORA -->
       @if (activeIndex() === 'vehiculos') {
       <div class="filter-dropdown-wrapper position-relative">
-        <button class="btn btn-filter-dropdown d-flex align-items-center gap-2"
-          [class.active]="tempFilters().reconocimiento.length > 0" (click)="toggleDropdown('placa', $event)">
-          <span class="icon-svg icon-list filter-icon" style="width: 14px; height: 14px;"></span>
-          <span>Placa: {{ tempFilters().reconocimiento[0] || 'Todas' }}</span>
+        <div class="btn-filter-dropdown plate-filter-pill d-flex align-items-center gap-2"
+          [class.active]="tempFilters().reconocimiento.length > 0"
+          (click)="plateFilterInput.focus()">
+          <span class="icon-svg icon-list filter-icon flex-shrink-0" style="width: 14px; height: 14px;"></span>
+          <span class="plate-filter-field d-inline-flex align-items-baseline">
+            <span class="plate-filter-label">Placa:</span>
+            <input #plateFilterInput
+              type="text"
+              class="plate-filter-input"
+              placeholder="Todas"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Filtrar por placa"
+              [attr.aria-invalid]="tempFilters().reconocimiento[0] && !isPlateValid() ? 'true' : null"
+              [value]="tempFilters().reconocimiento[0] || ''"
+              (keydown)="onPlateKeyDown($event)"
+              (keydown.enter)="onPlateEnter($event)"
+              (input)="onRealtimePlateInput($event)"
+              (click)="$event.stopPropagation()" />
+          </span>
           @if (tempFilters().reconocimiento.length > 0) {
-          <span class="ms-1 text-danger font-monospace fw-bold" (click)="clearPlateFilter($event)"
-            title="Quitar filtro de placa" style="font-size: 0.85rem; cursor: pointer;">✕</span>
-          } @else {
-          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all"
-            [class.rotated]="activeDropdown() === 'placa'" style="width: 10px; height: 10px;"></span>
+          <button type="button" class="plate-filter-clear-btn text-danger font-monospace fw-bold"
+            (click)="clearPlateFilter($event)" title="Quitar filtro de placa" aria-label="Quitar filtro de placa">
+            ✕
+          </button>
           }
+        </div>
+      </div>
+      }
+
+      <!-- MARCA Y MODELO (VEHÍCULOS, MAPPING V4): solo con valores en el catálogo o una selección -->
+      @for (vf of [
+        { field: 'marca', label: 'Marca', options: marcasOptions() },
+        { field: 'modeloVehiculo', label: 'Modelo', options: modelosVehiculoOptions() }
+      ]; track vf.field) {
+      @if (filterAvailable($any(vf.field)) && vf.options.length > 0) {
+      @let selected = $any(tempFilters())[vf.field] || [];
+      <div class="filter-dropdown-wrapper position-relative">
+        <button class="btn btn-filter-dropdown d-flex align-items-center gap-2 text-capitalize"
+          [class.active]="selected.length > 0" (click)="toggleDropdown(vf.field, $event)">
+          <span class="icon-svg icon-target filter-icon" style="width: 14px; height: 14px;"></span>
+          <span>{{ vf.label }} ({{ selected.length || 'Todos' }})</span>
+          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all"
+            [class.rotated]="activeDropdown() === vf.field" style="width: 10px; height: 10px;"></span>
         </button>
-        @if (activeDropdown() === 'placa') {
-        <div class="filter-dropdown-menu dropdown-placa p-2" (click)="$event.stopPropagation()">
-          <input type="text" class="form-control form-control-sm font-monospace text-uppercase text-center fw-bold"
-            style="letter-spacing: 2px;" placeholder="XXX-XXX" maxlength="7"
-            [value]="tempFilters().reconocimiento[0] || ''"
-            (keydown)="onPlateKeyDown($event)"
-            (input)="onRealtimePlateInput($event)" />
+        @if (activeDropdown() === vf.field) {
+        <div class="filter-dropdown-menu p-2 scrollable-menu" (click)="$event.stopPropagation()">
+          @for (opt of vf.options; track opt) {
+          @let isSelected = selected.includes(opt);
+          <button type="button"
+            class="dropdown-item d-flex align-items-center justify-content-between py-1.5 px-3 rounded text-capitalize"
+            [class.active]="isSelected" (click)="toggleMultiSelectFilter($any(vf.field), opt)">
+            <span class="text-truncate">{{ opt }}</span>
+            @if (isSelected) {
+            <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 12px; height: 12px;"></span>
+            }
+          </button>
+          }
         </div>
         }
       </div>
       }
+      }
 
       <!-- FILTRO COINCIDENCIA (SOLO PARA ROSTROS) -->
-      @if (activeIndex() === 'rostros') {
+      @if (filterAvailable('coincidenciaFiltro')) {
       <div class="filter-dropdown-wrapper position-relative">
         <button class="btn btn-filter-dropdown d-flex align-items-center gap-2 text-capitalize"
           [class.active]="tempFilters().coincidenciaFiltro !== 'all'"
@@ -406,11 +446,11 @@
       <!-- 9. RANGO DE FECHAS -->
       <div class="filter-dropdown-wrapper position-relative">
         <button class="btn btn-filter-dropdown d-flex align-items-center gap-2"
-          [class.active]="tempFilters().timestampDesde || tempFilters().timestampHasta"
+          [class.active]="isDateFilterActive()"
           (click)="toggleDropdown('fechas', $event)">
           <span class="icon-svg icon-calendar filter-icon" style="width: 14px; height: 14px;"></span>
           <span>Rango de Fechas</span>
-          @if (tempFilters().timestampDesde || tempFilters().timestampHasta) {
+          @if (isDateFilterActive()) {
           <span class="badge-dot-active bg-primary animate-pulse"
             style="width: 6px; height: 6px; border-radius: 50%;"></span>
           }
@@ -429,7 +469,8 @@
               (click)="setDatePreset('7d')">7 días</button>
             <button type="button" class="preset-btn" [class.active]="activeDatePreset() === 'today'"
               (click)="setDatePreset('today')">Hoy</button>
-            <button type="button" class="preset-btn text-danger-hover" (click)="setDatePreset('clear')">Limpiar</button>
+            <button type="button" class="preset-btn text-danger-hover" title="Quitar el filtro de fechas (todo el historial)"
+              (click)="setDatePreset('clear')">Limpiar</button>
           </div>
 
           <!-- Desde: Date + Time custom pickers -->
@@ -470,7 +511,7 @@
                     }
                     @for (day of calendarGrid().days; track day) {
                     <button type="button" class="calendar-day-btn" [class.selected]="isCalendarDaySelected(day)"
-                      (click)="selectCalendarDay(day)">
+                      [disabled]="isCalendarDayDisabled(day)" (click)="selectCalendarDay(day)">
                       {{ day }}
                     </button>
                     }
@@ -558,7 +599,7 @@
                     }
                     @for (day of calendarGrid().days; track day) {
                     <button type="button" class="calendar-day-btn" [class.selected]="isCalendarDaySelected(day)"
-                      (click)="selectCalendarDay(day)">
+                      [disabled]="isCalendarDayDisabled(day)" (click)="selectCalendarDay(day)">
                       {{ day }}
                     </button>
                     }
@@ -671,6 +712,26 @@
       </div>
       }
 
+      <!-- Error de búsqueda: nunca se presenta como "Sin resultados" -->
+      @if (searchError(); as errorMsg) {
+      <div class="app-alert mb-3" role="alert">
+        <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text" [title]="errorMsg">{{ errorMsg }}</span>
+        <div class="app-alert-actions">
+          <button type="button" class="app-alert-action" data-testid="retry-search"
+            [disabled]="isLoading()" (click)="retrySearch()">Reintentar</button>
+        </div>
+      </div>
+      }
+
+      <!-- Búsqueda progresiva: resultados recientes en pantalla mientras responde el histórico -->
+      @if (isLoadingHistory()) {
+      <div class="app-alert is-info mb-3" role="status" aria-live="polite">
+        <span class="spinner-border spinner-border-sm app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text">Mostrando los resultados recientes. Buscando en el histórico…</span>
+      </div>
+      }
+
       <!-- Banner de nuevos metadatos bufferizados -->
       @if (bufferedEvents().length > 0) {
       <div class="app-alert is-info mb-3 animation-fade-in" role="status">
@@ -691,11 +752,28 @@
       }
 
       <!-- No records found view (REUTILIZABLE DRY) -->
-      @if (!isLoading() && records().length === 0) {
+      @if (!isLoading() && !searchError() && records().length === 0) {
+      @if (isImageSearchActive()) {
+      <!-- Búsqueda por imagen sin coincidencias: no es un problema de filtros -->
+      <app-empty-state title="Sin coincidencias para esta imagen"
+        [description]="imageSearchResultCount() > 0
+          ? 'Hay ' + imageSearchResultCount() + ' registros similares, pero ninguno cumple los demás filtros aplicados.'
+          : (activeIndex() === 'vehiculos'
+            ? 'No se encontraron vehículos similares. Solo se comparan vehículos con embedding ReID calculado.'
+            : 'No se encontraron registros similares a la imagen.')"
+        iconClass="icon-warning" actionText="Quitar imagen" (action)="clearImageSearch()">
+      </app-empty-state>
+      } @else if (!hasActiveFilters()) {
+      <!-- Sin filtros: restablecer devolvería lo mismo -->
+      <app-empty-state title="Sin metadatos registrados"
+        description="Todavía no hay metadatos en esta familia." iconClass="icon-warning" [showAction]="false">
+      </app-empty-state>
+      } @else {
       <app-empty-state title="Sin Resultados"
         description="No se encontraron metadatos que coincidan con los filtros seleccionados." iconClass="icon-warning"
         actionText="Restablecer Filtros" (action)="onResetFilters()">
       </app-empty-state>
+      }
       }
 
       <!-- Metadata Cards Grid -->
@@ -848,6 +926,14 @@
                 </span>
                 }
 
+                <!-- Marca y modelo (vehículos, mapping v4) -->
+                @if (getMarcaModelo(record); as marcaModelo) {
+                <span class="event-meta-badge event-meta-badge--neutral text-capitalize text-truncate"
+                  [title]="'Marca y modelo: ' + marcaModelo">
+                  {{ marcaModelo }}
+                </span>
+                }
+
                 <!-- Género -->
                 @if (getGenero(record); as genero) {
                 <span class="event-meta-badge event-meta-badge--neutral text-capitalize text-truncate"
@@ -898,7 +984,7 @@
 
       <!-- Paginación (REUTILIZABLE DRY) -->
       <app-pagination-controls [currentPage]="currentPage()" [totalPages]="totalPages()" [totalRecords]="totalRecords()"
-        [visiblePages]="visiblePages()" (pageChange)="setPage($event)">
+        [totalPagesIsLowerBound]="totalIsLowerBound()" [visiblePages]="visiblePages()" (pageChange)="setPage($event)">
       </app-pagination-controls>
     </div>
   </div>

@@ -1,15 +1,32 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { Subject, of, throwError } from 'rxjs';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { MetadataService } from './metadata.service';
-import { IMetadataRepository } from '../domain/repositories/metadata.repository';
+import { IMetadataRepository, MetadataSearchError } from '../domain/repositories/metadata.repository';
+import { provideMetadataPorts } from '../../data/repositories/opensearch.repository';
+import { MediaFileService } from './media-file.service';
 import { SearchMetadataUseCase } from '../domain/use-cases/search-metadata.use-case';
 import { defaultFilterOptions, defaultFilterState } from '../domain/entities/metadata.filters.models';
 
+/**
+ * Paginación, buffer y snapshot sobre el alias de la familia. La búsqueda progresiva (sin rango,
+ * `-recientes` y luego `-historico`) tiene su propio bloque ("Fase 2").
+ */
+const useFamilyAliasOnly = () => {
+  let spy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => { spy = vi.spyOn(SearchMetadataUseCase, 'isProgressive').mockReturnValue(false); });
+  afterEach(() => spy.mockRestore());
+};
+
+// Los conteos del sidebar se guardan en localStorage: cada prueba parte sin conteos previos
+beforeEach(() => localStorage.removeItem('ia_available_indices_cache'));
+
 describe('MetadataService (Pause & Buffer)', () => {
+  useFamilyAliasOnly();
   let service: MetadataService;
   let mockMetadataRepo: any;
+  let mockMediaFileService: any;
 
   const makeRecord = (id: string, timestamp: string) => ({
     id,
@@ -25,10 +42,17 @@ describe('MetadataService (Pause & Buffer)', () => {
       search: vi.fn().mockReturnValue(of({
         records: [],
         total: 0,
-        filterOptions: defaultFilterOptions()
+        totalIsLowerBound: false,
+        nextCursor: null
       })),
+      skipCursor: vi.fn().mockReturnValue(of(['skip-cursor'])),
+      getFilterOptions: vi.fn().mockReturnValue(of(defaultFilterOptions())),
+      getOldestTimestamp: vi.fn().mockReturnValue(of(null)),
       searchByImage: vi.fn().mockReturnValue(of([])),
       getById: vi.fn().mockReturnValue(of(null))
+    };
+    mockMediaFileService = {
+      downloadAsFile: vi.fn()
     };
 
     TestBed.resetTestingModule();
@@ -36,7 +60,9 @@ describe('MetadataService (Pause & Buffer)', () => {
       providers: [
         MetadataService,
         SearchMetadataUseCase,
-        { provide: IMetadataRepository, useValue: mockMetadataRepo }
+        { provide: IMetadataRepository, useValue: mockMetadataRepo },
+        ...provideMetadataPorts(),
+        { provide: MediaFileService, useValue: mockMediaFileService }
       ]
     });
 
@@ -104,7 +130,8 @@ describe('MetadataService (Pause & Buffer)', () => {
     mockMetadataRepo.search.mockReturnValue(of({
       records: [makeRecord('m-p1', '2026-11-12T10:00:00Z')],
       total: 120,
-      filterOptions: defaultFilterOptions()
+      totalIsLowerBound: false,
+      nextCursor: ['cursor-next']
     }));
 
     service.toggleLivePause(); // true -> false
@@ -116,9 +143,9 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(mockMetadataRepo.search).toHaveBeenLastCalledWith(
       'personas',
       expect.anything(),
-      1,
+      null,
       60,
-      undefined
+      { scope: 'familia' }
     );
     expect(service.records().map(r => r.id)).toEqual(['m-page2', 'm-p1']);
 
@@ -136,9 +163,9 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(mockMetadataRepo.search).toHaveBeenLastCalledWith(
       'personas',
       expect.anything(),
-      1,
+      null,
       60,
-      undefined
+      { scope: 'familia' }
     );
   });
 
@@ -158,7 +185,8 @@ describe('MetadataService (Pause & Buffer)', () => {
     mockMetadataRepo.search.mockReturnValue(of({
       records: [makeRecord('m-server', '2026-11-12T09:00:00Z')],
       total: 1,
-      filterOptions: defaultFilterOptions()
+      totalIsLowerBound: false,
+      nextCursor: ['cursor-next']
     }));
 
     service.addNewRecord(makeRecord('m-buf', '2026-11-12T10:00:00Z'));
@@ -177,10 +205,13 @@ describe('MetadataService (Pause & Buffer)', () => {
     mockMetadataRepo.search.mockReturnValue(of({
       records: [makeRecord('v-1', '2026-11-12T11:30:00Z')],
       total: 1,
-      filterOptions: defaultFilterOptions()
+      totalIsLowerBound: false,
+      nextCursor: ['cursor-next']
     }));
 
-    service.initializeIndexAndState('vehiculos', 1, 60, defaultFilterState());
+    // La vista envía sus filtros aplicados (aquí, con un rango: consulta a la familia)
+    service.initializeIndexAndState('vehiculos', 1, 60,
+      { ...service.createDefaultFilters(), timestampDesde: new Date(Date.now() - 24 * 60 * 60 * 1000) });
 
     expect(service.activeIndex()).toBe('vehiculos');
     expect(service.bufferedEvents().length).toBe(0);
@@ -188,9 +219,9 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(mockMetadataRepo.search).toHaveBeenLastCalledWith(
       'vehiculos',
       expect.anything(),
-      1,
+      null,
       60,
-      undefined
+      { scope: 'familia' }
     );
     // Mientras está pausado, el nuevo índice queda anclado a su propia carga inicial
     expect(service.snapshotCutoff()?.toISOString()).toBe('2026-11-12T11:30:00.000Z');
@@ -200,7 +231,8 @@ describe('MetadataService (Pause & Buffer)', () => {
     mockMetadataRepo.search.mockReturnValue(of({
       records: [makeRecord('m-snap', '2026-11-12T10:00:00Z')],
       total: 120,
-      filterOptions: defaultFilterOptions()
+      totalIsLowerBound: false,
+      nextCursor: ['cursor-next']
     }));
 
     service.loadCurrentPage();
@@ -215,11 +247,12 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(mockMetadataRepo.search).toHaveBeenLastCalledWith(
       'personas',
       expect.anything(),
-      2,
+      ['cursor-next'],
       60,
       {
         snapshotHasta: new Date('2026-11-12T10:00:00.000Z'),
-        excludeIds: ['m-buf']
+        excludeIds: ['m-buf'],
+        scope: 'familia'
       }
     );
     expect(service.bufferedEvents().map(r => r.id)).toEqual(['m-buf']);
@@ -228,11 +261,12 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(mockMetadataRepo.search).toHaveBeenLastCalledWith(
       'personas',
       expect.anything(),
-      1,
+      null,
       60,
       {
         snapshotHasta: new Date('2026-11-12T10:00:00.000Z'),
-        excludeIds: ['m-buf']
+        excludeIds: ['m-buf'],
+        scope: 'familia'
       }
     );
     expect(service.bufferedEvents().map(r => r.id)).toEqual(['m-buf']);
@@ -243,7 +277,8 @@ describe('MetadataService (Pause & Buffer)', () => {
     mockMetadataRepo.search.mockReturnValue(of({
       records: [makeRecord('m-filt-1', '2026-11-12T10:00:00Z')],
       total: 120,
-      filterOptions: defaultFilterOptions()
+      totalIsLowerBound: false,
+      nextCursor: ['cursor-next']
     }));
 
     service.updateFilters({ camaras: ['Cam 1'] });
@@ -258,11 +293,12 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(mockMetadataRepo.search).toHaveBeenLastCalledWith(
       'personas',
       expect.objectContaining({ camaras: ['Cam 1'] }),
-      1,
+      null,
       60,
       {
         snapshotHasta: new Date('2026-11-12T10:00:00.000Z'),
-        excludeIds: ['m-filt-buf']
+        excludeIds: ['m-filt-buf'],
+        scope: 'familia'
       }
     );
     expect(service.bufferedEvents().map(r => r.id)).toEqual(['m-filt-buf']);
@@ -285,7 +321,8 @@ describe('MetadataService (Pause & Buffer)', () => {
     mockMetadataRepo.search.mockReturnValue(of({
       records: [makeRecord('m-new-filt', '2026-11-12T11:00:00Z')],
       total: 1,
-      filterOptions: defaultFilterOptions()
+      totalIsLowerBound: false,
+      nextCursor: ['cursor-next']
     }));
     service.updateFilters({ camaras: ['Cam 2'] });
     expect(service.snapshotCutoff()?.toISOString()).toBe('2026-11-12T11:00:00.000Z');
@@ -305,8 +342,7 @@ describe('MetadataService (Pause & Buffer)', () => {
       confiabilidadMax: 0.9,
       timestampDesde: new Date('2026-11-01T00:00:00Z'),
       timestampHasta: new Date('2026-11-10T00:00:00Z'),
-      search: 'previo',
-      imageEmbedding: [0.9, 0.8]
+      search: 'previo'
     });
 
     const mockImageResults = [
@@ -453,8 +489,10 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(mockMetadataRepo.searchByImage).not.toHaveBeenCalled();
     expect(service.records().map(r => r.id)).toEqual(['veh-1']);
 
+    // "Coincidencia" solo existe en rostros: en vehículos se descarta, igual que en la consulta al servidor
     service.updateFilters({ tipoObjeto: [], reconocimiento: [], coincidenciaFiltro: 'sin_coincidencia' });
-    expect(service.records().map(r => r.id)).toEqual(['veh-2']);
+    expect(service.filters().coincidenciaFiltro).toBe('all');
+    expect(service.records().map(r => r.id)).toEqual(['veh-1', 'veh-2']);
 
     service.updateFilters({ coincidenciaFiltro: 'all', search: 'camioneta' });
     expect(service.records().map(r => r.id)).toEqual(['veh-2']);
@@ -473,48 +511,548 @@ describe('MetadataService (Pause & Buffer)', () => {
     expect(mockMetadataRepo.searchByImage).not.toHaveBeenCalled();
   });
 
-  it('should reset all other filters and imageFile when applySimilarityByEmbedding is invoked', () => {
+  it('should search similar records by downloading the record image and sending it to the backend endpoint', () => {
     service.activeIndex.set('rostros');
-    const prevFile = new File(['abc'], 'old.jpg', { type: 'image/jpeg' });
-    service.allImageSearchResults.set([makeRecord('img-res', '2026-11-20T10:00:00Z') as any]);
-    service.filters.set({
-      ...defaultFilterState(),
-      camaras: ['Cam 1'],
-      search: 'algo',
-      coincidenciaFiltro: 'sin_coincidencia',
-      imageFile: prevFile,
-      imageSearchUrl: 'blob:old'
-    });
+    service.filters.set({ ...defaultFilterState(), camaras: ['Cam 1'], search: 'algo' });
+    const downloaded = new File(['img'], 'target.jpg', { type: 'image/jpeg' });
+    mockMediaFileService.downloadAsFile.mockReturnValue(of(downloaded));
+    mockMetadataRepo.searchByImage.mockReturnValue(of([makeRecord('sim-1', '2026-11-25T10:00:00Z')]));
 
-    mockMetadataRepo.search.mockReturnValue(of({
-      records: [makeRecord('knn-1', '2026-11-25T10:00:00Z')],
-      total: 1,
-      filterOptions: defaultFilterOptions()
-    }));
+    service.searchSimilarToRecord({ ...makeRecord('rec-1', '2026-11-20T10:00:00Z'), imgMinioObjectName: 'faces/target.jpg' }).subscribe();
 
-    service.applySimilarityByEmbedding([0.11, 0.22], 'faces/target.jpg');
+    expect(mockMediaFileService.downloadAsFile).toHaveBeenCalledWith('faces/target.jpg', 'target.jpg');
+    expect(mockMetadataRepo.searchByImage).toHaveBeenCalledWith('rostros', downloaded, 100);
+    expect(mockMetadataRepo.search).not.toHaveBeenCalled();
+    expect(service.filters().camaras).toEqual([]);
+    expect(service.filters().imageFile).toBe(downloaded);
+    expect(service.records().map(r => r.id)).toEqual(['sim-1']);
+  });
 
-    expect(service.allImageSearchResults()).toEqual([]);
-    expect(service.filters()).toEqual({
-      ...defaultFilterState(),
-      imageEmbedding: [0.11, 0.22],
-      imageSearchUrl: 'faces/target.jpg',
-      imageFile: null
-    });
-    expect(mockMetadataRepo.search).toHaveBeenCalledWith(
-      'rostros',
-      expect.objectContaining({
-        camaras: [],
-        search: '',
-        coincidenciaFiltro: 'all',
-        imageEmbedding: [0.11, 0.22],
-        imageSearchUrl: 'faces/target.jpg',
-        imageFile: null
-      }),
-      1,
-      60,
-      undefined
-    );
+  it('should turn off loading when the record image cannot be downloaded', () => {
+    service.activeIndex.set('vehiculos');
+    mockMediaFileService.downloadAsFile.mockReturnValue(throwError(() => new Error('minio')));
+    let failed = false;
+
+    service.searchSimilarToRecord({ ...makeRecord('rec-2', '2026-11-20T10:00:00Z'), imgMinioObjectName: 'veh/2.jpg' })
+      .subscribe({ error: () => { failed = true; } });
+
+    expect(failed).toBe(true);
+    expect(service.isLoading()).toBe(false);
+    expect(mockMetadataRepo.searchByImage).not.toHaveBeenCalled();
   });
 });
 
+describe('MetadataService (Fase 0: filtros iniciales, errores, cursores y cachés)', () => {
+  useFamilyAliasOnly();
+  let service: MetadataService;
+  let repo: any;
+
+  const makeRecord = (id: string, timestamp: string) => ({
+    id, camara: 'Cam 1', timestamp, confiabilidad: 0.9, colores: []
+  }) as any;
+  const page = (ids: string[], extra: Partial<any> = {}) => of({
+    records: ids.map(id => makeRecord(id, '2026-11-12T10:00:00Z')),
+    total: 500,
+    totalIsLowerBound: false,
+    nextCursor: [`after-${ids[ids.length - 1]}`],
+    ...extra
+  });
+
+  beforeEach(() => {
+    repo = {
+      getAvailableIndices: vi.fn().mockReturnValue(of([{ name: 'personas', count: 10 }])),
+      search: vi.fn().mockReturnValue(page(['a'])),
+      skipCursor: vi.fn().mockReturnValue(of(['skipped'])),
+      getFilterOptions: vi.fn().mockReturnValue(of({ ...defaultFilterOptions(), tipoObjeto: ['persona'] })),
+      getOldestTimestamp: vi.fn().mockReturnValue(of(new Date('2026-11-01T00:00:00Z'))),
+      searchByImage: vi.fn().mockReturnValue(of([])),
+      getById: vi.fn()
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        MetadataService,
+        SearchMetadataUseCase,
+        { provide: IMetadataRepository, useValue: repo },
+        ...provideMetadataPorts(),
+        { provide: MediaFileService, useValue: { downloadAsFile: vi.fn() } }
+      ]
+    });
+    service = TestBed.inject(MetadataService);
+  });
+
+  it('should start without a date range (whole history) and count any range as a filter', () => {
+    const f = service.filters();
+    expect(f.timestampDesde).toBeNull();
+    expect(f.timestampHasta).toBeNull();
+    expect(service.hasActiveFilters(f)).toBe(false);
+    expect(service.hasActiveFilters({ ...f, timestampDesde: new Date(Date.now() - 24 * 60 * 60 * 1000) })).toBe(true);
+  });
+
+  it('should show the exact family count instead of "10 000+" when nothing is filtered', () => {
+    service.availableIndices.set([{ name: 'vehiculos', count: 22_700_000 }]);
+    repo.search.mockReturnValue(page(['a'], { total: 10000, totalIsLowerBound: true }));
+    service.initializeIndexAndState('vehiculos', 1, 60, service.filters());
+    expect(service.totalRecords()).toBe(22_700_000);
+    expect(service.totalIsLowerBound()).toBe(false);
+  });
+
+  describe('total exacto sin filtros con metadatos en vivo', () => {
+    const live = (id: string) => ({ ...makeRecord(id, new Date().toISOString()) });
+
+    beforeEach(() => {
+      service.isViewActive.set(true);
+      service.availableIndices.set([{ name: 'vehiculos', count: 15000 }]);
+      repo.search.mockReturnValue(page(['a'], { total: 10000, totalIsLowerBound: true }));
+      service.initializeIndexAndState('vehiculos', 1, 60, service.filters());
+    });
+
+    it('counts a live record once in the sidebar and in the subtitle', () => {
+      service.setLivePaused(false);
+      service.incrementIndexCount('vehiculos');
+      service.addNewRecord(live('nuevo'));
+      expect(service.availableIndices()[0].count).toBe(15001);
+      expect(service.totalRecords()).toBe(15001);
+    });
+
+    it('keeps the paused total still and adds the waiting records once when shown', () => {
+      service.setLivePaused(true);
+      service.incrementIndexCount('vehiculos');
+      service.addNewRecord(live('nuevo'));
+      expect(service.totalRecords()).toBe(15000);
+
+      service.applyBufferedEvents();
+      expect(service.totalRecords()).toBe(15001);
+    });
+
+    it('does not count waiting records twice when a fresh _count arrives during the pause', () => {
+      // Búsqueda resuelta antes de conocer el `_count` de la familia: queda "más de 10 000"
+      service.availableIndices.set([{ name: 'vehiculos', count: 0 }]);
+      service.retryLastSearch();
+      expect(service.totalIsLowerBound()).toBe(true);
+      service.setLivePaused(true);
+      service.incrementIndexCount('vehiculos');
+      service.addNewRecord(live('nuevo'));
+
+      repo.getAvailableIndices.mockReturnValue(of([{ name: 'vehiculos', count: 15001 }]));
+      service.loadAvailableIndices(true).subscribe();
+      expect(service.totalRecords()).toBe(15000);
+      expect(service.totalIsLowerBound()).toBe(false);
+
+      service.applyBufferedEvents();
+      expect(service.totalRecords()).toBe(15001);
+    });
+  });
+
+  it('should keep the "10 000+" lower bound with filters (no full count, PRD-OSR-01)', () => {
+    service.availableIndices.set([{ name: 'vehiculos', count: 22_700_000 }]);
+    repo.search.mockReturnValue(page(['a'], { total: 10000, totalIsLowerBound: true }));
+    service.initializeIndexAndState('vehiculos', 1, 60, { ...service.filters(), camaras: ['Patio'] });
+    expect(service.totalRecords()).toBe(10000);
+    expect(service.totalIsLowerBound()).toBe(true);
+    expect(repo.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('should insert live records directly with the default range (no buffer)', () => {
+    service.activeIndex.set('personas');
+    service.setLivePaused(false);
+    service.addNewRecord(makeRecord('live-1', new Date().toISOString()));
+    expect(service.bufferedEvents()).toEqual([]);
+    expect(service.records().map(r => r.id)).toEqual(['live-1']);
+  });
+
+  it('should show an explicit error instead of empty results when the search fails', () => {
+    repo.search.mockReturnValue(throwError(() => new MetadataSearchError('unavailable')));
+    service.initializeIndexAndState('vehiculos', 1, 60, service.filters());
+
+    expect(service.records()).toEqual([]);
+    expect(service.searchError()).toContain('No se pudo consultar OpenSearch');
+    expect(service.isLoading()).toBe(false);
+
+    repo.search.mockReturnValue(page(['ok']));
+    service.updateFilters({ camaras: ['Cam 1'] });
+    expect(service.searchError()).toBeNull();
+  });
+
+  it('should expose the lower-bound total reported by OpenSearch', () => {
+    repo.search.mockReturnValue(page(['a'], { total: 10000, totalIsLowerBound: true }));
+    service.initializeIndexAndState('vehiculos', 1, 60, service.filters());
+    expect(service.totalRecords()).toBe(10000);
+    expect(service.totalIsLowerBound()).toBe(true);
+    expect(service.hasMoreResults()).toBe(true);
+  });
+
+  it('should paginate with search_after: next page reuses the cursor, a jump skips from the last known page', () => {
+    service.initializeIndexAndState('vehiculos', 1, 60, service.filters());
+    expect(repo.search.mock.lastCall.slice(0, 4)).toEqual(['vehiculos', expect.anything(), null, 60]);
+
+    repo.search.mockReturnValue(page(['b']));
+    service.setPage(2);
+    expect(repo.skipCursor).not.toHaveBeenCalled();
+    expect(repo.search).toHaveBeenLastCalledWith('vehiculos', expect.anything(), ['after-a'], 60, expect.anything());
+
+    service.setPage(5);
+    expect(repo.skipCursor).toHaveBeenCalledWith('vehiculos', expect.anything(), ['after-b'], 120, expect.anything());
+    expect(repo.search).toHaveBeenLastCalledWith('vehiculos', expect.anything(), ['skipped'], 60, expect.anything());
+
+    // Volver a una página visitada no vuelve a saltar
+    repo.skipCursor.mockClear();
+    service.setPage(2);
+    expect(repo.skipCursor).not.toHaveBeenCalled();
+    expect(repo.search).toHaveBeenLastCalledWith('vehiculos', expect.anything(), ['after-a'], 60, expect.anything());
+  });
+
+  it('should restart cursors when the filters change', () => {
+    service.initializeIndexAndState('vehiculos', 1, 60, service.filters());
+    service.setPage(2);
+    service.updateFilters({ camaras: ['Cam 9'] });
+    expect(repo.search.mock.lastCall.slice(0, 4)).toEqual(['vehiculos', expect.objectContaining({ camaras: ['Cam 9'] }), null, 60]);
+    service.setPage(2);
+    expect(repo.search).toHaveBeenLastCalledWith('vehiculos', expect.anything(), ['after-a'], 60, expect.anything());
+  });
+
+  it('should go back to the last page with results when a jump lands past the end', () => {
+    service.initializeIndexAndState('vehiculos', 1, 60, service.filters());
+    repo.skipCursor.mockReturnValue(of(null));
+    service.totalRecords.set(100);
+    service.setPage(9);
+    expect(service.currentPage()).toBe(2);
+  });
+
+  it('should load filter menus apart, without a range for the default window, and cache them', () => {
+    service.initializeIndexAndState('personas', 1, 60, service.filters());
+    expect(repo.getFilterOptions).toHaveBeenCalledTimes(1);
+    expect(repo.getFilterOptions).toHaveBeenCalledWith('personas', { desde: null, hasta: null });
+    expect(service.filterOptions().tipoObjeto).toEqual(['persona']);
+
+    service.setPage(2);
+    service.updateFilters({ camaras: ['Cam 1'] });
+    expect(repo.getFilterOptions).toHaveBeenCalledTimes(1);
+
+    const desde = new Date('2026-11-10T00:00:00Z');
+    service.updateFilters({ timestampDesde: desde, timestampHasta: null });
+    expect(repo.getFilterOptions).toHaveBeenLastCalledWith('personas', { desde, hasta: null });
+  });
+
+  it('should load the retention window when the index changes', () => {
+    service.initializeIndexAndState('rostros', 1, 60, service.filters());
+    expect(repo.getOldestTimestamp).toHaveBeenCalledWith('rostros');
+    expect(service.retentionStart()?.toISOString()).toBe('2026-11-01T00:00:00.000Z');
+  });
+
+  it('should cache family counts for 5 minutes and keep the last values on error', () => {
+    service.loadAvailableIndices().subscribe();
+    service.loadAvailableIndices().subscribe();
+    expect(repo.getAvailableIndices).toHaveBeenCalledTimes(1);
+    expect(service.availableIndices()).toEqual([{ name: 'personas', count: 10 }]);
+
+    repo.getAvailableIndices.mockReturnValue(throwError(() => new Error('down')));
+    service.loadAvailableIndices(true).subscribe();
+    expect(service.availableIndices()).toEqual([{ name: 'personas', count: 10 }]);
+  });
+});
+
+describe('MetadataService (Fase 2: búsqueda progresiva)', () => {
+  let service: MetadataService;
+  let repo: any;
+  let history$: Subject<any>;
+
+  const makeRecord = (id: string) => ({ id, camara: 'Cam 1', timestamp: '2026-11-12T10:00:00Z', confiabilidad: 0.9, colores: [] }) as any;
+  const result = (ids: string[], total: number, nextCursor: any[] | null, totalIsLowerBound = false) =>
+    ({ records: ids.map(makeRecord), total, totalIsLowerBound, nextCursor });
+  const noRange = () => ({ ...defaultFilterState(), timestampDesde: null, timestampHasta: null });
+
+  beforeEach(() => {
+    history$ = new Subject<any>();
+    repo = {
+      getAvailableIndices: vi.fn().mockReturnValue(of([])),
+      search: vi.fn().mockImplementation((_i: any, _f: any, _c: any, _s: any, o?: any) => {
+        if (o?.scope === 'recientes') return of(result(['r1', 'r2'], 2, null));
+        if (o?.scope === 'historico') return history$;
+        return of(result(['f1'], 1, null));
+      }),
+      skipCursor: vi.fn().mockReturnValue(of(['skipped'])),
+      count: vi.fn().mockReturnValue(of(0)),
+      getFilterOptions: vi.fn().mockReturnValue(of(defaultFilterOptions())),
+      getOldestTimestamp: vi.fn().mockReturnValue(of(null)),
+      searchByImage: vi.fn().mockReturnValue(of([])),
+      getById: vi.fn()
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        MetadataService,
+        { provide: IMetadataRepository, useValue: repo },
+        ...provideMetadataPorts(),
+        { provide: MediaFileService, useValue: { downloadAsFile: vi.fn() } }
+      ]
+    });
+    service = TestBed.inject(MetadataService);
+  });
+
+  it('should keep the family alias with the 24 h shortcut', () => {
+    service.initializeIndexAndState('vehiculos', 1, 4,
+      { ...noRange(), timestampDesde: new Date(Date.now() - 24 * 60 * 60 * 1000) });
+    expect(repo.search).toHaveBeenCalledTimes(1);
+    expect(repo.search.mock.calls[0][4]).toEqual({ scope: 'familia' });
+    expect(service.isLoadingHistory()).toBe(false);
+  });
+
+  it('should paint -recientes first and complete page and total when -historico answers', () => {
+    service.initializeIndexAndState('vehiculos', 1, 4, noRange());
+
+    expect(service.records().map(r => r.id)).toEqual(['r1', 'r2']);
+    expect(service.isLoading()).toBe(false);
+    expect(service.isLoadingHistory()).toBe(true);
+    expect(repo.search.mock.calls[1].slice(2)).toEqual([null, 2, { scope: 'historico' }]);
+
+    history$.next(result(['h1', 'h2'], 700, ['h-cursor']));
+    history$.complete();
+
+    expect(service.records().map(r => r.id)).toEqual(['r1', 'r2', 'h1', 'h2']);
+    expect(service.totalRecords()).toBe(702);
+    expect(service.hasMoreResults()).toBe(true);
+    expect(service.isLoadingHistory()).toBe(false);
+  });
+
+  it('should continue page 2 inside -historico with its own cursor', () => {
+    service.initializeIndexAndState('vehiculos', 1, 4, noRange());
+    history$.next(result(['h1', 'h2'], 700, ['h-cursor']));
+    history$.complete();
+
+    repo.search.mockClear();
+    repo.search.mockImplementation((_i: any, _f: any, _c: any, _s: any, o?: any) =>
+      of(o?.scope === 'historico' ? result(['h3', 'h4', 'h5', 'h6'], 700, ['h-cursor-2']) : result([], 2, null)));
+    service.setPage(2);
+
+    const historyCall = repo.search.mock.calls.find((c: any[]) => c[4]?.scope === 'historico');
+    expect(historyCall.slice(2, 4)).toEqual([['h-cursor'], 4]);
+    expect(service.records().map(r => r.id)).toEqual(['h3', 'h4', 'h5', 'h6']);
+    expect(service.totalRecords()).toBe(702);
+  });
+
+  it('should cancel the pending -historico request when filters change', () => {
+    const requests: Subject<any>[] = [];
+    repo.search.mockImplementation((_i: any, _f: any, _c: any, _s: any, o?: any) => {
+      if (o?.scope !== 'historico') return of(result(['r1'], 1, null));
+      const request = new Subject<any>();
+      requests.push(request);
+      return request;
+    });
+    service.initializeIndexAndState('vehiculos', 1, 4, noRange());
+    expect(requests[0].observed).toBe(true);
+
+    service.updateFilters({ camaras: ['Patio'] });
+
+    expect(requests[0].observed).toBe(false);
+    expect(requests[1].observed).toBe(true);
+    expect(service.isLoadingHistory()).toBe(true); // la nueva búsqueda progresiva espera su propio histórico
+    expect(repo.search.mock.calls.at(-1)[1]).toEqual(expect.objectContaining({ camaras: ['Patio'] }));
+  });
+
+  it('should cancel and discard a half-loaded page when leaving the view', () => {
+    service.initializeIndexAndState('vehiculos', 1, 4, noRange());
+    service.cancelPendingSearch();
+
+    expect(history$.observed).toBe(false);
+    expect(service.isLoadingHistory()).toBe(false);
+    expect(service.records()).toEqual([]);
+  });
+
+  it('should fall back to the family alias without an error when -recientes is not exposed', () => {
+    repo.search.mockImplementation((_i: any, _f: any, _c: any, _s: any, o?: any) => o?.scope === 'recientes'
+      ? throwError(() => new MetadataSearchError('forbidden'))
+      : of(result(['f1'], 1, null)));
+
+    service.initializeIndexAndState('vehiculos', 1, 4, noRange());
+
+    expect(service.searchError()).toBeNull();
+    expect(service.records().map(r => r.id)).toEqual(['f1']);
+    expect(repo.search.mock.calls.at(-1)[4]).toEqual({ scope: 'familia' });
+  });
+});
+
+describe('MetadataService (Fase 3: reintento y filtros por familia)', () => {
+  let service: MetadataService;
+  let repo: any;
+
+  const makeRecord = (id: string) => ({ id, camara: 'Cam 1', timestamp: '2026-11-12T10:00:00Z', confiabilidad: 0.9, colores: [] }) as any;
+  const page = (ids: string[]) => of({ records: ids.map(makeRecord), total: ids.length, totalIsLowerBound: false, nextCursor: null });
+
+  beforeEach(() => {
+    repo = {
+      getAvailableIndices: vi.fn().mockReturnValue(of([])),
+      search: vi.fn().mockReturnValue(page(['a'])),
+      skipCursor: vi.fn().mockReturnValue(of(null)),
+      count: vi.fn().mockReturnValue(of(0)),
+      getFilterOptions: vi.fn().mockReturnValue(of(defaultFilterOptions())),
+      getOldestTimestamp: vi.fn().mockReturnValue(of(null)),
+      searchByImage: vi.fn().mockReturnValue(of([])),
+      getById: vi.fn()
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        MetadataService,
+        { provide: IMetadataRepository, useValue: repo },
+        ...provideMetadataPorts(),
+        { provide: MediaFileService, useValue: { downloadAsFile: vi.fn() } }
+      ]
+    });
+    service = TestBed.inject(MetadataService);
+  });
+
+  it('should repeat the same page and filters when retrying after an error', () => {
+    repo.search.mockReturnValueOnce(throwError(() => new MetadataSearchError('unavailable')));
+    // Con rango: una sola consulta a la familia por intento
+    service.initializeIndexAndState('vehiculos', 1, 20,
+      { ...service.createDefaultFilters(), camaras: ['Patio'], timestampDesde: new Date(Date.now() - 24 * 60 * 60 * 1000) });
+    expect(service.searchError()).not.toBeNull();
+
+    service.retryLastSearch();
+
+    expect(service.searchError()).toBeNull();
+    expect(service.records().map(r => r.id)).toEqual(['a']);
+    const [first, second] = repo.search.mock.calls;
+    expect(second.slice(0, 4)).toEqual(first.slice(0, 4));
+    expect(second[1].camaras).toEqual(['Patio']);
+  });
+
+  it('should retry an image search with the same file', () => {
+    repo.searchByImage.mockReturnValueOnce(throwError(() => new MetadataSearchError('unavailable')));
+    service.initializeIndexAndState('personas', 1, 20, service.createDefaultFilters());
+    const file = new File(['x'], 'x.jpg', { type: 'image/jpeg' });
+    service.searchByImage(file).subscribe();
+    expect(service.searchError()).not.toBeNull();
+
+    service.retryLastSearch();
+
+    expect(repo.searchByImage).toHaveBeenCalledTimes(2);
+    expect(repo.searchByImage.mock.calls[1][1]).toBe(file);
+    expect(service.searchError()).toBeNull();
+  });
+
+  it('should drop the filters of the previous family when switching index', () => {
+    service.initializeIndexAndState('personas', 1, 20, { ...service.createDefaultFilters(), edad: ['adulto'], colores: ['rojo'] });
+    service.initializeIndexAndState('vehiculos', 1, 20, service.filters());
+
+    expect(service.filters().edad).toEqual([]);
+    expect(service.filters().colores).toEqual(['rojo']);
+    expect(repo.search.mock.calls.at(-1)[1].edad).toEqual([]);
+  });
+
+  it('should never apply a filter that does not exist in the active family', () => {
+    service.initializeIndexAndState('vehiculos', 1, 20, service.createDefaultFilters());
+    service.updateFilters({ genero: ['F'], marca: ['Mazda'] });
+    expect(service.filters().genero).toEqual([]);
+    expect(service.filters().marca).toEqual(['Mazda']);
+  });
+
+  it('should count the "24 h" shortcut as a filter and clear it back to the whole history', () => {
+    service.initializeIndexAndState('vehiculos', 1, 20, service.createDefaultFilters());
+    service.updateFilters({ timestampDesde: new Date(Date.now() - 24 * 60 * 60 * 1000), timestampHasta: null });
+    expect(service.hasActiveFilters(service.filters())).toBe(true);
+
+    service.resetFilters();
+    expect(service.filters().timestampDesde).toBeNull();
+    expect(service.hasActiveFilters(service.filters())).toBe(false);
+  });
+
+  it('should add live brand and model values to the menus', () => {
+    service.initializeIndexAndState('vehiculos', 1, 20, service.createDefaultFilters());
+    service.incorporateRecordIntoFilterOptions({ ...makeRecord('v'), marca: 'Mazda', modeloVehiculo: 'CX-5' });
+    expect(service.filterOptions().marcas).toEqual(['Mazda']);
+    expect(service.filterOptions().modelosVehiculo).toEqual(['CX-5']);
+  });
+
+  it('should NOT increment totalRecords above 10000 when totalIsLowerBound is true', () => {
+    service.activeIndex.set('vehiculos');
+    service.isViewActive.set(true);
+    service.filters.set({ ...service.createDefaultFilters(), camaras: ['Patio'] });
+    service.totalRecords.set(10000);
+    service.totalIsLowerBound.set(true);
+
+    service.addNewRecord(makeRecord('v-buf'));
+    expect(service.bufferedEvents().length).toBe(1);
+
+    service.applyBufferedEvents();
+    expect(service.totalRecords()).toBe(10000);
+    expect(service.totalIsLowerBound()).toBe(true);
+
+    service.filters.set(service.createDefaultFilters());
+    service.totalRecords.set(10000);
+    service.totalIsLowerBound.set(true);
+    service.setLivePaused(false);
+    service.addNewRecord(makeRecord('v-live'));
+    expect(service.totalRecords()).toBe(10000);
+    expect(service.totalIsLowerBound()).toBe(true);
+  });
+
+  it('should resolve lower-bound total once loadAvailableIndices finishes after search (race condition)', () => {
+    service.isViewActive.set(true);
+    repo.search.mockImplementation((_i: any, _f: any, _c: any, _s: any, o?: any) => {
+      if (o?.scope === 'recientes') {
+        return of({ records: [makeRecord('v-1')], total: 10000, totalIsLowerBound: true, nextCursor: ['after-v-1'] });
+      }
+      return of({ records: [], total: 10000, totalIsLowerBound: true, nextCursor: null });
+    });
+
+    service.initializeIndexAndState('vehiculos', 1, 20, service.createDefaultFilters());
+    expect(service.totalRecords()).toBe(20000);
+    expect(service.totalIsLowerBound()).toBe(true);
+
+    repo.getAvailableIndices.mockReturnValue(of([{ name: 'vehiculos', count: 25432 }]));
+    service.loadAvailableIndices(true).subscribe();
+
+    expect(service.totalRecords()).toBe(25432);
+    expect(service.totalIsLowerBound()).toBe(false);
+  });
+
+  it('should catch up to sidebar count and refresh page 1 when switching to live if sidebar is ahead', () => {
+    service.isViewActive.set(true);
+    repo.search.mockImplementation((_i: any, _f: any, _c: any, _s: any, o?: any) => {
+      if (o?.scope === 'recientes') {
+        return of({ records: [makeRecord('p-9000')], total: 1000, totalIsLowerBound: false, nextCursor: ['after-9000'] });
+      }
+      return of({ records: [], total: 8000, totalIsLowerBound: false, nextCursor: null });
+    });
+
+    service.initializeIndexAndState('personas', 1, 20, service.createDefaultFilters());
+    expect(service.totalRecords()).toBe(9000);
+    expect(service.isLivePaused()).toBe(true);
+
+    // Simula que el sidebar recibió 500 incrementos mientras el buffer no pudo cargarlos todos
+    for (let i = 0; i < 500; i++) {
+      service.incrementIndexCount('personas');
+    }
+    expect(service.availableIndices().find(i => i.name === 'personas')?.count).toBe(9500);
+
+    repo.search.mockImplementation((_i: any, _f: any, _c: any, _s: any, o?: any) => {
+      if (o?.scope === 'recientes') {
+        return of({ records: [makeRecord('p-9500')], total: 1500, totalIsLowerBound: false, nextCursor: ['after-9500'] });
+      }
+      return of({ records: [], total: 8000, totalIsLowerBound: false, nextCursor: null });
+    });
+
+    service.toggleLivePause();
+
+    expect(service.isLivePaused()).toBe(false);
+    expect(service.totalRecords()).toBe(9500);
+    expect(service.records().map(r => r.id)).toEqual(['p-9500']);
+  });
+
+  it('should sync sidebar count when an unrestricted search returns an exact total (<= 10000)', () => {
+    service.availableIndices.set([{ name: 'personas', count: 150 }]);
+    repo.search.mockImplementation((_i: any, _f: any, _c: any, _s: any, o?: any) => {
+      if (o?.scope === 'recientes') {
+        return of({ records: [makeRecord('p-1')], total: 55, totalIsLowerBound: false, nextCursor: null });
+      }
+      return of({ records: [], total: 100, totalIsLowerBound: false, nextCursor: null });
+    });
+
+    service.initializeIndexAndState('personas', 1, 20, service.createDefaultFilters());
+
+    expect(service.totalRecords()).toBe(155);
+    expect(service.availableIndices().find(i => i.name === 'personas')?.count).toBe(155);
+  });
+});

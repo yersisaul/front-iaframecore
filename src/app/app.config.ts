@@ -12,7 +12,7 @@ import { NxWitnessApiService } from './core/services/nx-witness-api.service';
 import { IUserRepository } from './core/domain/repositories/user.repository';
 import { UserHttpRepository } from './data/repositories/user-http.repository';
 import { IMetadataRepository } from './core/domain/repositories/metadata.repository';
-import { OpenSearchRepository } from './data/repositories/opensearch.repository';
+import { OpenSearchRepository, provideMetadataPorts } from './data/repositories/opensearch.repository';
 import { IHostRepository } from './core/domain/repositories/host.repository';
 import { HostHttpRepository } from './data/repositories/host-http.repository';
 import { ICameraRepository } from './core/domain/repositories/camera.repository';
@@ -73,6 +73,7 @@ export const appConfig: ApplicationConfig = {
     },
     { provide: IUserRepository, useClass: UserHttpRepository },
     { provide: IMetadataRepository, useClass: OpenSearchRepository },
+    ...provideMetadataPorts(),
     { provide: IHostRepository, useClass: HostHttpRepository },
     { provide: ICameraRepository, useClass: CameraHttpRepository },
     { provide: IScheduleRepository, useClass: ScheduleHttpRepository },

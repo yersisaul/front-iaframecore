@@ -12,6 +12,11 @@
         <h5 class="fw-bold mb-1 text-body">Gestionar Canales de Monitoreo</h5>
         <p class="text-muted small mb-0">Active o desactive las cámaras del sistema para distribuirlas en la cuadrícula.
         </p>
+        @if (maxSelected !== null) {
+        <span class="selection-limit-counter" [class.is-full]="isSelectionFull()" data-testid="selection-limit-counter">
+          {{ selectedCameraIds().size }} / {{ maxSelected }} cámaras{{ isSelectionFull() ? ' · límite alcanzado' : '' }}
+        </span>
+        }
       </div>
       <div class="app-modal-header-actions">
         <button type="button" class="app-modal-btn-cancel" (click)="onCancel()">
@@ -143,6 +148,7 @@
               <span class="custom-chk-indicator flex-shrink-0"
                 [class.checked]="areAllNodeCamerasSelected(nodeGroup.cameras)"
                 [class.indeterminate]="someNodeCamerasSelected(nodeGroup.cameras)"
+                [class.disabled]="isSelectionFull() && !areAllNodeCamerasSelected(nodeGroup.cameras)"
                 (click)="selectAllCamerasInNode(nodeGroup.cameras, $event)">
               </span>
               }
@@ -173,7 +179,10 @@
             } @else {
             @for (cam of nodeGroup.cameras; track cam.id; let cIdx = $index) {
             <div class="camera-list-item d-flex justify-content-between align-items-center cursor-pointer select-none"
-              [class.active-slot-camera]="selectedCameraIds().has(cam.id)" (click)="toggleCameraSelectionLocal(cam)">
+              [class.active-slot-camera]="selectedCameraIds().has(cam.id)" [class.is-disabled]="!isCameraSelectable(cam)"
+              [attr.aria-disabled]="!isCameraSelectable(cam)"
+              [title]="isCameraSelectable(cam) ? '' : 'Límite de ' + maxSelected + ' cámaras alcanzado'"
+              (click)="toggleCameraSelectionLocal(cam)">
               <div class="camera-item-left d-flex align-items-center gap-3">
                 <div class="position-relative flex-shrink-0">
                   <span class="modal-camera-status-dot" [class]="'modal-camera-status-dot ' + getCameraStatusClass(cam)"
@@ -218,7 +227,8 @@
         <div class="d-flex justify-content-between align-items-center mb-3">
           <span class="text-body fw-bold" style="font-size: 0.85rem;">{{ filteredCamerasForModal().length }} cámaras en
             total</span>
-          <button class="btn-premium-toggle-all" (click)="toggleAllSystemCameras()">
+          <button class="btn-premium-toggle-all" (click)="toggleAllSystemCameras()"
+            [disabled]="isSelectionFull() && !areAllSystemCamerasSelected()">
             {{ areAllSystemCamerasSelected() ? 'Deseleccionar Todas' : 'Seleccionar Todas' }}
           </button>
         </div>
@@ -228,7 +238,10 @@
         } @else {
         @for (cam of filteredCamerasForModal(); track cam.id; let cIdx = $index) {
         <div class="camera-list-item d-flex justify-content-between align-items-center cursor-pointer select-none"
-          [class.active-slot-camera]="selectedCameraIds().has(cam.id)" (click)="toggleCameraSelectionLocal(cam)">
+          [class.active-slot-camera]="selectedCameraIds().has(cam.id)" [class.is-disabled]="!isCameraSelectable(cam)"
+          [attr.aria-disabled]="!isCameraSelectable(cam)"
+          [title]="isCameraSelectable(cam) ? '' : 'Límite de ' + maxSelected + ' cámaras alcanzado'"
+          (click)="toggleCameraSelectionLocal(cam)">
           <div class="camera-item-left d-flex align-items-center gap-3">
             <div class="position-relative flex-shrink-0">
               <span class="modal-camera-status-dot" [class]="'modal-camera-status-dot ' + getCameraStatusClass(cam)"

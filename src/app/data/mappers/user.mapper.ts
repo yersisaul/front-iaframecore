@@ -2,22 +2,24 @@ import { User } from '../../core/domain/entities/user.entity';
 import { UserDTO } from '../repositories/dtos/user-dto';
 import { AuthResponseDTO } from '../repositories/dtos/auth-response.dto';
 import { parseUtcDate } from '../../core/utils/date-utils';
+import { extractJwtIdentity } from '../../core/utils/jwt.util';
 
 export class UserMapper {
   static fromAuthResponse(dto: AuthResponseDTO): User {
-    const emailVal = dto.usuario || '';
-    
-    // El role se asignará dinámicamente mediante loadUserPermissions() en PermissionsService.
-    // Aquí solo guardamos el roleId para que el servicio pueda resolver el nombre real del rol desde el backend.
+    // id real del usuario desde el token; sin JWT (mock de desarrollo) se usa el email, como antes
+    const jwt = extractJwtIdentity(dto.access_token);
+    const email = jwt?.email || (dto.usuario || '').trim();
+
+    // Nombre y rol se completan con loadUserPermissions() en PermissionsService
     return {
-      id: emailVal,
-      email: emailVal,
-      name: emailVal || 'Usuario',
+      id: jwt?.userId || email,
+      email,
+      name: email || 'Usuario',
       firstName: '',
       lastName: '',
       role: '', // Placeholder — será sobreescrito por loadUserPermissions()
       createdAt: new Date(),
-      roleId: dto.rol_id
+      roleId: dto.rol_id || jwt?.roleId || ''
     };
   }
 

@@ -115,8 +115,11 @@ module.exports = {
         if (req.headers && req.headers.origin) {
           proxyReq.setHeader('Origin', req.headers.origin);
         }
+        // El Bearer del usuario solo lo valida nginx en producción; a OpenSearch nunca se reenvía
         if (openSearchAuthHeader) {
           proxyReq.setHeader('Authorization', openSearchAuthHeader);
+        } else {
+          proxyReq.removeHeader('Authorization');
         }
       });
       proxy.on('proxyRes', (proxyRes, req, res) => {

@@ -12,7 +12,7 @@ import { SidebarService } from '../../../core/services/sidebar.service';
 import { HostService } from '../../../core/services/host.service';
 import { ListService } from '../../../core/services/list.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
-import { MonitoringStateService } from '../../../core/services/monitoring-state.service';
+import { MAX_MONITORING_CAMERAS, MonitoringStateService } from '../../../core/services/monitoring-state.service';
 import { copyToClipboard } from '../../../core/utils/clipboard.util';
 import { getCameraEffectiveStatus, getCameraStatusCssClass, getCameraStatusFilterLabel } from '../../../core/utils/camera-status.utils';
 import { Schedule, isAnalyticInSchedule } from '../../../core/domain/entities/schedule.models';
@@ -75,6 +75,9 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
 
   readonly isInNxBrowser = this.nxWitnessService.isInNxBrowser;
   readonly monitoredCameraIds = this.monitoringStateService.monitoredCameraIds;
+  /** El lienzo de monitoreo admite hasta `MAX_MONITORING_CAMERAS`; al llegar, solo se puede quitar. */
+  readonly canAddToMonitoring = this.monitoringStateService.canAddCamera;
+  readonly maxMonitoringCameras = MAX_MONITORING_CAMERAS;
 
   isCameraInMonitoring(cameraId: string): boolean {
     return this.monitoredCameraIds().has(cameraId);

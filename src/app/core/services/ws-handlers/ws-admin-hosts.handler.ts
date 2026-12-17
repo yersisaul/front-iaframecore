@@ -165,9 +165,11 @@ export class WsAdminHostsHandler implements OnDestroy {
         }
 
         const updatedUser = usersList.find(u => u.id === userId);
+        const currentEmail = (currentUser?.email || '').trim().toLowerCase();
+        const updatedEmail = (updatedUser?.email || '').trim().toLowerCase();
         const isCurrentUser = currentUser && (
           userId === currentUser.id ||
-          (updatedUser && updatedUser.email === currentUser.email)
+          (!!currentEmail && !!updatedEmail && updatedEmail === currentEmail)
         );
 
         if (isCurrentUser && updatedUser && updatedUser.roleId) {
@@ -177,6 +179,8 @@ export class WsAdminHostsHandler implements OnDestroy {
             id: updatedUser.id,
             roleId: updatedUser.roleId,
             name: updatedUser.name || currentUser.name,
+            firstName: updatedUser.firstName ?? currentUser.firstName,
+            lastName: updatedUser.lastName ?? currentUser.lastName,
             email: updatedUser.email || currentUser.email
           });
 
@@ -195,9 +199,11 @@ export class WsAdminHostsHandler implements OnDestroy {
     this.logger.debug(`[WebSocket] Usuario eliminado recibido: ${userId}`);
 
     const currentUser = this.session.user();
+    const currentEmail = (currentUser?.email || '').trim().toLowerCase();
+    const normalizedTargetId = String(userId).trim().toLowerCase();
     const isCurrentUser = currentUser && (
       userId === currentUser.id ||
-      currentUser.email === userId
+      (!!currentEmail && currentEmail === normalizedTargetId)
     );
 
     if (isCurrentUser) {

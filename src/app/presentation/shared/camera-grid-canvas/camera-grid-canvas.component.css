@@ -1151,3 +1151,47 @@ body.grabbing-active .grid-slot-cell:hover .feed-actions-dock {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
+
+/* Lienzo lleno (máximo de cámaras): la celda vacía y los expansores no agregan cámaras.
+   Los expansores siguen recibiendo cámaras arrastradas para reacomodarlas (.hover-active). */
+.slot-empty.add-disabled,
+.slot-empty.add-disabled .empty-slot-content,
+.grid-cell-placeholder-vertical.add-disabled,
+.grid-cell-placeholder-wide.add-disabled {
+  cursor: not-allowed !important;
+}
+
+.slot-empty.add-disabled {
+  opacity: 0.45;
+}
+
+.slot-empty.add-disabled:hover {
+  background-color: var(--bg-header-light, rgba(255, 255, 255, 0.02));
+  border-color: var(--border-color) !important;
+}
+
+.slot-empty.add-disabled:hover .empty-slot-plus,
+.slot-empty.add-disabled:hover .empty-slot-label {
+  color: inherit;
+  text-shadow: none;
+  transform: none;
+  letter-spacing: inherit;
+}
+
+.grid-cell-placeholder-vertical.add-disabled:not(.hover-active),
+.grid-cell-placeholder-wide.add-disabled:not(.hover-active) {
+  opacity: 0.45;
+}
+
+.grid-cell-placeholder-vertical.add-disabled:hover:not(.hover-active),
+.grid-cell-placeholder-wide.add-disabled:hover:not(.hover-active) {
+  border-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.02);
+  color: rgba(255, 255, 255, 0.48) !important;
+}
+
+.grid-cell-placeholder-vertical.add-disabled:hover:not(.hover-active) .expander-content,
+.grid-cell-placeholder-wide.add-disabled:hover:not(.hover-active) .expander-content {
+  transform: scale(var(--expander-content-scale, 1));
+  color: inherit !important;
+}

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, inject, OnInit, viewChild } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { Sidebar } from '../../shared/sidebar/sidebar';
 import { SidebarService } from '../../../core/services/sidebar.service';
@@ -10,6 +10,7 @@ import { ReliabilityAlertService } from '../../../core/services/reliability-aler
 import { HostService } from '../../../core/services/host.service';
 import { CameraDetailDrawerService } from '../../../core/services/camera-detail-drawer.service';
 import { FLOATING_DOCK_METRICS, FloatingDockService } from '../../../core/services/floating-dock.service';
+import { keepFloatingPanelsInView } from '../../../core/utils/floating-panel-fit.util';
 
 @Component({
   selector: 'app-dashboard-layout',
@@ -37,6 +38,18 @@ export class DashboardLayout implements OnInit {
   readonly isRulePipDocked = this.floatingDock.isRulePipDocked;
   /** Medidas de la columna flotante publicadas como variables CSS para la campana y la ventana de la regla. */
   readonly dock = FLOATING_DOCK_METRICS;
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly mainContent = viewChild.required<ElementRef<HTMLElement>>('mainContent');
+
+  constructor() {
+    // Menús, selectores y popovers de todas las vistas quedan dentro del área visible (nunca detrás del sidebar)
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const stop = keepFloatingPanelsInView(this.host.nativeElement, { boundary: this.mainContent().nativeElement });
+      destroyRef.onDestroy(stop);
+    });
+  }
 
   ngOnInit(): void {
     // Carga inicial global de alertas de fiabilidad y hosts del sistema

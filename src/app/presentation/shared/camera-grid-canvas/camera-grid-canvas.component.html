@@ -23,6 +23,8 @@
     [class.highlighted-alert]="!slot.isEmpty && slot.camera && highlightedCameraName === slot.camera.name"
     [class.dragging-placeholder]="draggingSlotId === slot.id || (mode === 'monitoreo' && selectedSlotIds.has(slot.id) && draggingSlotId !== null)"
     [class.swap-pulse]="swapPulseSlotId === slot.id" [style.--span-scale-val]="getClampedSpan(slot.spanX)"
+    [class.add-disabled]="slot.isEmpty && !canAddCamera()" [attr.aria-disabled]="slot.isEmpty && !canAddCamera() ? true : null"
+    [attr.title]="slot.isEmpty && !canAddCamera() ? addLimitTitle : null"
     [style.--slot-span-x]="slot.spanX || 1" [style.--slot-span-y]="slot.spanY || 1"
     [style.gridColumn]="slot.col + ' / span ' + slot.spanX" [style.gridRow]="slot.row + ' / span ' + slot.spanY"
     [attr.data-type]="slot.isEmpty ? 'empty' : 'card'" [attr.data-id]="slot.id" [attr.data-col]="slot.col"
@@ -319,8 +321,8 @@
     [style.--expander-radius.px]="extDim.borderRadius"
     [style.--expander-border-w.px]="extDim.borderWidth"
     data-type="vertical-expander"
-    (click)="onExpanderClick(cols() + 1, 1, 'add-column')"
-    title="Añadir columna o arrastrar cámara aquí">
+    (click)="onExpanderClick(cols() + 1, 1, 'add-column')" [class.add-disabled]="!canAddCamera()"
+    [title]="canAddCamera() ? 'Añadir columna o arrastrar cámara aquí' : addLimitTitle + ' · arrastre una cámara para moverla'">
     <div class="expander-content">
       <span class="icon-svg icon-plus expander-plus-icon" aria-hidden="true"></span>
       @if (extDim.showVertLabel) {
@@ -341,8 +343,8 @@
     [style.--expander-radius.px]="extDim.borderRadius"
     [style.--expander-border-w.px]="extDim.borderWidth"
     data-type="horizontal-expander"
-    (click)="onExpanderClick(1, rows() + 1, 'add-row')"
-    title="Añadir fila o arrastrar cámara aquí">
+    (click)="onExpanderClick(1, rows() + 1, 'add-row')" [class.add-disabled]="!canAddCamera()"
+    [title]="canAddCamera() ? 'Añadir fila o arrastrar cámara aquí' : addLimitTitle + ' · arrastre una cámara para moverla'">
     <div class="expander-content">
       <span class="icon-svg icon-plus expander-plus-icon" aria-hidden="true"></span>
       @if (extDim.showHorizLabel) {

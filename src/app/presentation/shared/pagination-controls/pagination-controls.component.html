@@ -32,7 +32,7 @@
         [style.width]="getInputWidth()" [placeholder]="currentPage"
         inputmode="numeric" pattern="[0-9]*" (input)="onPageInput($event)" (keydown.enter)="jumpToPage($event)"
         (blur)="jumpToPage($event)" />
-      <span class="text-muted small fw-medium pe-2 text-nowrap">de {{ formatPageNumber(totalPages) }}</span>
+      <span class="text-muted small fw-medium pe-2 text-nowrap">de {{ formatPageNumber(totalPages) }}{{ totalPagesIsLowerBound ? '+' : '' }}</span>
     </div>
   </div>
 </div>

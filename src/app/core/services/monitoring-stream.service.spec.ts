@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { MonitoringStreamService } from './monitoring-stream.service';
-import { MonitoringStateService, GridSlot } from './monitoring-state.service';
+import { MAX_MONITORING_CAMERAS, MonitoringStateService, GridSlot } from './monitoring-state.service';
 import { WebRtcService } from './webrtc.service';
 import { WebsocketService } from './websocket.service';
 import { WebsocketConnectionService } from './websocket-connection.service';
@@ -286,5 +286,39 @@ describe('MonitoringStreamService & WebRTC lifecycle', () => {
     expect(stateService.isPipActive()).toBe(false);
     expect(stateService.isPipVisible()).toBe(false);
   });
-});
 
+  it('no agrega más de MAX_MONITORING_CAMERAS cámaras al lienzo y permite quitar al llegar al tope', () => {
+    type MonCamera = Parameters<typeof stateService.addCameraToMonitoring>[0];
+    const ws = TestBed.inject(WebsocketService);
+    const camera = (n: number): MonCamera => ({
+      id: `cam-max-${n}`,
+      name: `Cámara ${n}`,
+      hostFingerprint: 'host-1',
+      streamType: 'rtsp',
+      status: 'active',
+      decoder: 'opencv',
+      location: { lat: 0, lon: 0 },
+      createdAt: new Date()
+    });
+
+    for (let n = 1; n <= MAX_MONITORING_CAMERAS; n++) {
+      stateService.addCameraToMonitoring(camera(n));
+    }
+    expect(stateService.activeCameraCount()).toBe(MAX_MONITORING_CAMERAS);
+    expect(stateService.canAddCamera()).toBe(false);
+
+    (ws.sendWebRtcStart as any).mockClear();
+    const extra = camera(MAX_MONITORING_CAMERAS + 1);
+    expect(stateService.toggleCameraInMonitoring(extra)).toBe(false);
+    stateService.addCameraToMonitoring(extra);
+    expect(stateService.isCameraInMonitoring(extra.id)).toBe(false);
+    expect(stateService.activeCameraCount()).toBe(MAX_MONITORING_CAMERAS);
+    expect(ws.sendWebRtcStart).not.toHaveBeenCalled();
+
+    // Una cámara ya presente sigue respondiendo; quitar una libera lugar
+    expect(stateService.toggleCameraInMonitoring(camera(1))).toBe(false);
+    expect(stateService.canAddCamera()).toBe(true);
+    expect(stateService.toggleCameraInMonitoring(extra)).toBe(true);
+    expect(stateService.activeCameraCount()).toBe(MAX_MONITORING_CAMERAS);
+  });
+});

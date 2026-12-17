@@ -1829,3 +1829,10 @@
   opacity: 0.55 !important;
   cursor: not-allowed !important;
 }
+/* Lienzo de monitoreo lleno: no se pueden agregar más cámaras */
+.btn-card-monitor:disabled,
+.btn-cell-monitor:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: auto;
+}

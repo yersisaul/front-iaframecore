@@ -124,17 +124,22 @@ export class PermissionsService {
         this.availablePermissions.set(permisos);
         this.allRoles.set(roles);
 
-        // Resolver y actualizar el nombre del rol dinámicamente
+        // Resolver y actualizar el nombre del rol dinámicamente sin suplantar identidad por rol/subcadena
         const roleName = userRole.nombre.toUpperCase();
         const currentUser = this.session.user();
         if (currentUser) {
-          const matchedUser = (users || []).find(u =>
-            (u.user_id && currentUser.id && u.user_id === currentUser.id) ||
-            (u.email && currentUser.email && u.email.toLowerCase() === currentUser.email.toLowerCase()) ||
-            (u.email && currentUser.name && u.email.toLowerCase().includes(currentUser.name.toLowerCase())) ||
-            (u.nombres && currentUser.name && u.nombres.toLowerCase() === currentUser.name.toLowerCase()) ||
-            (u.rol_id === rolId && (!currentUser.firstName || currentUser.firstName === ''))
-          );
+          // El id y el email del usuario en sesión vienen del token (UserMapper al iniciar, SessionStore al restaurar)
+          const currentUserId = (currentUser.id || '').trim();
+          const currentEmail = (currentUser.email || '').trim().toLowerCase();
+
+          const userList = users || [];
+          const matchedById = currentUserId
+            ? userList.find(u => (u.user_id || '').trim() === currentUserId)
+            : undefined;
+          const matchedByEmail = !matchedById && currentEmail
+            ? userList.find(u => (u.email || '').trim().toLowerCase() === currentEmail)
+            : undefined;
+          const matchedUser = matchedById ?? matchedByEmail;
 
           let firstName = currentUser.firstName || '';
           let lastName = currentUser.lastName || '';
@@ -145,7 +150,7 @@ export class PermissionsService {
           if (matchedUser) {
             firstName = matchedUser.nombres || '';
             lastName = matchedUser.apellidos || '';
-            finalName = matchedUser.nombres || `${matchedUser.nombres || ''} ${matchedUser.apellidos || ''}`.trim() || currentUser.name;
+            finalName = `${matchedUser.nombres || ''} ${matchedUser.apellidos || ''}`.trim() || matchedUser.email || currentUser.name;
             userEmail = matchedUser.email || currentUser.email;
             userId = matchedUser.user_id || currentUser.id;
           }
@@ -155,8 +160,8 @@ export class PermissionsService {
             id: userId,
             email: userEmail,
             name: finalName,
-            firstName: firstName,
-            lastName: lastName,
+            firstName,
+            lastName,
             role: roleName,
             roleId: rolId
           });

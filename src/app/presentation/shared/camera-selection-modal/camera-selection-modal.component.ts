@@ -22,6 +22,8 @@ export class CameraSelectionModalComponent implements OnChanges, OnDestroy {
   readonly hostsSignal = signal<Host[]>([]);
   readonly analyticsSignal = signal<Analytic[]>([]);
   readonly initialSelectedIdsSignal = signal<Set<string>>(new Set());
+  /** Máximo de cámaras seleccionables; null sin límite. */
+  readonly maxSelectedSignal = signal<number | null>(null);
 
   @Input() set show(val: boolean) {
     this.showSignal.set(val);
@@ -63,6 +65,13 @@ export class CameraSelectionModalComponent implements OnChanges, OnDestroy {
     return this.initialSelectedIdsSignal();
   }
 
+  @Input() set maxSelected(val: number | null | undefined) {
+    this.maxSelectedSignal.set(val ?? null);
+  }
+  get maxSelected(): number | null {
+    return this.maxSelectedSignal();
+  }
+
   @Output() close = new EventEmitter<void>();
   @Output() confirm = new EventEmitter<Set<string>>();
 
@@ -70,6 +79,12 @@ export class CameraSelectionModalComponent implements OnChanges, OnDestroy {
   readonly activeModalTab = signal<'nodos' | 'todas'>('nodos');
   readonly expandedNodes = signal<Set<string>>(new Set());
   readonly selectedCameraIds = signal<Set<string>>(new Set());
+  /** Cámaras que aún se pueden agregar sin pasar el máximo. */
+  readonly remainingSelections = computed(() => {
+    const max = this.maxSelectedSignal();
+    return max === null ? Number.POSITIVE_INFINITY : Math.max(0, max - this.selectedCameraIds().size);
+  });
+  readonly isSelectionFull = computed(() => this.remainingSelections() === 0);
 
   // Search, Filter & Sort States
   readonly modalSearchQuery = signal<string>('');
@@ -176,7 +191,13 @@ export class CameraSelectionModalComponent implements OnChanges, OnDestroy {
   }
 
   // --- Camera Selection Logic ---
+  /** Una cámara seleccionada siempre se puede quitar; una nueva, solo si queda lugar. */
+  isCameraSelectable(camera: Camera): boolean {
+    return this.selectedCameraIds().has(camera.id) || !this.isSelectionFull();
+  }
+
   toggleCameraSelectionLocal(camera: Camera): void {
+    if (!this.isCameraSelectable(camera)) return;
     this.selectedCameraIds.update(set => {
       const next = new Set(set);
       if (next.has(camera.id)) {
@@ -208,7 +229,7 @@ export class CameraSelectionModalComponent implements OnChanges, OnDestroy {
     if (allSelected) {
       nodeCameras.forEach(c => nextIds.delete(c.id));
     } else {
-      nodeCameras.forEach(c => nextIds.add(c.id));
+      this.addWithinLimit(nextIds, nodeCameras);
     }
     this.selectedCameraIds.set(nextIds);
   }
@@ -227,9 +248,21 @@ export class CameraSelectionModalComponent implements OnChanges, OnDestroy {
     if (allSelected) {
       cams.forEach(c => nextIds.delete(c.id));
     } else {
-      cams.forEach(c => nextIds.add(c.id));
+      this.addWithinLimit(nextIds, cams);
     }
     this.selectedCameraIds.set(nextIds);
+  }
+
+  /** Agrega en el orden mostrado hasta completar el máximo. */
+  private addWithinLimit(ids: Set<string>, cameras: Camera[]): void {
+    let room = this.remainingSelections();
+    for (const camera of cameras) {
+      if (room <= 0) break;
+      if (!ids.has(camera.id)) {
+        ids.add(camera.id);
+        room--;
+      }
+    }
   }
 
   onCancel(): void {

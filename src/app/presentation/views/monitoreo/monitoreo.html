@@ -411,7 +411,7 @@
      MODAL DE SELECCIÓN DE CÁMARAS (SHARED COMPONENT - DRY)
      ========================================================================= -->
 <app-camera-selection-modal [show]="showModal()" [cameras]="allCameras()" [hosts]="allHosts()"
-  [analytics]="analyticService.analytics()" [initialSelectedIds]="selectedCameraIds()" (close)="showModal.set(false)"
+  [analytics]="analyticService.analytics()" [initialSelectedIds]="selectedCameraIds()" [maxSelected]="maxMonitoringCameras" (close)="showModal.set(false)"
   (confirm)="onCameraSelectionConfirmed($event)">
 </app-camera-selection-modal>
 

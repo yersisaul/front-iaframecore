@@ -73,6 +73,10 @@ export interface OsVehiculoDto extends OsBaseDocDto {
   colores: OsColorDto[];
   reconocimiento: string;
   img_plate_crop_minio_object_name?: string;
+  marca?: string | null;
+  marca_confianza?: number | null;
+  modelo_vehiculo?: string | null;
+  modelo_vehiculo_confianza?: number | null;
 }
 
 export interface OsRostroDto extends OsBaseDocDto {

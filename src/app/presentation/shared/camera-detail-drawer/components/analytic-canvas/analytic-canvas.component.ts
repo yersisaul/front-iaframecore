@@ -80,11 +80,8 @@ import {
    - 'view': zonas de solo lectura (seleccionables) junto a las reglas de escena.
    ========================================================================= */
 
-/**
- * Bloqueo de la analítica sin captura de la cámara (solo lectura). Desactivado temporalmente a pedido del usuario
- * para poder trazar sin imágenes; para reactivarlo basta con ponerlo a `true`.
- */
-const ANALYTIC_LOCK_WITHOUT_CAPTURE = false;
+/** Bloqueo de la analítica sin captura de la cámara (solo lectura). */
+const ANALYTIC_LOCK_WITHOUT_CAPTURE = true;
 
 /** Resolución nativa por defecto de la captura mientras no se conoce la real. */
 const DEFAULT_NATURAL_WIDTH = 1920;
@@ -529,7 +526,7 @@ export class AnalyticCanvasComponent implements SceneZonesCanvasController, OnCh
   readonly isSpeedQuad = computed(() => this.currentGeometryType() === 'speed_quad');
   readonly isLine = computed(() => this.currentGeometryType() === 'line');
 
-  /** Analítica en solo lectura sin captura (hoy desactivado: ver ANALYTIC_LOCK_WITHOUT_CAPTURE). */
+  /** Analítica en solo lectura sin captura (ver ANALYTIC_LOCK_WITHOUT_CAPTURE). */
   readonly isCanvasLocked = computed<boolean>(
     () => ANALYTIC_LOCK_WITHOUT_CAPTURE && this.isAnalytic() && (!this.effectiveImageUrl() || this.imageFailed())
   );

@@ -1,7 +1,8 @@
 import { SessionStore } from './session-store.service';
+import { LoggerService } from './logger.service';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { WebsocketService } from './websocket.service';
 import { WebsocketConnectionService } from './websocket-connection.service';
@@ -16,7 +17,9 @@ import { UserService } from './user.service';
 import { HostService } from './host.service';
 import { PermissionsService } from './permissions.service';
 import { SceneRuleService } from './scene-rule.service';
-import { IMetadataRepository } from '../domain/repositories/metadata.repository';
+import { IMetadataRepository, MetadataSearchError } from '../domain/repositories/metadata.repository';
+import { JUST_INDEXED_RETRY_MS } from '../domain/use-cases/get-metadata-by-id.use-case';
+import { provideMetadataPorts } from '../../data/repositories/opensearch.repository';
 import { IEventRepository } from '../domain/repositories/event.repository';
 import { IUserRepository } from '../domain/repositories/user.repository';
 import { IScheduleRepository } from '../domain/repositories/schedule.repository';
@@ -64,8 +67,10 @@ describe('WebsocketService Handlers', () => {
       pageSize: vi.fn().mockReturnValue(24),
       markAsNew: vi.fn(),
       incrementIndexCount: vi.fn(),
-      filters: vi.fn().mockReturnValue({ imageSearchUrl: null, imageEmbedding: null }),
+      hasRecordId: vi.fn().mockReturnValue(false),
+      filters: vi.fn().mockReturnValue({ imageSearchUrl: null, imageFile: null }),
       isViewActive: vi.fn().mockReturnValue(true),
+      matchesActiveFilters: vi.fn().mockReturnValue(true),
       addNewRecord: vi.fn()
     };
 
@@ -255,6 +260,7 @@ describe('WebsocketService Handlers', () => {
         { provide: PermissionsService, useValue: permissionsServiceSpy },
         { provide: SceneRuleService, useValue: sceneRuleServiceSpy },
         { provide: IMetadataRepository, useValue: metadataRepoSpy },
+        ...provideMetadataPorts(),
         { provide: IEventRepository, useValue: eventRepoSpy },
         { provide: IUserRepository, useValue: userRepoSpy },
         { provide: IScheduleRepository, useValue: scheduleRepoSpy },
@@ -291,6 +297,19 @@ describe('WebsocketService Handlers', () => {
     expect(metadataRepoSpy.getById).toHaveBeenCalledWith('personas', 'm123');
   });
 
+  it('should discard "nuevo_metadato" whose indice is a physical index and warn once per value', () => {
+    const warn = vi.spyOn(TestBed.inject(LoggerService), 'warn').mockImplementation(() => {});
+    const payload = { action: 'nuevo_metadato', body: { indice: 'personas-000001', doc_id: 'm123' } };
+
+    (service as any).handleMessage(payload);
+    (service as any).handleMessage({ ...payload, body: { ...payload.body, doc_id: 'm124' } });
+
+    expect(metadataServiceSpy.incrementIndexCount).not.toHaveBeenCalled();
+    expect(metadataRepoSpy.getById).not.toHaveBeenCalled();
+    const warnings = warn.mock.calls.filter(args => String(args[0]).includes('personas-000001'));
+    expect(warnings.length).toBe(1);
+  });
+
   it('should increment metadata count but NOT fetch details if index is inactive', () => {
     metadataServiceSpy.activeIndex.mockReturnValue('vehiculos');
     
@@ -303,6 +322,37 @@ describe('WebsocketService Handlers', () => {
 
     expect(metadataServiceSpy.incrementIndexCount).toHaveBeenCalledWith('personas');
     expect(metadataRepoSpy.getById).not.toHaveBeenCalled();
+  });
+
+  it('should skip duplicate "nuevo_metadato" if doc_id is already loaded in the active index', () => {
+    metadataServiceSpy.hasRecordId.mockReturnValue(true);
+
+    (service as any).handleMessage({
+      action: 'nuevo_metadato',
+      body: { indice: 'personas', doc_id: 'm123' }
+    });
+
+    expect(metadataServiceSpy.incrementIndexCount).not.toHaveBeenCalled();
+    expect(metadataRepoSpy.getById).not.toHaveBeenCalled();
+  });
+
+  it('should retry getById once after not_found on "nuevo_metadato" (OpenSearch refresh lag)', () => {
+    metadataRepoSpy.getById
+      .mockReturnValueOnce(throwError(() => new MetadataSearchError('not_found', 'not ready')))
+      .mockReturnValueOnce(of({ id: 'm-retry', camara: 'Cam 1' }));
+
+    (service as any).handleMessage({
+      action: 'nuevo_metadato',
+      body: { indice: 'personas', doc_id: 'm-retry' }
+    });
+
+    expect(metadataRepoSpy.getById).toHaveBeenCalledTimes(1);
+    expect(metadataServiceSpy.addNewRecord).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(JUST_INDEXED_RETRY_MS);
+
+    expect(metadataRepoSpy.getById).toHaveBeenCalledTimes(2);
+    expect(metadataServiceSpy.addNewRecord).toHaveBeenCalledWith({ id: 'm-retry', camara: 'Cam 1' });
   });
 
   it('should process "nuevo_evento" and request detailed event from repository', () => {
@@ -605,9 +655,9 @@ describe('WebsocketService Handlers', () => {
     expect(listServiceSpy.deleteSubjectLocal).toHaveBeenCalledWith('det-222');
   });
 
-  it('should ignore "nuevo_metadato" document fetch if KNN search is active', () => {
+  it('should ignore "nuevo_metadato" document fetch if an image search is active', () => {
     metadataServiceSpy.activeIndex.mockReturnValue('personas');
-    metadataServiceSpy.filters.mockReturnValue({ imageSearchUrl: 'some-image-url', imageEmbedding: null });
+    metadataServiceSpy.filters.mockReturnValue({ imageSearchUrl: 'some-image-url', imageFile: null });
     
     const payload = {
       action: 'nuevo_metadato',
@@ -621,8 +671,16 @@ describe('WebsocketService Handlers', () => {
   });
 
   it('should process "user_updated" and sync permissions if user matches', () => {
-    TestBed.inject(SessionStore).start('token', { id: 'u111', email: 'admin@test.com', roleId: 'role-old' } as any);
-    const mockUpdatedUser = { id: 'u111', email: 'admin@test.com', roleId: 'role-new' };
+    const sessionStore = TestBed.inject(SessionStore);
+    sessionStore.start('token', { id: 'u111', email: 'admin@test.com', roleId: 'role-old' } as any);
+    const mockUpdatedUser = {
+      id: 'u111',
+      email: 'admin@test.com',
+      name: 'Admin Nuevo',
+      firstName: 'Admin',
+      lastName: 'Nuevo',
+      roleId: 'role-new'
+    };
     userRepoSpy.getAll.mockReturnValue(of([mockUpdatedUser]));
 
     const payload = {
@@ -635,6 +693,8 @@ describe('WebsocketService Handlers', () => {
     expect(userRepoSpy.getAll).toHaveBeenCalled();
     expect(userServiceSpy.users.set).toHaveBeenCalledWith([mockUpdatedUser]);
     expect(userServiceSpy.markAsUpdated).toHaveBeenCalledWith('u111');
+    expect(sessionStore.user()?.firstName).toBe('Admin');
+    expect(sessionStore.user()?.lastName).toBe('Nuevo');
     expect(permissionsServiceSpy.loadUserPermissions).toHaveBeenCalledWith('role-new');
   });
 

@@ -477,9 +477,9 @@
               <!-- Botón Agregar / Quitar de Monitoreo (PiP) -->
               @let isMonitoredCard = isCameraInMonitoring(camera.id);
               <button type="button" class="btn-card-monitor flex-shrink-0" [class.is-active]="isMonitoredCard"
-                [title]="isMonitoredCard ? 'En monitoreo (PiP) · Clic para quitar' : 'Agregar al monitoreo (PiP)'"
+                [title]="isMonitoredCard ? 'En monitoreo (PiP) · Clic para quitar' : (canAddToMonitoring() ? 'Agregar al monitoreo (PiP)' : 'Límite de ' + maxMonitoringCameras + ' cámaras en monitoreo')"
                 [attr.aria-label]="isMonitoredCard ? 'Quitar cámara de monitoreo' : 'Agregar cámara a monitoreo'"
-                [attr.aria-pressed]="isMonitoredCard"
+                [attr.aria-pressed]="isMonitoredCard" [disabled]="!isMonitoredCard && !canAddToMonitoring()"
                 (click)="toggleCameraMonitoring(camera, $event)">
                 <span class="icon-svg icon-eye"></span>
               </button>
@@ -871,9 +871,9 @@
                   <button type="button"
                     class="btn-cell-action btn-cell-monitor d-inline-flex align-items-center justify-content-center"
                     [class.is-active]="isMonitoredDecoder"
-                    [title]="isMonitoredDecoder ? 'En monitoreo (PiP) · Clic para quitar' : 'Agregar al monitoreo (PiP)'"
+                    [title]="isMonitoredDecoder ? 'En monitoreo (PiP) · Clic para quitar' : (canAddToMonitoring() ? 'Agregar al monitoreo (PiP)' : 'Límite de ' + maxMonitoringCameras + ' cámaras en monitoreo')"
                     [attr.aria-label]="isMonitoredDecoder ? 'Quitar cámara de monitoreo' : 'Agregar cámara a monitoreo'"
-                    [attr.aria-pressed]="isMonitoredDecoder"
+                    [attr.aria-pressed]="isMonitoredDecoder" [disabled]="!isMonitoredDecoder && !canAddToMonitoring()"
                     (click)="toggleCameraMonitoring(camera, $event)">
                     <span class="icon-svg icon-eye"></span>
                   </button>
@@ -924,9 +924,9 @@
                   <button type="button"
                     class="btn-cell-action btn-cell-monitor d-inline-flex align-items-center justify-content-center"
                     [class.is-active]="isMonitoredStream"
-                    [title]="isMonitoredStream ? 'En monitoreo (PiP) · Clic para quitar' : 'Agregar al monitoreo (PiP)'"
+                    [title]="isMonitoredStream ? 'En monitoreo (PiP) · Clic para quitar' : (canAddToMonitoring() ? 'Agregar al monitoreo (PiP)' : 'Límite de ' + maxMonitoringCameras + ' cámaras en monitoreo')"
                     [attr.aria-label]="isMonitoredStream ? 'Quitar cámara de monitoreo' : 'Agregar cámara a monitoreo'"
-                    [attr.aria-pressed]="isMonitoredStream"
+                    [attr.aria-pressed]="isMonitoredStream" [disabled]="!isMonitoredStream && !canAddToMonitoring()"
                     (click)="toggleCameraMonitoring(camera, $event)">
                     <span class="icon-svg icon-eye"></span>
                   </button>
@@ -960,9 +960,9 @@
                   <button type="button"
                     class="btn-cell-action btn-cell-monitor d-inline-flex align-items-center justify-content-center"
                     [class.is-active]="isMonitoredAddCol"
-                    [title]="isMonitoredAddCol ? 'En monitoreo (PiP) · Clic para quitar' : 'Agregar al monitoreo (PiP)'"
+                    [title]="isMonitoredAddCol ? 'En monitoreo (PiP) · Clic para quitar' : (canAddToMonitoring() ? 'Agregar al monitoreo (PiP)' : 'Límite de ' + maxMonitoringCameras + ' cámaras en monitoreo')"
                     [attr.aria-label]="isMonitoredAddCol ? 'Quitar cámara de monitoreo' : 'Agregar cámara a monitoreo'"
-                    [attr.aria-pressed]="isMonitoredAddCol"
+                    [attr.aria-pressed]="isMonitoredAddCol" [disabled]="!isMonitoredAddCol && !canAddToMonitoring()"
                     (click)="toggleCameraMonitoring(camera, $event)">
                     <span class="icon-svg icon-eye"></span>
                   </button>
