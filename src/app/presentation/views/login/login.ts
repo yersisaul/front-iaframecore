@@ -1,22 +1,27 @@
-import { Component, signal, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, signal, inject, viewChild } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { AuthTransitionService, TransitionTransformParams } from '../../../core/services/auth-transition.service';
+import { PermissionsService } from '../../../core/services/permissions.service';
 import { LoginRequestDTO } from '../../../data/repositories/dtos/login-request.dto';
 import { AppEnvironment } from '../../../core/config/app-environment';
+import { AzorLogoComponent } from '../../shared/azor-logo/azor-logo.component';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, AzorLogoComponent],
   templateUrl: './login.html',
   styleUrl: './login.css',
 })
-export class Login {
+export class Login implements OnInit {
   private fb = inject(FormBuilder);
   private authService = inject(AuthService);
+  private permissionsService = inject(PermissionsService);
   private router = inject(Router);
   private authTransitionService = inject(AuthTransitionService);
+  private destroyRef = inject(DestroyRef);
+  private readonly azorLogo = viewChild(AzorLogoComponent);
 
   readonly appVersion = AppEnvironment.version;
 
@@ -33,6 +38,10 @@ export class Login {
       email: ['', [Validators.required, Validators.email]],
       password: ['', [Validators.required, Validators.minLength(6)]]
     });
+  }
+
+  ngOnInit(): void {
+    this.schedulePostLoginPreload();
   }
 
   togglePasswordVisibility(): void {
@@ -54,40 +63,29 @@ export class Login {
       next: () => {
         this.isLoading.set(false);
 
-        // Capturar la posición y tamaño exactos del logo del encabezado del login
-        const logoEl = document.querySelector('.login-brand-logo') as SVGElement | null;
-        const rect = logoEl?.getBoundingClientRect();
+        const params = this.computeTransitionTransform();
+        const targetRoute = this.permissionsService.getDefaultRedirectRoute();
 
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const fullSize = Math.min(vw, vh);
-
-        const targetWidth = (rect && rect.width > 0) ? rect.width : 92;
-        const targetHeight = (rect && rect.height > 0) ? rect.height : 92;
-        const targetTop = (rect && rect.top > 0) ? rect.top : vh * 0.28;
-
-        const scale0 = targetWidth / fullSize;
-
-        // El logo siempre está perfectamente centrado en el eje horizontal (dx = 0)
-        // Calculamos únicamente el desplazamiento vertical para coincidir con la posición del ojo
-        const fullEyeY = (vh - fullSize) / 2 + fullSize * (192.5 / 1025);
-        const targetEyeY = targetTop + targetHeight * (192.5 / 1025);
-        const deltaY = targetEyeY - fullEyeY;
-
-        const params: TransitionTransformParams = {
-          dx: 0, // Fijo en 0 para evitar cualquier salto lateral hacia el sidebar
-          dy: deltaY,
-          s0: scale0
-        };
-
-        // Activar estado de transición para pausar animaciones de fondo y ocultar logo/formulario
+        // Activar estado de transición y mantener el backdrop opaco hasta que el destino haya pintado
         this.isTransitioning.set(true);
+        this.authTransitionService.startEyeZoomTransition(params);
 
-        // Iniciar la máscara de transición fluida y opaca
-        this.authTransitionService.startEyeZoomTransition(params, 1800);
-        setTimeout(() => {
-          this.router.navigate(['/dashboard']);
-        }, 100);
+        this.router.navigateByUrl(targetRoute).then(
+          (navigated) => {
+            if (!navigated) {
+              this.isTransitioning.set(false);
+              this.authTransitionService.cancelTransition();
+              return;
+            }
+            this.waitForNextPaint(() => {
+              this.authTransitionService.notifyDestinationReady();
+            });
+          },
+          () => {
+            this.isTransitioning.set(false);
+            this.authTransitionService.cancelTransition();
+          }
+        );
       },
       error: (err) => {
         this.isLoading.set(false);
@@ -98,5 +96,68 @@ export class Login {
         }
       }
     });
+  }
+
+  private computeTransitionTransform(): TransitionTransformParams {
+    const logoCmp = this.azorLogo();
+    logoCmp?.resetToNeutral();
+    const rect =
+      logoCmp?.getSvgBoundingRect() ??
+      (document.querySelector('.login-brand-logo') as Element | null)?.getBoundingClientRect();
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const fullSize = Math.min(vw, vh);
+
+    const targetWidth = (rect && rect.width > 0) ? rect.width : 92;
+    const targetHeight = (rect && rect.height > 0) ? rect.height : 92;
+    const targetTop = (rect && rect.top > 0) ? rect.top : vh * 0.28;
+
+    const scale0 = targetWidth / fullSize;
+    const fullEyeY = (vh - fullSize) / 2 + fullSize * (192.5 / 1025);
+    const targetEyeY = targetTop + targetHeight * (192.5 / 1025);
+
+    return {
+      dx: 0,
+      dy: targetEyeY - fullEyeY,
+      s0: scale0
+    };
+  }
+
+  private waitForNextPaint(cb: () => void): void {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(cb);
+      });
+    } else {
+      setTimeout(cb, 0);
+    }
+  }
+
+  /**
+   * Precarga en segundo plano los chunks lazy del shell del dashboard y nodos mientras el usuario
+   * ingresa sus credenciales, evitando latencia de descarga en caché fría tras el login.
+   */
+  private schedulePostLoginPreload(): void {
+    if (typeof window === 'undefined') return;
+
+    const runPreload = () => {
+      void import('../../layouts/dashboard-layout/dashboard-layout').catch(() => {});
+      void import('../nodos/nodos').catch(() => {});
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(runPreload, { timeout: 1500 });
+      this.destroyRef.onDestroy(() => {
+        if (typeof window.cancelIdleCallback === 'function') {
+          window.cancelIdleCallback(idleId);
+        }
+      });
+    } else {
+      const timerId = setTimeout(runPreload, 600);
+      this.destroyRef.onDestroy(() => {
+        clearTimeout(timerId);
+      });
+    }
   }
 }

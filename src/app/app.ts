@@ -1,4 +1,4 @@
-import { Component, signal, inject, effect, ElementRef, viewChild } from '@angular/core';
+import { Component, signal, inject, effect, untracked, ElementRef, viewChild } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { WebsocketService } from './core/services/websocket.service';
 import { AuthTransitionService } from './core/services/auth-transition.service';
@@ -44,7 +44,7 @@ export class App {
   constructor() {
     effect(() => {
       if (this.authTransitionService.isZoomTransitioning()) {
-        this.runNativeVectorZoom();
+        untracked(() => this.runNativeVectorZoom());
       } else {
         if (this.animFrameId !== null) {
           cancelAnimationFrame(this.animFrameId);
@@ -66,8 +66,9 @@ export class App {
   }
 
   /**
-   * Motor de renderizado vectorial continuo con Canvas2D y aceleración por GPU.
-   * Apertura concéntrica del ojo de Azor ultra-fluida con el fondo real del login como máscara.
+   * Motor de renderizado vectorial continuo en 2 fases con Canvas2D y aceleración por GPU:
+   * 1) `holding`: enfoca el Azor manteniendo el backdrop opaco mientras el destino carga/pinta.
+   * 2) `revealing`: abre el ojo desde la escala actual revelando el panel ya montado.
    */
   private runNativeVectorZoom(): void {
     if (this.animFrameId !== null) {
@@ -77,6 +78,8 @@ export class App {
 
     const backdropEl = this.loginBackdrop()?.nativeElement;
     if (backdropEl) {
+      backdropEl.style.maskImage = '';
+      backdropEl.style.webkitMaskImage = '';
       backdropEl.style.opacity = '1';
     }
 
@@ -100,72 +103,112 @@ export class App {
     canvas.width = vw * dpr;
     canvas.height = vh * dpr;
 
-    const duration = this.authTransitionService.transitionDurationMs();
-    const startTime = performance.now();
+    const minHoldMs = Math.max(1, this.authTransitionService.minHoldMs());
+    const revealDurationMs = Math.max(100, this.authTransitionService.revealDurationMs());
+    const holdStartedAt = performance.now();
 
     const params = this.authTransitionService.transformParams();
     const startDy = params.dy || 0;
     const startScale = params.s0 || (92 / Math.min(vw, vh));
+    const holdScale = Math.max(startScale * 3.2, 0.34);
     const targetScale = 90;
 
     const fullSize = Math.min(vw, vh);
     const eyeSvgX = 512.5;
     const eyeSvgY = 192.5;
 
-    // Curva de progresión cinemática: easeInOutCubic para arranque inmediato y frenado suave
-    const easeProgress = (t: number): number => {
-      return t < 0.5
-        ? 4 * t * t * t
-        : 1 - Math.pow(-2 * t + 2, 3) / 2;
-    };
+    const easeOutCubic = (t: number): number => 1 - Math.pow(1 - t, 3);
+    const easeInOutCubic = (t: number): number =>
+      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+    let revealStartedAt: number | null = null;
+    let revealStartScale = holdScale;
+    let revealStartDy = 0;
+    let lastScale = startScale;
+    let lastDy = startDy;
 
     const render = (currentTime: number) => {
-      const elapsed = currentTime - startTime;
-      const rawProgress = Math.min(elapsed / duration, 1);
-      const eased = easeProgress(rawProgress);
-
-      const curDy = startDy * (1 - eased);
-      const curScale = startScale + (targetScale - startScale) * eased;
-
-      // ─────────────────────────────────────────────────────────────
-      // JERARQUÍA DE DESVANECIMIENTO:
-      // 1. El fondo del login desaparece PRIMERO (entre 35% y 65% del tiempo)
-      // 2. El logo del Azor permanece visible y desaparece DESPUÉS (entre 70% y 95%)
-      // ─────────────────────────────────────────────────────────────
-      let backdropOpacity = 1;
-      if (rawProgress > 0.35) {
-        backdropOpacity = Math.max(0, Math.cos((rawProgress - 0.35) / 0.30 * Math.PI / 2));
+      const phase = this.authTransitionService.phase();
+      if (phase === 'idle') {
+        this.animFrameId = null;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return;
       }
 
+      let curDy = 0;
+      let curScale = holdScale;
+      let backdropOpacity = 1;
       let azorOpacity = 1;
-      if (rawProgress > 0.70) {
-        azorOpacity = Math.max(0, Math.cos((rawProgress - 0.70) / 0.25 * Math.PI / 2));
+      let revealProgress = 0;
+      let revealEased = 0;
+
+      if (phase === 'holding') {
+        const holdElapsed = Math.max(0, currentTime - holdStartedAt);
+        if (holdElapsed <= minHoldMs) {
+          const focusEased = easeOutCubic(Math.min(holdElapsed / minHoldMs, 1));
+          curDy = startDy * (1 - focusEased);
+          curScale = startScale + (holdScale - startScale) * focusEased;
+        } else {
+          // Respiración sutil mientras termina de cargar/pintar el panel en caché fría
+          const pulseElapsed = holdElapsed - minHoldMs;
+          curDy = 0;
+          curScale = holdScale * (1 + 0.035 * Math.sin(pulseElapsed * 0.0045));
+        }
+        lastScale = curScale;
+        lastDy = curDy;
+      } else {
+        if (revealStartedAt === null) {
+          revealStartedAt = currentTime;
+          revealStartScale = lastScale;
+          revealStartDy = lastDy;
+        }
+        revealProgress = Math.min(Math.max(0, (currentTime - revealStartedAt) / revealDurationMs), 1);
+        revealEased = easeInOutCubic(revealProgress);
+
+        curDy = revealStartDy * (1 - revealEased);
+        curScale = revealStartScale + (targetScale - revealStartScale) * revealEased;
+
+        // 1. El fondo del login desaparece PRIMERO (entre 35% y 65% de la apertura)
+        if (revealProgress > 0.35) {
+          backdropOpacity = Math.max(0, Math.cos((revealProgress - 0.35) / 0.30 * Math.PI / 2));
+        }
+
+        // 2. El logo del Azor permanece visible y desaparece DESPUÉS (entre 70% y 95%)
+        if (revealProgress > 0.70) {
+          azorOpacity = Math.max(0, Math.cos((revealProgress - 0.70) / 0.25 * Math.PI / 2));
+        }
       }
 
       // Posición concéntrica del ojo: siempre centrado horizontalmente en el viewport
       const screenEyeX = vw / 2;
       const screenEyeY = (vh - fullSize) / 2 + fullSize * (eyeSvgY / 1025) + curDy;
 
-      // 1. Apertura concéntrica del ojo sobre el fondo idéntico del login (se desvanece antes)
+      // Máscara del ojo: opaca durante 'holding', apertura radial progresiva en 'revealing'
       const backdrop = this.loginBackdrop()?.nativeElement;
       if (backdrop) {
-        const baseRx = 72;
-        const baseRy = 40;
+        if (phase === 'holding') {
+          backdrop.style.maskImage = '';
+          backdrop.style.webkitMaskImage = '';
+          backdrop.style.opacity = '1';
+        } else {
+          const baseRx = 72;
+          const baseRy = 40;
 
-        const expansionMultiplier = 1 + eased * 1.5;
-        const rx = Math.max(0, baseRx * curScale * expansionMultiplier);
+          const expansionMultiplier = 1 + revealEased * 1.5;
+          const rx = Math.max(0, baseRx * curScale * expansionMultiplier);
 
-        const morphProgress = Math.min(eased * 1.8, 1);
-        const morphRy = baseRy + (baseRx - baseRy) * morphProgress;
-        const ry = Math.max(0, morphRy * curScale * expansionMultiplier);
+          const morphProgress = Math.min(revealEased * 1.8, 1);
+          const morphRy = baseRy + (baseRx - baseRy) * morphProgress;
+          const ry = Math.max(0, morphRy * curScale * expansionMultiplier);
 
-        const maskVal = `radial-gradient(ellipse ${rx}px ${ry}px at ${screenEyeX}px ${screenEyeY}px, transparent 0%, transparent 60%, rgba(0, 0, 0, 0.4) 85%, black 100%)`;
-        backdrop.style.maskImage = maskVal;
-        backdrop.style.webkitMaskImage = maskVal;
-        backdrop.style.opacity = String(backdropOpacity);
+          const maskVal = `radial-gradient(ellipse ${rx}px ${ry}px at ${screenEyeX}px ${screenEyeY}px, transparent 0%, transparent 60%, rgba(0, 0, 0, 0.4) 85%, black 100%)`;
+          backdrop.style.maskImage = maskVal;
+          backdrop.style.webkitMaskImage = maskVal;
+          backdrop.style.opacity = String(backdropOpacity);
+        }
       }
 
-      // 2. Renderizado vectorial en Canvas del Azor (permanece más tiempo y se desvanece al final)
+      // Renderizado vectorial en Canvas del Azor
       ctx.save();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.scale(dpr, dpr);
@@ -175,29 +218,27 @@ export class App {
       ctx.scale(curScale, curScale);
       ctx.translate(-eyeSvgX, -eyeSvgY);
 
-      // Alas azul azor
       ctx.fillStyle = '#5b78a7';
       ctx.fill(paths.wing);
 
-      // Cabeza y cresta con recorte natural del ojo
       ctx.fillStyle = '#f8fafc';
       ctx.fill(paths.head, 'evenodd');
 
-      // Cuerpo inferior
       ctx.fillStyle = '#f8fafc';
       ctx.fill(paths.body, 'evenodd');
 
       ctx.restore();
 
-      if (rawProgress < 1 && this.authTransitionService.isZoomTransitioning()) {
+      if (phase === 'holding' || revealProgress < 1) {
         this.animFrameId = requestAnimationFrame(render);
       } else {
         this.animFrameId = null;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+        this.authTransitionService.completeTransition();
       }
     };
 
     // Pintar fotograma 0 de inmediato
-    render(performance.now());
+    render(holdStartedAt);
   }
 }

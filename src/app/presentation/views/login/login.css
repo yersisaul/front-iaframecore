@@ -30,7 +30,7 @@
 .bg-ambient-layer {
   position: absolute;
   inset: 0;
-  background: 
+  background:
     radial-gradient(circle at 50% 50%, rgba(15, 23, 42, 0.8) 0%, #030712 100%),
     radial-gradient(circle at 20% 20%, rgba(30, 58, 138, 0.25) 0%, transparent 50%),
     radial-gradient(circle at 80% 80%, rgba(6, 182, 212, 0.15) 0%, transparent 50%);
@@ -76,16 +76,24 @@
 }
 
 @keyframes floatOrb {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(30px, 20px) scale(1.08); }
-  100% { transform: translate(-25px, 35px) scale(0.95); }
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate(30px, 20px) scale(1.08);
+  }
+
+  100% {
+    transform: translate(-25px, 35px) scale(0.95);
+  }
 }
 
 /* ── 2. Cuadrícula Cibernética con Máscara Radial ──────────── */
 .bg-cyber-grid {
   position: absolute;
   inset: 0;
-  background-image: 
+  background-image:
     linear-gradient(rgba(56, 189, 248, 0.035) 1px, transparent 1px),
     linear-gradient(90deg, rgba(56, 189, 248, 0.035) 1px, transparent 1px);
   background-size: 48px 48px;
@@ -139,13 +147,23 @@
 }
 
 @keyframes radarRotate {
-  from { transform: translate(-50%, -50%) rotate(0deg); }
-  to { transform: translate(-50%, -50%) rotate(360deg); }
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
 }
 
 @keyframes radarRotateReverse {
-  from { transform: translate(-50%, -50%) rotate(360deg); }
-  to { transform: translate(-50%, -50%) rotate(0deg); }
+  from {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+
+  to {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
 }
 
 /* Línea de Barrido Radar (Sweep Beam) */
@@ -162,8 +180,13 @@
 }
 
 @keyframes radarBeamSpin {
-  from { transform: translate(-50%, -50%) rotate(0deg); }
-  to { transform: translate(-50%, -50%) rotate(360deg); }
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
 }
 
 /* Ejes de Mira Telescópica */
@@ -241,36 +264,100 @@
   left: 36px;
   animation: cornerLockTL 0.52s cubic-bezier(0.16, 1, 0.3, 1) 0.10s backwards;
 }
-.corner-top-left .line-h { top: 0; left: 0; width: 36px; height: 1.5px; }
-.corner-top-left .line-v { top: 0; left: 0; width: 1.5px; height: 36px; }
-.corner-top-left .corner-tag { top: 8px; left: 8px; }
+
+.corner-top-left .line-h {
+  top: 0;
+  left: 0;
+  width: 36px;
+  height: 1.5px;
+}
+
+.corner-top-left .line-v {
+  top: 0;
+  left: 0;
+  width: 1.5px;
+  height: 36px;
+}
+
+.corner-top-left .corner-tag {
+  top: 8px;
+  left: 8px;
+}
 
 .corner-top-right {
   top: 32px;
   right: 36px;
   animation: cornerLockTR 0.52s cubic-bezier(0.16, 1, 0.3, 1) 0.14s backwards;
 }
-.corner-top-right .line-h { top: 0; right: 0; width: 36px; height: 1.5px; }
-.corner-top-right .line-v { top: 0; right: 0; width: 1.5px; height: 36px; }
-.corner-top-right .corner-tag { top: 8px; right: 8px; }
+
+.corner-top-right .line-h {
+  top: 0;
+  right: 0;
+  width: 36px;
+  height: 1.5px;
+}
+
+.corner-top-right .line-v {
+  top: 0;
+  right: 0;
+  width: 1.5px;
+  height: 36px;
+}
+
+.corner-top-right .corner-tag {
+  top: 8px;
+  right: 8px;
+}
 
 .corner-bottom-left {
   bottom: 32px;
   left: 36px;
   animation: cornerLockBL 0.52s cubic-bezier(0.16, 1, 0.3, 1) 0.18s backwards;
 }
-.corner-bottom-left .line-h { bottom: 0; left: 0; width: 36px; height: 1.5px; }
-.corner-bottom-left .line-v { bottom: 0; left: 0; width: 1.5px; height: 36px; }
-.corner-bottom-left .corner-tag { bottom: 8px; left: 8px; }
+
+.corner-bottom-left .line-h {
+  bottom: 0;
+  left: 0;
+  width: 36px;
+  height: 1.5px;
+}
+
+.corner-bottom-left .line-v {
+  bottom: 0;
+  left: 0;
+  width: 1.5px;
+  height: 36px;
+}
+
+.corner-bottom-left .corner-tag {
+  bottom: 8px;
+  left: 8px;
+}
 
 .corner-bottom-right {
   bottom: 32px;
   right: 36px;
   animation: cornerLockBR 0.52s cubic-bezier(0.16, 1, 0.3, 1) 0.22s backwards;
 }
-.corner-bottom-right .line-h { bottom: 0; right: 0; width: 36px; height: 1.5px; }
-.corner-bottom-right .line-v { bottom: 0; right: 0; width: 1.5px; height: 36px; }
-.corner-bottom-right .corner-tag { bottom: 8px; right: 8px; }
+
+.corner-bottom-right .line-h {
+  bottom: 0;
+  right: 0;
+  width: 36px;
+  height: 1.5px;
+}
+
+.corner-bottom-right .line-v {
+  bottom: 0;
+  right: 0;
+  width: 1.5px;
+  height: 36px;
+}
+
+.corner-bottom-right .corner-tag {
+  bottom: 8px;
+  right: 8px;
+}
 
 /* Nodos Tácticos Flotantes */
 .hud-tactical-node {
@@ -301,24 +388,44 @@
   left: 12%;
   animation: nodeAppear 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.74s backwards;
 }
+
 .node-2 {
   bottom: 25%;
   left: 16%;
   animation: nodeAppear 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.82s backwards;
 }
+
 .node-3 {
   top: 28%;
   right: 12%;
   animation: nodeAppear 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.90s backwards;
 }
 
-.node-1 .node-pulse { animation-delay: 1.16s; }
-.node-2 .node-pulse { animation-delay: 1.45s; }
-.node-3 .node-pulse { animation-delay: 1.75s; }
+.node-1 .node-pulse {
+  animation-delay: 1.16s;
+}
+
+.node-2 .node-pulse {
+  animation-delay: 1.45s;
+}
+
+.node-3 .node-pulse {
+  animation-delay: 1.75s;
+}
 
 @keyframes nodeBlink {
-  0%, 100% { opacity: 0.3; transform: scale(0.9); }
-  50% { opacity: 1; transform: scale(1.2); box-shadow: 0 0 14px #06b6d4; }
+
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.9);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+    box-shadow: 0 0 14px #06b6d4;
+  }
 }
 
 /* ── 4. Contenedor de Acceso Táctico Directo (Sin Caja/Bordes) ─ */
@@ -344,25 +451,7 @@
   z-index: 2;
   overflow: visible;
   filter: drop-shadow(0 4px 16px rgba(56, 189, 248, 0.45));
-  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), filter 0.4s ease;
-  animation: logoOpticalLock 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.18s backwards;
-}
-
-.logo-part {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.logo-part-head {
-  animation: logoPartFromTop 0.46s cubic-bezier(0.16, 1, 0.3, 1) 0.20s backwards;
-}
-
-.logo-part-feather {
-  animation: logoPartFromSide 0.46s cubic-bezier(0.16, 1, 0.3, 1) 0.26s backwards;
-}
-
-.logo-part-wing {
-  animation: logoPartFromBottom 0.46s cubic-bezier(0.16, 1, 0.3, 1) 0.32s backwards;
+  transition: filter 0.4s ease;
 }
 
 .logo-aura-glow {
@@ -381,15 +470,34 @@
 }
 
 @keyframes auraIgnite {
-  0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0; }
-  55% { transform: translate(-50%, -50%) scale(1.28); opacity: 1; }
-  100% { transform: translate(-50%, -50%) scale(0.85); opacity: 0.6; }
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0;
+  }
+
+  55% {
+    transform: translate(-50%, -50%) scale(1.28);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translate(-50%, -50%) scale(0.85);
+    opacity: 0.6;
+  }
 }
 
 @keyframes auraBreathe {
-  0% { transform: translate(-50%, -50%) scale(0.85); opacity: 0.6; }
-  100% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+  0% {
+    transform: translate(-50%, -50%) scale(0.85);
+    opacity: 0.6;
+  }
+
+  100% {
+    transform: translate(-50%, -50%) scale(1.15);
+    opacity: 1;
+  }
 }
+
 /* ── Transición activa: congelar fondo y ocultar UI ─────────── */
 .login-wrapper.transitioning {
   pointer-events: none;
@@ -410,7 +518,6 @@
 }
 
 .login-brand-logo:hover {
-  transform: translateY(-2px) scale(1.06);
   filter: drop-shadow(0 6px 22px rgba(56, 189, 248, 0.65));
 }
 
@@ -483,7 +590,7 @@
   color: #ffffff !important;
 }
 
-.premium-input-box:focus + .field-icon-prefix,
+.premium-input-box:focus+.field-icon-prefix,
 .premium-field-group:focus-within .field-icon-prefix {
   color: #38bdf8;
 }
@@ -537,8 +644,15 @@
 }
 
 @keyframes errorFadeIn {
-  from { opacity: 0; transform: translateY(-3px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Alarm & Error Alert Layout (Consola Táctica Ámbar) */
@@ -557,9 +671,21 @@
 }
 
 @keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  20%, 60% { transform: translateX(-5px); }
-  40%, 80% { transform: translateX(5px); }
+
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
 }
 
 .custom-alert-shake {
@@ -575,7 +701,7 @@
   color: #ffffff !important;
   background: linear-gradient(135deg, #2563eb 0%, #2563eb 60%, #0284c7 100%);
   border: 1px solid rgba(96, 165, 250, 0.4);
-  box-shadow: 
+  box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.28),
     0 4px 18px rgba(37, 99, 235, 0.35);
   cursor: pointer;
@@ -604,9 +730,9 @@
 .login-submit-btn:hover:not(:disabled) {
   background: linear-gradient(135deg, #3b82f6 0%, #2563eb 60%, #0ea5e9 100%);
   border-color: rgba(147, 197, 253, 0.6);
-  box-shadow: 
+  box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 8px 28px rgba(37, 99, 235, 0.55), 
+    0 8px 28px rgba(37, 99, 235, 0.55),
     0 0 20px rgba(6, 182, 212, 0.3);
   transform: translateY(-2px);
 }
@@ -617,7 +743,7 @@
 
 .login-submit-btn:active:not(:disabled) {
   transform: translateY(0) scale(0.985);
-  box-shadow: 
+  box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.15),
     0 2px 10px rgba(37, 99, 235, 0.3);
 }
@@ -638,8 +764,13 @@
 
 /* ── 7. Animaciones de Entrada ("Apertura Óptica Azor") & Utilidades ─ */
 @keyframes ambientFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes gridOpticalReveal {
@@ -647,6 +778,7 @@
     opacity: 0;
     transform: scale(1.04);
   }
+
   to {
     opacity: 1;
     transform: scale(1);
@@ -658,6 +790,7 @@
     opacity: 0;
     transform: translate(-50%, -50%) scale(0.68);
   }
+
   to {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
@@ -665,8 +798,13 @@
 }
 
 @keyframes beamFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes axisExpandX {
@@ -674,6 +812,7 @@
     opacity: 0;
     transform: scaleX(0);
   }
+
   to {
     opacity: 1;
     transform: scaleX(1);
@@ -685,6 +824,7 @@
     opacity: 0;
     transform: scaleY(0);
   }
+
   to {
     opacity: 1;
     transform: scaleY(1);
@@ -696,6 +836,7 @@
     opacity: 0;
     transform: translateX(28px) scale(0.94);
   }
+
   to {
     opacity: 1;
     transform: translateX(0) scale(1);
@@ -707,6 +848,7 @@
     opacity: 0;
     transform: translateX(-28px) scale(0.94);
   }
+
   to {
     opacity: 1;
     transform: translateX(0) scale(1);
@@ -714,68 +856,50 @@
 }
 
 @keyframes cornerLockTL {
-  from { opacity: 0; transform: translate(18px, 18px); }
-  to { opacity: 1; transform: translate(0, 0); }
+  from {
+    opacity: 0;
+    transform: translate(18px, 18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
 }
 
 @keyframes cornerLockTR {
-  from { opacity: 0; transform: translate(-18px, 18px); }
-  to { opacity: 1; transform: translate(0, 0); }
+  from {
+    opacity: 0;
+    transform: translate(-18px, 18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
 }
 
 @keyframes cornerLockBL {
-  from { opacity: 0; transform: translate(18px, -18px); }
-  to { opacity: 1; transform: translate(0, 0); }
+  from {
+    opacity: 0;
+    transform: translate(18px, -18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
 }
 
 @keyframes cornerLockBR {
-  from { opacity: 0; transform: translate(-18px, -18px); }
-  to { opacity: 1; transform: translate(0, 0); }
-}
-
-@keyframes logoOpticalLock {
   from {
     opacity: 0;
-    transform: scale(1.14);
-    filter: blur(6px) drop-shadow(0 0 28px rgba(56, 189, 248, 0.75));
+    transform: translate(-18px, -18px);
   }
-  to {
-    opacity: 1;
-    transform: scale(1);
-    filter: blur(0px) drop-shadow(0 4px 16px rgba(56, 189, 248, 0.45));
-  }
-}
 
-@keyframes logoPartFromTop {
-  from {
-    opacity: 0;
-    transform: translateY(-55px) scale(0.96);
-  }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes logoPartFromSide {
-  from {
-    opacity: 0;
-    transform: translate(-45px, 28px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translate(0, 0) scale(1);
-  }
-}
-
-@keyframes logoPartFromBottom {
-  from {
-    opacity: 0;
-    transform: translateY(55px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate(0, 0);
   }
 }
 
@@ -785,6 +909,7 @@
     letter-spacing: 0.20em;
     clip-path: inset(-4px 100% -4px 0);
   }
+
   to {
     opacity: 1;
     letter-spacing: 0.12em;
@@ -797,6 +922,7 @@
     opacity: 0;
     transform: translateY(10px);
   }
+
   to {
     opacity: 0.8;
     transform: translateY(0);
@@ -808,6 +934,7 @@
     opacity: 0;
     transform: translateY(14px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -815,8 +942,13 @@
 }
 
 @keyframes btnIntroSheen {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(100%); }
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(100%);
+  }
 }
 
 @keyframes nodeAppear {
@@ -824,6 +956,7 @@
     opacity: 0;
     transform: translateY(6px) scale(0.95);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -834,9 +967,17 @@
   animation: fieldRevealUp 0.48s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
-.field-step-1 { animation-delay: 0.46s; }
-.field-step-2 { animation-delay: 0.545s; }
-.field-step-3 { animation-delay: 0.63s; }
+.field-step-1 {
+  animation-delay: 0.46s;
+}
+
+.field-step-2 {
+  animation-delay: 0.545s;
+}
+
+.field-step-3 {
+  animation-delay: 0.63s;
+}
 
 .btn-spinner {
   width: 18px;
@@ -849,7 +990,9 @@
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ── 8. Ajustes Responsivos & Accesibilidad ─────────────────── */
@@ -857,12 +1000,15 @@
   .hud-corner-bracket {
     display: none;
   }
+
   .hud-tactical-node {
     display: none;
   }
+
   .login-direct-container {
     padding: 16px !important;
   }
+
   .radar-center-ring.ring-2,
   .radar-center-ring.ring-3 {
     display: none;
@@ -870,6 +1016,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .login-wrapper *,
   .login-wrapper *::before,
   .login-wrapper *::after {

@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { AuthService } from '../../../core/services/auth.service';
 import { AppEnvironment } from '../../../core/config/app-environment';
 import { SessionControl } from '../session-control/session-control';
+import { AzorLogoComponent } from '../azor-logo/azor-logo.component';
 import { SidebarService } from '../../../core/services/sidebar.service';
 import { MetadataService } from '../../../core/services/metadata.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
@@ -13,7 +14,7 @@ import { filter } from 'rxjs/operators';
 
 @Component({
   selector: 'app-sidebar',
-  imports: [CommonModule, RouterLink, RouterLinkActive, SessionControl],
+  imports: [CommonModule, RouterLink, RouterLinkActive, SessionControl, AzorLogoComponent],
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.css',
   host: {

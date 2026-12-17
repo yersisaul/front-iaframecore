@@ -1,0 +1,86 @@
+<div
+  #svgHost
+  class="azor-logo-host"
+  [class.is-interactive]="interactive()"
+  [style.width.px]="size()"
+  [style.height.px]="size()"
+>
+  <svg
+    #svgEl
+    class="azor-logo-svg"
+    viewBox="0 0 1025 1025"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    role="img"
+    [attr.aria-label]="ariaLabel()"
+  >
+    <defs>
+      <mask [attr.id]="uid + '-eye-mask'" maskUnits="userSpaceOnUse" x="0" y="0" width="1025" height="1025">
+        <rect x="0" y="0" width="1025" height="1025" fill="white" />
+        <g data-layer="ojo-parallax">
+          <g data-part="ojo-cutout">
+            <path [attr.d]="eyeCutoutPath" fill="black" />
+          </g>
+        </g>
+      </mask>
+
+      <linearGradient [attr.id]="uid + '-sheen-grad'" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+        <stop offset="50%" stop-color="#ffffff" stop-opacity="0.78" />
+        <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+      </linearGradient>
+
+      <mask [attr.id]="uid + '-sheen-mask'" maskUnits="userSpaceOnUse" x="0" y="0" width="1025" height="1025">
+        <path [attr.d]="headWithEyeCutoutPath" fill="white" fill-rule="evenodd" clip-rule="evenodd" />
+        <path [attr.d]="chestPath" fill="white" />
+        <path [attr.d]="feathersUnionPath" fill="white" fill-rule="evenodd" clip-rule="evenodd" />
+      </mask>
+    </defs>
+
+    <g data-layer="root-entrance">
+      <g data-part="plumas" data-layer="plumas-parallax">
+        @for (feather of feathers; track feather.id) {
+          <g [attr.data-part]="feather.id" data-layer="pluma-entrance">
+            <g data-layer="pluma-pose">
+              <g data-layer="pluma-idle">
+                <path [attr.d]="feather.path" fill="currentColor" />
+              </g>
+            </g>
+          </g>
+        }
+      </g>
+
+      <g data-part="pecho" data-layer="pecho-entrance">
+        <g data-layer="pecho-parallax">
+          <g data-layer="pecho-pose">
+            <path [attr.d]="chestPath" [attr.fill]="accentColor()" />
+          </g>
+        </g>
+      </g>
+
+      <g data-part="cabeza" data-layer="cabeza-entrance">
+        <g data-layer="cabeza-parallax">
+          <g data-layer="cabeza-pose">
+            <g data-layer="cabeza-idle">
+              <path [attr.d]="headOuterPath" fill="currentColor" [attr.mask]="'url(#' + uid + '-eye-mask)'" />
+            </g>
+          </g>
+        </g>
+      </g>
+
+      <g data-layer="sheen-wrap" [attr.mask]="'url(#' + uid + '-sheen-mask)'" pointer-events="none">
+        <g data-part="sheen-beam" opacity="0">
+          <rect
+            x="-360"
+            y="-260"
+            width="380"
+            height="1600"
+            [attr.fill]="'url(#' + uid + '-sheen-grad)'"
+            transform="rotate(24 512 512)"
+          />
+        </g>
+      </g>
+    </g>
+  </svg>
+</div>
+

@@ -2,7 +2,8 @@
   <!-- Cabecera del Sidebar con Marca -->
   <div class="sidebar-header d-flex align-items-center justify-content-center mb-4">
     <div class="logo-wrapper d-flex align-items-center justify-content-center">
-      <img src="logo.svg" alt="AZOR" class="brand-logo" />
+      <app-azor-logo class="brand-logo" [size]="36" accentColor="#4A6184" [interactive]="true" [animateEntrance]="false"
+        [enableIdle]="true" motionProfile="subtle" pointerTracking="global" />
       <div class="brand-text-block sidebar-label d-flex flex-column">
         <span class="brand-title brand-title-main fw-extrabold">AZOR</span>
         <div class="d-flex align-items-baseline gap-1">

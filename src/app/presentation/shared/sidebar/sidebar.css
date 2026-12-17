@@ -106,11 +106,15 @@
   width: 36px;
   height: 36px;
   flex-shrink: 0;
-  transition: transform 0.25s ease, filter 0.25s ease;
+  color: #3C3B3B;
+  transition: filter 0.25s ease, color 0.25s ease;
+}
+
+:host-context([data-bs-theme="dark"]) .brand-logo {
+  color: #ffffff;
 }
 
 .logo-wrapper:hover .brand-logo {
-  transform: scale(1.08);
   filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.55));
 }
 
