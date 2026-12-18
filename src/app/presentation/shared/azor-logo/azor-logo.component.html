@@ -2,8 +2,7 @@
   #svgHost
   class="azor-logo-host"
   [class.is-interactive]="interactive()"
-  [style.width.px]="size()"
-  [style.height.px]="size()"
+  [style.--azor-logo-default-size.px]="size()"
 >
   <svg
     #svgEl
@@ -53,7 +52,9 @@
       <g data-part="pecho" data-layer="pecho-entrance">
         <g data-layer="pecho-parallax">
           <g data-layer="pecho-pose">
-            <path [attr.d]="chestPath" [attr.fill]="accentColor()" />
+            <g data-layer="pecho-idle">
+              <path [attr.d]="chestPath" [attr.fill]="accentColor()" />
+            </g>
           </g>
         </g>
       </g>

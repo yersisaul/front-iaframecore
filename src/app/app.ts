@@ -109,7 +109,7 @@ export class App {
 
     const params = this.authTransitionService.transformParams();
     const startDy = params.dy || 0;
-    const startScale = params.s0 || (92 / Math.min(vw, vh));
+    const startScale = params.s0 || (116 / 1025);
     const holdScale = Math.max(startScale * 3.2, 0.34);
     const targetScale = 90;
 

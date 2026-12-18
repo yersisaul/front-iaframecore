@@ -11,55 +11,115 @@
     <div class="bg-glow-orb orb-secondary"></div>
     <div class="bg-glow-orb orb-amber"></div>
 
-    <!-- 2. Cuadrícula Cibernética -->
-    <div class="bg-cyber-grid"></div>
-
-    <!-- 3. HUD Táctico de Radar, Miras, Alas Azor y Nodos -->
+    <!-- 2. HUD Táctico de Radar, Miras y Arcos de Telemetría -->
     <div class="bg-tactical-hud" aria-hidden="true">
       <!-- Círculos concéntricos de radar -->
       <div class="radar-center-ring ring-1"></div>
       <div class="radar-center-ring ring-2"></div>
       <div class="radar-center-ring ring-3"></div>
 
-      <!-- Línea de barrido de radar -->
+      <!-- Líneas de barrido de radar (interior y corona exterior asincrónica) -->
       <div class="radar-sweep-beam"></div>
+      <div class="radar-sweep-beam-outer"></div>
 
       <!-- Ejes de mira telescópica -->
       <div class="hud-axis hud-axis-horizontal"></div>
       <div class="hud-axis hud-axis-vertical"></div>
 
-      <!-- Siluetas Alares Vectoriales Azor Exactas -->
-      <svg class="hawk-wing-svg wing-left" viewBox="0 0 400 300" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M0 250 C 120 220, 260 160, 400 0 C 280 80, 150 180, 20 280 Z" fill="url(#portalWingGradLeft)"
-          opacity="0.07" />
-        <path d="M50 280 C 160 230, 280 140, 390 40 C 270 120, 160 210, 60 300 Z" fill="url(#portalWingGradLeft)"
-          opacity="0.04" />
+      <!-- Arcos Aerodinámicos de Telemetría Óptica Azor -->
+      <svg class="hawk-wing-svg wing-left" viewBox="0 0 420 520" fill="none" xmlns="http://www.w3.org/2000/svg">
         <defs>
-          <linearGradient id="portalWingGradLeft" x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="#06b6d4" />
-            <stop offset="100%" stop-color="#3b82f6" />
+          <linearGradient id="portalFlankFillLeft" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stop-color="#06b6d4" stop-opacity="0" />
+            <stop offset="55%" stop-color="#0ea5e9" stop-opacity="0.85" />
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="1" />
+          </linearGradient>
+          <linearGradient id="portalFlankStrokeLeft" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stop-color="#06b6d4" stop-opacity="0" />
+            <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.42" />
+            <stop offset="100%" stop-color="#7dd3fc" stop-opacity="0.72" />
+          </linearGradient>
+          <linearGradient id="portalFlankArcLeft" x1="50%" y1="0%" x2="50%" y2="100%">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0" />
+            <stop offset="28%" stop-color="#38bdf8" stop-opacity="0.34" />
+            <stop offset="72%" stop-color="#38bdf8" stop-opacity="0.34" />
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
           </linearGradient>
         </defs>
+        <g>
+          <path d="M18 72 C 138 96, 254 156, 366 238 C 258 178, 148 134, 34 114 Z" fill="url(#portalFlankFillLeft)" opacity="0.065" />
+          <path d="M0 186 C 122 194, 242 224, 354 268 C 242 240, 128 220, 12 222 Z" fill="url(#portalFlankFillLeft)" opacity="0.05" />
+          <path d="M28 432 C 144 406, 258 352, 364 282 C 254 334, 148 374, 42 394 Z" fill="url(#portalFlankFillLeft)" opacity="0.055" />
+
+          <path d="M224 44 A 280 280 0 0 1 224 476" stroke="rgba(56, 189, 248, 0.16)" stroke-width="1" stroke-dasharray="4 8" />
+          <path d="M278 104 A 210 210 0 0 1 278 416" stroke="url(#portalFlankArcLeft)" stroke-width="1.2" />
+          <path d="M64 260 L188 260" stroke="rgba(56, 189, 248, 0.14)" stroke-width="1" stroke-dasharray="2 6" />
+          <g stroke="rgba(125, 211, 252, 0.34)" stroke-width="1">
+            <line x1="282" y1="128" x2="294" y2="134" />
+            <line x1="314" y1="176" x2="326" y2="180" />
+            <line x1="332" y1="230" x2="344" y2="232" />
+            <line x1="332" y1="290" x2="344" y2="288" />
+            <line x1="314" y1="344" x2="326" y2="340" />
+            <line x1="282" y1="392" x2="294" y2="386" />
+          </g>
+
+          <path d="M18 72 C 138 96, 254 156, 366 238" stroke="url(#portalFlankStrokeLeft)" stroke-width="1.25" />
+          <path class="flank-signal-path signal-1" d="M18 72 C 138 96, 254 156, 366 238" stroke="#7dd3fc" stroke-width="1.5" stroke-linecap="round" />
+          <path d="M0 186 C 122 194, 242 224, 354 268" stroke="url(#portalFlankStrokeLeft)" stroke-width="1" stroke-opacity="0.72" />
+          <path d="M28 432 C 144 406, 258 352, 364 282" stroke="url(#portalFlankStrokeLeft)" stroke-width="1.15" stroke-opacity="0.85" />
+          <path class="flank-signal-path signal-2" d="M28 432 C 144 406, 258 352, 364 282" stroke="#38bdf8" stroke-width="1.4" stroke-linecap="round" />
+        </g>
       </svg>
 
-      <svg class="hawk-wing-svg wing-right" viewBox="0 0 400 300" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M400 250 C 280 220, 140 160, 0 0 C 120 80, 250 180, 380 280 Z" fill="url(#portalWingGradRight)"
-          opacity="0.07" />
-        <path d="M350 280 C 240 230, 120 140, 10 40 C 130 120, 240 210, 340 300 Z" fill="url(#portalWingGradRight)"
-          opacity="0.04" />
+      <svg class="hawk-wing-svg wing-right" viewBox="0 0 420 520" fill="none" xmlns="http://www.w3.org/2000/svg">
         <defs>
-          <linearGradient id="portalWingGradRight" x1="100%" y1="100%" x2="0%" y2="0%">
-            <stop offset="0%" stop-color="#06b6d4" />
-            <stop offset="100%" stop-color="#3b82f6" />
+          <linearGradient id="portalFlankFillRight" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stop-color="#06b6d4" stop-opacity="0" />
+            <stop offset="55%" stop-color="#0ea5e9" stop-opacity="0.85" />
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="1" />
+          </linearGradient>
+          <linearGradient id="portalFlankStrokeRight" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stop-color="#06b6d4" stop-opacity="0" />
+            <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.42" />
+            <stop offset="100%" stop-color="#7dd3fc" stop-opacity="0.72" />
+          </linearGradient>
+          <linearGradient id="portalFlankArcRight" x1="50%" y1="0%" x2="50%" y2="100%">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0" />
+            <stop offset="28%" stop-color="#38bdf8" stop-opacity="0.34" />
+            <stop offset="72%" stop-color="#38bdf8" stop-opacity="0.34" />
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
           </linearGradient>
         </defs>
+        <g transform="translate(420, 0) scale(-1, 1)">
+          <path d="M18 72 C 138 96, 254 156, 366 238 C 258 178, 148 134, 34 114 Z" fill="url(#portalFlankFillRight)" opacity="0.065" />
+          <path d="M0 186 C 122 194, 242 224, 354 268 C 242 240, 128 220, 12 222 Z" fill="url(#portalFlankFillRight)" opacity="0.05" />
+          <path d="M28 432 C 144 406, 258 352, 364 282 C 254 334, 148 374, 42 394 Z" fill="url(#portalFlankFillRight)" opacity="0.055" />
+
+          <path d="M224 44 A 280 280 0 0 1 224 476" stroke="rgba(56, 189, 248, 0.16)" stroke-width="1" stroke-dasharray="4 8" />
+          <path d="M278 104 A 210 210 0 0 1 278 416" stroke="url(#portalFlankArcRight)" stroke-width="1.2" />
+          <path d="M64 260 L188 260" stroke="rgba(56, 189, 248, 0.14)" stroke-width="1" stroke-dasharray="2 6" />
+          <g stroke="rgba(125, 211, 252, 0.34)" stroke-width="1">
+            <line x1="282" y1="128" x2="294" y2="134" />
+            <line x1="314" y1="176" x2="326" y2="180" />
+            <line x1="332" y1="230" x2="344" y2="232" />
+            <line x1="332" y1="290" x2="344" y2="288" />
+            <line x1="314" y1="344" x2="326" y2="340" />
+            <line x1="282" y1="392" x2="294" y2="386" />
+          </g>
+
+          <path d="M18 72 C 138 96, 254 156, 366 238" stroke="url(#portalFlankStrokeRight)" stroke-width="1.25" />
+          <path class="flank-signal-path signal-1" d="M18 72 C 138 96, 254 156, 366 238" stroke="#7dd3fc" stroke-width="1.5" stroke-linecap="round" />
+          <path d="M0 186 C 122 194, 242 224, 354 268" stroke="url(#portalFlankStrokeRight)" stroke-width="1" stroke-opacity="0.72" />
+          <path d="M28 432 C 144 406, 258 352, 364 282" stroke="url(#portalFlankStrokeRight)" stroke-width="1.15" stroke-opacity="0.85" />
+          <path class="flank-signal-path signal-2" d="M28 432 C 144 406, 258 352, 364 282" stroke="#38bdf8" stroke-width="1.4" stroke-linecap="round" />
+        </g>
       </svg>
 
       <!-- Brackets de Enfoque en Esquinas (HUD Corners) -->
       <div class="hud-corner-bracket corner-top-left">
         <span class="corner-line line-h"></span>
         <span class="corner-line line-v"></span>
-        <span class="corner-tag font-monospace">AZOR ANALYTICS v{{ appVersion }}</span>
+        <span class="corner-tag font-monospace">TARGET: TRACKING</span>
       </div>
 
       <div class="hud-corner-bracket corner-top-right">
@@ -77,7 +137,7 @@
       <div class="hud-corner-bracket corner-bottom-right">
         <span class="corner-line line-h"></span>
         <span class="corner-line line-v"></span>
-        <span class="corner-tag font-monospace">TARGET: TRACKING</span>
+        <span class="corner-tag font-monospace">AZOR ANALYTICS v{{ appVersion }}</span>
       </div>
 
       <!-- Nodos tácticos flotantes con pulsación -->

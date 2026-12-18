@@ -48,8 +48,8 @@ const FEATHER_CONFIGS: readonly FeatherConfig[] = [
     path: PLUMA_3_PATH,
     origin: '445 730',
     entranceRotation: -8,
-    idleRotation: 2.0,
-    idleDuration: 3.5,
+    idleRotation: 2.6,
+    idleDuration: 2.95,
     hoverRotation: -2,
     attackRotation: -3
   },
@@ -58,8 +58,8 @@ const FEATHER_CONFIGS: readonly FeatherConfig[] = [
     path: PLUMA_2_PATH,
     origin: '460 680',
     entranceRotation: -11,
-    idleRotation: -2.5,
-    idleDuration: 3.1,
+    idleRotation: -3.2,
+    idleDuration: 2.65,
     hoverRotation: 3,
     attackRotation: 4
   },
@@ -68,8 +68,8 @@ const FEATHER_CONFIGS: readonly FeatherConfig[] = [
     path: PLUMA_1_PATH,
     origin: '470 555',
     entranceRotation: -14,
-    idleRotation: 3.2,
-    idleDuration: 2.6,
+    idleRotation: 4.2,
+    idleDuration: 2.2,
     hoverRotation: 6.5,
     attackRotation: 8
   }
@@ -164,6 +164,7 @@ export class AzorLogoComponent {
       y: 0,
       rotation: 0,
       scale: 1,
+      scaleX: 1,
       scaleY: 1,
       opacity: 1
     });
@@ -384,8 +385,9 @@ export class AzorLogoComponent {
   private setupIdleTimeline(hostEl: HTMLElement): void {
     if (!this.enableIdle()) return;
 
-    const scale = this.motionProfile() === 'subtle' ? 0.7 : 1;
+    const scale = this.motionProfile() === 'subtle' ? 0.55 : 1;
     const rootEntrance = hostEl.querySelector('[data-layer="root-entrance"]');
+    const chestIdle = hostEl.querySelector('[data-layer="pecho-idle"]');
     const headIdle = hostEl.querySelector('[data-layer="cabeza-idle"]');
     const tl = gsap.timeline({ paused: true });
 
@@ -393,8 +395,27 @@ export class AzorLogoComponent {
       tl.to(
         rootEntrance,
         {
-          y: -26 * scale,
-          duration: 2.6,
+          y: -34 * scale,
+          scaleY: 1 + 0.022 * scale,
+          scaleX: 1 + 0.012 * scale,
+          svgOrigin: '512 560',
+          duration: 2.2,
+          ease: 'sine.inOut',
+          repeat: -1,
+          yoyo: true
+        },
+        0
+      );
+    }
+
+    if (chestIdle) {
+      tl.to(
+        chestIdle,
+        {
+          scale: 1 + 0.024 * scale,
+          y: -8 * scale,
+          svgOrigin: '440 620',
+          duration: 2.2,
           ease: 'sine.inOut',
           repeat: -1,
           yoyo: true
@@ -407,9 +428,10 @@ export class AzorLogoComponent {
       tl.to(
         headIdle,
         {
-          rotation: 1.2 * scale,
+          rotation: 1.8 * scale,
+          y: -6 * scale,
           svgOrigin: '430 340',
-          duration: 3.0,
+          duration: 2.55,
           ease: 'sine.inOut',
           repeat: -1,
           yoyo: true
@@ -443,15 +465,15 @@ export class AzorLogoComponent {
     const eyeCutout = hostEl.querySelector('[data-part="ojo-cutout"]');
     if (!eyeCutout) return;
 
-    const closeDur = mode === 'tactical' ? 0.13 : 0.16;
-    const holdDur = mode === 'tactical' ? 0.07 : 0.09;
-    const openDur = mode === 'tactical' ? 0.18 : 0.22;
+    const closeDur = mode === 'tactical' ? 0.19 : 0.28;
+    const holdDur = mode === 'tactical' ? 0.10 : 0.14;
+    const openDur = mode === 'tactical' ? 0.25 : 0.34;
 
     gsap.killTweensOf(eyeCutout);
     gsap
       .timeline()
-      .to(eyeCutout, { scaleY: 0, svgOrigin: '515 196', duration: closeDur, ease: 'power2.in' })
-      .to(eyeCutout, { scaleY: 1, svgOrigin: '515 196', duration: openDur, ease: 'expo.out' }, `+=${holdDur}`);
+      .to(eyeCutout, { scaleY: 0, svgOrigin: '515 196', duration: closeDur, ease: 'sine.in' })
+      .to(eyeCutout, { scaleY: 1, svgOrigin: '515 196', duration: openDur, ease: 'power2.out' }, `+=${holdDur}`);
   }
 
   private scheduleNextBlink(hostEl: HTMLElement, delaySeconds?: number): void {
@@ -459,7 +481,7 @@ export class AzorLogoComponent {
     this.blinkCall = null;
     if (this.isReducedMotion || !this.enableIdle() || this.isNeutralFrozen) return;
 
-    const delay = delaySeconds ?? 4.5 + Math.random() * 2.0;
+    const delay = delaySeconds ?? 2.0 + Math.random() * 1.4;
     this.blinkCall = gsap.delayedCall(delay, () => {
       if (this.isNeutralFrozen || this.isReducedMotion || !this.enableIdle()) return;
       if (!this.isDocumentHidden && this.isInViewport) {

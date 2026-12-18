@@ -6,54 +6,140 @@
   <div class="bg-glow-orb orb-secondary"></div>
   <div class="bg-glow-orb orb-amber"></div>
 
-  <!-- ── 2. Cuadrícula Cibernética ─────────────────────────────────── -->
-  <div class="bg-cyber-grid"></div>
-
-  <!-- ── 3. HUD Táctico de Radar y Miras (Caza & Vigilancia Azor) ─── -->
+  <!-- ── 2. HUD Táctico de Radar y Miras (Caza & Vigilancia Azor) ─── -->
   <div class="bg-tactical-hud" aria-hidden="true">
     <!-- Círculos concéntricos de radar -->
     <div class="radar-center-ring ring-1"></div>
     <div class="radar-center-ring ring-2"></div>
     <div class="radar-center-ring ring-3"></div>
 
-    <!-- Línea de barrido de radar -->
-    <div class="radar-sweep-beam"></div>
+    <!-- Líneas de barrido de radar (interior y corona exterior asincrónica) -->
+    <div #radarInnerBeam class="radar-sweep-beam"></div>
+    <div #radarOuterBeam class="radar-sweep-beam-outer"></div>
+
+    <!-- Canvas de detecciones aleatorias sincronizadas al barrido del radar -->
+    <canvas #radarBlipsCanvas class="radar-blips-canvas"></canvas>
 
     <!-- Ejes de mira telescópica -->
     <div class="hud-axis hud-axis-horizontal"></div>
     <div class="hud-axis hud-axis-vertical"></div>
 
-    <!-- Silueta Alar Vectorial (Alas del Azor) -->
-    <svg class="hawk-wing-svg wing-left" viewBox="0 0 400 300" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M0 250 C 120 220, 260 160, 400 0 C 280 80, 150 180, 20 280 Z" fill="url(#wingGradLeft)" opacity="0.07" />
-      <path d="M50 280 C 160 230, 280 140, 390 40 C 270 120, 160 210, 60 300 Z" fill="url(#wingGradLeft)"
-        opacity="0.04" />
+    <!-- Arcos Aerodinámicos de Telemetría Óptica Azor -->
+    <svg class="hawk-wing-svg wing-left" viewBox="0 0 420 520" fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <linearGradient id="wingGradLeft" x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#06b6d4" />
-          <stop offset="100%" stop-color="#3b82f6" />
+        <linearGradient id="flankFillLeft" x1="0%" y1="50%" x2="100%" y2="50%">
+          <stop offset="0%" stop-color="#06b6d4" stop-opacity="0" />
+          <stop offset="55%" stop-color="#0ea5e9" stop-opacity="0.85" />
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="1" />
+        </linearGradient>
+        <linearGradient id="flankStrokeLeft" x1="0%" y1="50%" x2="100%" y2="50%">
+          <stop offset="0%" stop-color="#06b6d4" stop-opacity="0" />
+          <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.42" />
+          <stop offset="100%" stop-color="#7dd3fc" stop-opacity="0.72" />
+        </linearGradient>
+        <linearGradient id="flankArcLeft" x1="50%" y1="0%" x2="50%" y2="100%">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0" />
+          <stop offset="28%" stop-color="#38bdf8" stop-opacity="0.34" />
+          <stop offset="72%" stop-color="#38bdf8" stop-opacity="0.34" />
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
         </linearGradient>
       </defs>
+      <g>
+        <!-- Estelas aerodinámicas translúcidas -->
+        <path d="M18 72 C 138 96, 254 156, 366 238 C 258 178, 148 134, 34 114 Z" fill="url(#flankFillLeft)"
+          opacity="0.065" />
+        <path d="M0 186 C 122 194, 242 224, 354 268 C 242 240, 128 220, 12 222 Z" fill="url(#flankFillLeft)"
+          opacity="0.05" />
+        <path d="M28 432 C 144 406, 258 352, 364 282 C 254 334, 148 374, 42 394 Z" fill="url(#flankFillLeft)"
+          opacity="0.055" />
+
+        <!-- Arcos ópticos y graduación angular -->
+        <path d="M224 44 A 280 280 0 0 1 224 476" stroke="rgba(56, 189, 248, 0.16)" stroke-width="1"
+          stroke-dasharray="4 8" />
+        <path d="M278 104 A 210 210 0 0 1 278 416" stroke="url(#flankArcLeft)" stroke-width="1.2" />
+        <path d="M64 260 L188 260" stroke="rgba(56, 189, 248, 0.14)" stroke-width="1" stroke-dasharray="2 6" />
+        <g stroke="rgba(125, 211, 252, 0.34)" stroke-width="1">
+          <line x1="282" y1="128" x2="294" y2="134" />
+          <line x1="314" y1="176" x2="326" y2="180" />
+          <line x1="332" y1="230" x2="344" y2="232" />
+          <line x1="332" y1="290" x2="344" y2="288" />
+          <line x1="314" y1="344" x2="326" y2="340" />
+          <line x1="282" y1="392" x2="294" y2="386" />
+        </g>
+
+        <!-- Trazos principales y pulsos de señal -->
+        <path d="M18 72 C 138 96, 254 156, 366 238" stroke="url(#flankStrokeLeft)" stroke-width="1.25" />
+        <path class="flank-signal-path signal-1" d="M18 72 C 138 96, 254 156, 366 238" stroke="#7dd3fc"
+          stroke-width="1.5" stroke-linecap="round" />
+        <path d="M0 186 C 122 194, 242 224, 354 268" stroke="url(#flankStrokeLeft)" stroke-width="1"
+          stroke-opacity="0.72" />
+        <path d="M28 432 C 144 406, 258 352, 364 282" stroke="url(#flankStrokeLeft)" stroke-width="1.15"
+          stroke-opacity="0.85" />
+        <path class="flank-signal-path signal-2" d="M28 432 C 144 406, 258 352, 364 282" stroke="#38bdf8"
+          stroke-width="1.4" stroke-linecap="round" />
+      </g>
     </svg>
 
-    <svg class="hawk-wing-svg wing-right" viewBox="0 0 400 300" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M400 250 C 280 220, 140 160, 0 0 C 120 80, 250 180, 380 280 Z" fill="url(#wingGradRight)"
-        opacity="0.07" />
-      <path d="M350 280 C 240 230, 120 140, 10 40 C 130 120, 240 210, 340 300 Z" fill="url(#wingGradRight)"
-        opacity="0.04" />
+    <svg class="hawk-wing-svg wing-right" viewBox="0 0 420 520" fill="none" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <linearGradient id="wingGradRight" x1="100%" y1="100%" x2="0%" y2="0%">
-          <stop offset="0%" stop-color="#06b6d4" />
-          <stop offset="100%" stop-color="#3b82f6" />
+        <linearGradient id="flankFillRight" x1="0%" y1="50%" x2="100%" y2="50%">
+          <stop offset="0%" stop-color="#06b6d4" stop-opacity="0" />
+          <stop offset="55%" stop-color="#0ea5e9" stop-opacity="0.85" />
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="1" />
+        </linearGradient>
+        <linearGradient id="flankStrokeRight" x1="0%" y1="50%" x2="100%" y2="50%">
+          <stop offset="0%" stop-color="#06b6d4" stop-opacity="0" />
+          <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.42" />
+          <stop offset="100%" stop-color="#7dd3fc" stop-opacity="0.72" />
+        </linearGradient>
+        <linearGradient id="flankArcRight" x1="50%" y1="0%" x2="50%" y2="100%">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0" />
+          <stop offset="28%" stop-color="#38bdf8" stop-opacity="0.34" />
+          <stop offset="72%" stop-color="#38bdf8" stop-opacity="0.34" />
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
         </linearGradient>
       </defs>
+      <g transform="translate(420, 0) scale(-1, 1)">
+        <!-- Estelas aerodinámicas translúcidas -->
+        <path d="M18 72 C 138 96, 254 156, 366 238 C 258 178, 148 134, 34 114 Z" fill="url(#flankFillRight)"
+          opacity="0.065" />
+        <path d="M0 186 C 122 194, 242 224, 354 268 C 242 240, 128 220, 12 222 Z" fill="url(#flankFillRight)"
+          opacity="0.05" />
+        <path d="M28 432 C 144 406, 258 352, 364 282 C 254 334, 148 374, 42 394 Z" fill="url(#flankFillRight)"
+          opacity="0.055" />
+
+        <!-- Arcos ópticos y graduación angular -->
+        <path d="M224 44 A 280 280 0 0 1 224 476" stroke="rgba(56, 189, 248, 0.16)" stroke-width="1"
+          stroke-dasharray="4 8" />
+        <path d="M278 104 A 210 210 0 0 1 278 416" stroke="url(#flankArcRight)" stroke-width="1.2" />
+        <path d="M64 260 L188 260" stroke="rgba(56, 189, 248, 0.14)" stroke-width="1" stroke-dasharray="2 6" />
+        <g stroke="rgba(125, 211, 252, 0.34)" stroke-width="1">
+          <line x1="282" y1="128" x2="294" y2="134" />
+          <line x1="314" y1="176" x2="326" y2="180" />
+          <line x1="332" y1="230" x2="344" y2="232" />
+          <line x1="332" y1="290" x2="344" y2="288" />
+          <line x1="314" y1="344" x2="326" y2="340" />
+          <line x1="282" y1="392" x2="294" y2="386" />
+        </g>
+
+        <!-- Trazos principales y pulsos de señal -->
+        <path d="M18 72 C 138 96, 254 156, 366 238" stroke="url(#flankStrokeRight)" stroke-width="1.25" />
+        <path class="flank-signal-path signal-1" d="M18 72 C 138 96, 254 156, 366 238" stroke="#7dd3fc"
+          stroke-width="1.5" stroke-linecap="round" />
+        <path d="M0 186 C 122 194, 242 224, 354 268" stroke="url(#flankStrokeRight)" stroke-width="1"
+          stroke-opacity="0.72" />
+        <path d="M28 432 C 144 406, 258 352, 364 282" stroke="url(#flankStrokeRight)" stroke-width="1.15"
+          stroke-opacity="0.85" />
+        <path class="flank-signal-path signal-2" d="M28 432 C 144 406, 258 352, 364 282" stroke="#38bdf8"
+          stroke-width="1.4" stroke-linecap="round" />
+      </g>
     </svg>
 
     <!-- Brackets de Enfoque en Esquinas (HUD Corners) -->
     <div class="hud-corner-bracket corner-top-left">
       <span class="corner-line line-h"></span>
       <span class="corner-line line-v"></span>
-      <span class="corner-tag font-monospace">AZOR ANALYTICS v{{ appVersion }}</span>
+      <span class="corner-tag font-monospace">TARGET: TRACKING</span>
     </div>
 
     <div class="hud-corner-bracket corner-top-right">
@@ -71,7 +157,7 @@
     <div class="hud-corner-bracket corner-bottom-right">
       <span class="corner-line line-h"></span>
       <span class="corner-line line-v"></span>
-      <span class="corner-tag font-monospace">TARGET: TRACKING</span>
+      <span class="corner-tag font-monospace">AZOR ANALYTICS v{{ appVersion }}</span>
     </div>
 
     <!-- Nodos tácticos flotantes -->
@@ -91,27 +177,26 @@
 
   <!-- ── 4. Formulario de Acceso Táctico Directo (Sin Caja/Borde) ─── -->
   <div class="login-direct-container">
-    <!-- Header Block with Brand Logo & Tactical Badge -->
-    <div class="text-center mb-4">
-
+    <!-- Header Block with Brand Logo & Landing Title -->
+    <header class="login-hero-header text-center">
       <!-- Official Azor Logo Vector SVG Inline -->
-      <div class="logo-hero-wrapper mb-3">
-        <app-azor-logo
-          class="login-brand-logo mx-auto d-block"
-          [size]="56"
-          accentColor="#5b78a7"
-          [interactive]="!isTransitioning()"
-          [animateEntrance]="true"
-          [enableIdle]="true"
-          motionProfile="hero"
-          pointerTracking="global"
-        />
-        <div class="logo-aura-glow"></div>
+      <div class="logo-hero-wrapper">
+        <app-azor-logo class="login-brand-logo mx-auto d-block" [size]="116" accentColor="#5b78a7"
+          [interactive]="!isTransitioning()" [animateEntrance]="true" [enableIdle]="true" motionProfile="hero"
+          pointerTracking="global" />
+        <div class="logo-aura-glow" aria-hidden="true"></div>
       </div>
 
-      <h1 class="brand-title fw-extrabold mb-1">AZOR ANALYTICS</h1>
-      <p class="brand-subtitle text-slate-400 small mb-0">Inteligencia artificial para análisis de videovigilancia</p>
-    </div>
+      <h1 class="brand-title mb-0">
+        <span class="brand-title-main fw-extrabold">AZOR</span>
+        <span class="brand-title-sub">
+          <span class="brand-title-line" aria-hidden="true"></span>
+          <span class="brand-title-sub-text">ANALYTICS</span>
+          <span class="brand-title-line" aria-hidden="true"></span>
+        </span>
+      </h1>
+      <p class="brand-subtitle mb-0">Inteligencia artificial para análisis de videovigilancia</p>
+    </header>
 
     <!-- Alarm / Error Alerts -->
     @if (errorMessage()) {
@@ -122,74 +207,81 @@
     }
 
     <!-- Form Block -->
-    <form [formGroup]="loginForm" (ngSubmit)="onSubmit()">
+    <form class="login-floating-form" [formGroup]="loginForm" (ngSubmit)="onSubmit()">
       <!-- Email input -->
-      <div class="mb-3 login-field-stagger field-step-1">
-        <label for="email" class="input-label-primary text-slate-300 small mb-2 d-block">Correo Electrónico</label>
+      <div class="login-field-stagger field-step-1">
+        <label for="email" class="input-label-primary d-block">Correo Electrónico</label>
         <div class="premium-field-group">
           <span class="field-icon-prefix">
-            <span class="icon-svg icon-email" style="width: 16px; height: 16px;"></span>
+            <span class="icon-svg icon-email" style="width: 15px; height: 15px;"></span>
           </span>
           <input type="email" id="email" formControlName="email" class="premium-input-box"
-            placeholder="ejemplo@correo.com"
+            placeholder="ejemplo@correo.com" autocomplete="email"
             [class.input-box-error]="loginForm.get('email')?.touched && loginForm.get('email')?.invalid" />
         </div>
-        @if (loginForm.get('email')?.touched && loginForm.get('email')?.errors?.['required']) {
-        <div class="validation-error-msg mt-1 d-flex align-items-center gap-1">
-          <span class="error-dot"></span>El correo electrónico es requerido.
+        <div class="field-error-slot" aria-live="polite">
+          @if (loginForm.get('email')?.touched && loginForm.get('email')?.errors?.['required']) {
+          <div class="validation-error-msg d-flex align-items-center gap-1">
+            <span class="error-dot"></span>El correo electrónico es requerido.
+          </div>
+          } @else if (loginForm.get('email')?.touched && loginForm.get('email')?.errors?.['email']) {
+          <div class="validation-error-msg d-flex align-items-center gap-1">
+            <span class="error-dot"></span>Introduce un correo electrónico válido.
+          </div>
+          }
         </div>
-        }
-        @if (loginForm.get('email')?.touched && loginForm.get('email')?.errors?.['email']) {
-        <div class="validation-error-msg mt-1 d-flex align-items-center gap-1">
-          <span class="error-dot"></span>Introduce un correo electrónico válido.
-        </div>
-        }
       </div>
 
       <!-- Password input -->
-      <div class="mb-4 login-field-stagger field-step-2">
-        <label for="password" class="input-label-primary text-slate-300 small mb-2 d-block">Contraseña</label>
+      <div class="login-field-stagger field-step-2">
+        <label for="password" class="input-label-primary d-block">Contraseña</label>
         <div class="premium-field-group">
           <span class="field-icon-prefix">
-            <span class="icon-svg icon-lock" style="width: 16px; height: 16px;"></span>
+            <span class="icon-svg icon-lock" style="width: 15px; height: 15px;"></span>
           </span>
           <input [type]="showPassword() ? 'text' : 'password'" id="password" formControlName="password"
-            class="premium-input-box pe-12" placeholder="••••••••"
+            class="premium-input-box has-suffix" placeholder="••••••••" autocomplete="current-password"
             [class.input-box-error]="loginForm.get('password')?.touched && loginForm.get('password')?.invalid" />
           <button type="button" class="btn-field-icon-suffix transition-all" (click)="togglePasswordVisibility()"
             [title]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'">
             @if (showPassword()) {
-            <span class="icon-svg icon-eye" style="width: 16px; height: 16px;"></span>
+            <span class="icon-svg icon-eye" style="width: 15px; height: 15px;"></span>
             } @else {
-            <span class="icon-svg icon-eye-off" style="width: 16px; height: 16px;"></span>
+            <span class="icon-svg icon-eye-off" style="width: 15px; height: 15px;"></span>
             }
           </button>
         </div>
-        @if (loginForm.get('password')?.touched && loginForm.get('password')?.errors?.['required']) {
-        <div class="validation-error-msg mt-1 d-flex align-items-center gap-1">
-          <span class="error-dot"></span>La contraseña es requerida.
+        <div class="field-error-slot" aria-live="polite">
+          @if (loginForm.get('password')?.touched && loginForm.get('password')?.errors?.['required']) {
+          <div class="validation-error-msg d-flex align-items-center gap-1">
+            <span class="error-dot"></span>La contraseña es requerida.
+          </div>
+          } @else if (loginForm.get('password')?.touched && loginForm.get('password')?.errors?.['minlength']) {
+          <div class="validation-error-msg d-flex align-items-center gap-1">
+            <span class="error-dot"></span>La contraseña debe tener al menos 6 caracteres.
+          </div>
+          }
         </div>
-        }
-        @if (loginForm.get('password')?.touched && loginForm.get('password')?.errors?.['minlength']) {
-        <div class="validation-error-msg mt-1 d-flex align-items-center gap-1">
-          <span class="error-dot"></span>La contraseña debe tener al menos 6 caracteres.
-        </div>
-        }
       </div>
 
       <!-- Action Button -->
-      <div class="login-field-stagger field-step-3 mt-4">
+      <div class="login-field-stagger field-step-3 login-submit-row mt-2">
         <button type="submit"
-          class="login-submit-btn w-100 py-3 d-flex align-items-center justify-content-center gap-2 position-relative overflow-hidden"
+          class="login-submit-btn d-inline-flex align-items-center justify-content-center gap-2 position-relative overflow-hidden"
           [disabled]="loginForm.invalid || isLoading()">
           <span class="btn-glow-layer" aria-hidden="true"></span>
           @if (isLoading()) {
           <span class="btn-spinner"></span>
-          <span class="btn-label font-monospace">VERIFICANDO CREDENCIALES...</span>
+          <span class="btn-label font-monospace">VERIFICANDO...</span>
           } @else {
-          <span class="btn-label">Ingresar a la Plataforma</span>
-          <span class="btn-icon-wrapper d-inline-flex align-items-center justify-content-center">
-            <span class="icon-svg icon-arrow-right" style="width: 14px; height: 14px;"></span>
+          <span class="btn-label">Ingresar</span>
+          <span class="btn-icon-wrapper d-inline-flex align-items-center justify-content-center" aria-hidden="true">
+            <svg class="btn-arrow-svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path class="btn-arrow-line" d="M3 8H12.5" stroke="currentColor" stroke-width="1.75"
+                stroke-linecap="round" />
+              <path class="btn-arrow-head" d="M8.75 4.25L12.75 8L8.75 11.75" stroke="currentColor" stroke-width="1.75"
+                stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </span>
           }
         </button>

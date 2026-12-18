@@ -10,6 +10,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: var(--azor-logo-size, var(--azor-logo-default-size, 56px));
+  height: var(--azor-logo-size, var(--azor-logo-default-size, 56px));
   overflow: visible;
 }
 
