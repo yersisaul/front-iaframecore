@@ -197,7 +197,7 @@ describe('CameraService', () => {
       service.cameras.set([dummyCam1]);
       const updated = {
         ...dummyCam1,
-        visualizacion: { detecciones: true, configuracion: true, escalados: true }
+        visualizacion: { detecciones: true, configuracion: true, escalados: true, mapa_calor: false }
       };
       mockRepo.updateVisualization.mockReturnValue(of(updated));
 
@@ -205,47 +205,60 @@ describe('CameraService', () => {
       service.updateCameraVisualization('cam-01', { configuracion: true, escalados: true }).subscribe(r => (result = r));
 
       expect(mockRepo.updateVisualization).toHaveBeenCalledWith('cam-01', { configuracion: true, escalados: true });
-      expect(result?.visualizacion).toEqual({ detecciones: true, configuracion: true, escalados: true });
-      expect(service.cameras()[0].visualizacion).toEqual({ detecciones: true, configuracion: true, escalados: true });
+      expect(result?.visualizacion).toEqual({ detecciones: true, configuracion: true, escalados: true, mapa_calor: false });
+      expect(service.cameras()[0].visualizacion).toEqual({ detecciones: true, configuracion: true, escalados: true, mapa_calor: false });
     });
 
     it('updateCameraVisualizationLocal parchea visualizacion localmente', () => {
       service.cameras.set([dummyCam1]);
-      service.updateCameraVisualizationLocal('cam-01', { detecciones: false, configuracion: true, escalados: false });
-      expect(service.cameras()[0].visualizacion).toEqual({ detecciones: false, configuracion: true, escalados: false });
+      service.updateCameraVisualizationLocal('cam-01', { detecciones: false, configuracion: true, escalados: false, mapa_calor: false });
+      expect(service.cameras()[0].visualizacion).toEqual({ detecciones: false, configuracion: true, escalados: false, mapa_calor: false });
     });
 
     it('resolveCameraVisualization normaliza valores por defecto y buildCameraVisualizationPatch aplica regla escalados -> detecciones', () => {
       expect(resolveCameraVisualization(null)).toEqual({
         detecciones: true,
         configuracion: false,
-        escalados: false
+        escalados: false,
+        mapa_calor: false
       });
       expect(resolveCameraVisualization({ configuracion: true })).toEqual({
         detecciones: true,
         configuracion: true,
-        escalados: false
+        escalados: false,
+        mapa_calor: false
       });
 
       // Bloquea escalados si detecciones está en false
-      expect(buildCameraVisualizationPatch({ detecciones: false, configuracion: false, escalados: false }, 'escalados')).toBeNull();
+      expect(buildCameraVisualizationPatch({ detecciones: false, configuracion: false, escalados: false, mapa_calor: false }, 'escalados')).toBeNull();
       // Permite toggle de escalados si detecciones está en true
-      expect(buildCameraVisualizationPatch({ detecciones: true, configuracion: false, escalados: false }, 'escalados')).toEqual({
+      expect(buildCameraVisualizationPatch({ detecciones: true, configuracion: false, escalados: false, mapa_calor: false }, 'escalados')).toEqual({
         escalados: true
       });
       // Apagar detecciones con escalados activo apaga ambos en el PATCH
-      expect(buildCameraVisualizationPatch({ detecciones: true, configuracion: true, escalados: true }, 'detecciones')).toEqual({
+      expect(buildCameraVisualizationPatch({ detecciones: true, configuracion: true, escalados: true, mapa_calor: false }, 'detecciones')).toEqual({
         detecciones: false,
         escalados: false
       });
       // Apagar detecciones sin escalados activo envía solo detecciones
-      expect(buildCameraVisualizationPatch({ detecciones: true, configuracion: false, escalados: false }, 'detecciones')).toEqual({
+      expect(buildCameraVisualizationPatch({ detecciones: true, configuracion: false, escalados: false, mapa_calor: false }, 'detecciones')).toEqual({
         detecciones: false
       });
       // Toggle configuracion independiente de detecciones
-      expect(buildCameraVisualizationPatch({ detecciones: false, configuracion: false, escalados: false }, 'configuracion')).toEqual({
+      expect(buildCameraVisualizationPatch({ detecciones: false, configuracion: false, escalados: false, mapa_calor: false }, 'configuracion')).toEqual({
         configuracion: true
       });
+    });
+
+    it('mapa_calor está apagado por defecto y se alterna sin depender de detecciones', () => {
+      const guardadaAntesDeLaClave = resolveCameraVisualization({ detecciones: false, configuracion: false, escalados: false });
+      expect(guardadaAntesDeLaClave.mapa_calor).toBe(false);
+      expect(buildCameraVisualizationPatch(guardadaAntesDeLaClave, 'mapa_calor')).toEqual({ mapa_calor: true });
+      expect(buildCameraVisualizationPatch({ ...guardadaAntesDeLaClave, mapa_calor: true }, 'mapa_calor')).toEqual({ mapa_calor: false });
+      // Apagar detecciones no apaga el mapa de calor
+      expect(
+        buildCameraVisualizationPatch({ detecciones: true, configuracion: false, escalados: false, mapa_calor: true }, 'detecciones')
+      ).toEqual({ detecciones: false });
     });
   });
 });

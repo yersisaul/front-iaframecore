@@ -16,6 +16,7 @@ export interface CameraVisualization {
   detecciones: boolean;
   configuracion: boolean;
   escalados: boolean;
+  mapa_calor: boolean;
 }
 
 export type CameraVisualizationKey = keyof CameraVisualization;
@@ -24,14 +25,16 @@ export type CameraVisualizationUpdateRequest = Partial<CameraVisualization>;
 export const DEFAULT_CAMERA_VISUALIZATION: Readonly<CameraVisualization> = {
   detecciones: true,
   configuracion: false,
-  escalados: false
+  escalados: false,
+  mapa_calor: false
 };
 
 export function resolveCameraVisualization(vis?: Partial<CameraVisualization> | null): CameraVisualization {
   return {
     detecciones: vis?.detecciones ?? DEFAULT_CAMERA_VISUALIZATION.detecciones,
     configuracion: vis?.configuracion ?? DEFAULT_CAMERA_VISUALIZATION.configuracion,
-    escalados: vis?.escalados ?? DEFAULT_CAMERA_VISUALIZATION.escalados
+    escalados: vis?.escalados ?? DEFAULT_CAMERA_VISUALIZATION.escalados,
+    mapa_calor: vis?.mapa_calor ?? DEFAULT_CAMERA_VISUALIZATION.mapa_calor
   };
 }
 
@@ -51,6 +54,9 @@ export function buildCameraVisualizationPatch(
   }
   if (key === 'configuracion') {
     return { configuracion: !current.configuracion };
+  }
+  if (key === 'mapa_calor') {
+    return { mapa_calor: !current.mapa_calor };
   }
   return { escalados: !current.escalados };
 }

@@ -269,7 +269,8 @@ describe('CameraHttpRepository', () => {
       expect(cam.visualizacion).toEqual({
         detecciones: false,
         configuracion: false,
-        escalados: false
+        escalados: false,
+        mapa_calor: false
       });
     });
 

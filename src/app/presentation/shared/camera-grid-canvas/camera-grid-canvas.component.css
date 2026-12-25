@@ -818,7 +818,7 @@ app-camera-grid-canvas {
   background-color: #38bdf8 !important;
 }
 
-/* Botones de visualización en video (Detecciones / Configuración / Escalados) */
+/* Botones de visualización en video (Detecciones / Configuración / Escalados / Mapa de calor) */
 .action-dock-btn.active-viz-detecciones {
   background-color: rgba(59, 130, 246, 0.22);
   border-color: rgba(96, 165, 250, 0.55);
@@ -850,6 +850,17 @@ app-camera-grid-canvas {
 
 .action-dock-btn.active-viz-escalados .icon-svg {
   background-color: #2dd4bf !important;
+}
+
+.action-dock-btn.active-viz-mapa-calor {
+  background-color: rgba(249, 115, 22, 0.22);
+  border-color: rgba(251, 146, 60, 0.55);
+  color: #fb923c;
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.35);
+}
+
+.action-dock-btn.active-viz-mapa-calor .icon-svg {
+  background-color: #fb923c !important;
 }
 
 .action-dock-btn.is-pending {
