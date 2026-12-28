@@ -90,7 +90,13 @@
                         placeholder="Ej. Entrada Principal" autocomplete="off" />
                     </div>
                     @if (isFieldInvalid('camera_name')) {
-                    <span class="premium-error-msg">Ingresa un nombre válido (mínimo 2 caracteres).</span>
+                    <span class="premium-error-msg">
+                      @if (cameraForm.get('camera_name')?.hasError('maxlength')) {
+                      El nombre no puede superar los 250 caracteres.
+                      } @else {
+                      Ingresa un nombre válido (mínimo 2 caracteres).
+                      }
+                    </span>
                     }
                   </div>
                 </div>

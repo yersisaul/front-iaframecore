@@ -481,7 +481,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
     const initialHost = this.preselectedHostId || '';
 
     this.cameraForm = this.fb.group({
-      camera_name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
+      camera_name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(250)]],
       fingerprint_host: [initialHost, Validators.required],
       stream_type: ['', Validators.required],
       stream_url: [''],
