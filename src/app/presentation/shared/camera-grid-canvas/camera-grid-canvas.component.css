@@ -706,8 +706,8 @@ app-camera-grid-canvas {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
+  gap: 2px;
+  padding: 4px;
   border-radius: 999px;
   background-color: rgba(12, 14, 18, 0.86);
   backdrop-filter: blur(0.75rem);
@@ -736,7 +736,6 @@ app-camera-grid-canvas {
   bottom: auto;
   left: auto;
   flex-direction: column;
-  padding: 6px 4px;
   transform: translateY(-50%) translateX(6px) scale(calc(var(--dock-scale, 1.85) / 1.85));
   transform-origin: right center;
 }
