@@ -2172,6 +2172,11 @@ html[data-bs-theme="dark"] .node-search-input-row:focus-within {
   mask-image: url('/assets/icons/views/eventos/target.svg');
 }
 
+.icon-flame {
+  -webkit-mask-image: url('/assets/icons/views/eventos/flame.svg');
+  mask-image: url('/assets/icons/views/eventos/flame.svg');
+}
+
 .icon-arrow-up {
   -webkit-mask-image: url('/assets/icons/views/eventos/arrow-up.svg');
   mask-image: url('/assets/icons/views/eventos/arrow-up.svg');

@@ -449,7 +449,8 @@ describe('WebsocketService Handlers', () => {
     expect(cameraServiceSpy.updateCameraVisualizationLocal).toHaveBeenCalledWith('cam-xyz', {
       detecciones: true,
       configuracion: true,
-      escalados: false
+      escalados: false,
+      mapa_calor: false
     });
   });
 
