@@ -159,7 +159,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
             tone: 'warning',
             text: `El nodo nuevo no pudo conectar con la cámara: ${reason} Puedes moverla igual, pero podría quedar sin video.`
           }
-        : { tone: 'danger', text: reason };
+        : { tone: this.mode === 'create' || this.hasConnectionDataChanged() ? 'danger' : 'warning', text: reason };
     }
 
     const missing = this.missingSelection();
@@ -208,16 +208,14 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
     return streamType === 'nx' ? 7001 : (streamType === 'Onvif' ? 80 : null);
   }
 
-  /** El formulario apunta al mismo equipo (tipo, dirección y credenciales) que la cámara guardada. */
+  /** El formulario apunta al mismo equipo (tipo y dirección) que la cámara guardada, aunque cambien sus credenciales. */
   private isSameDeviceAsSnapshot(): boolean {
     const snap = this.mode === 'edit' ? this.editingCameraSnapshot : null;
     const f = this.cameraForm?.value;
     if (!snap || !f) return false;
     return f.stream_type === snap.streamType
       && (f.ip_address || '').trim() === (snap.ipAddress || '')
-      && Number(f.http_port || 0) === Number(snap.httpPort ?? this.defaultPortFor(snap.streamType) ?? 0)
-      && (f.user || '').trim() === (snap.user || '')
-      && (f.password || '') === (snap.password || '');
+      && Number(f.http_port || 0) === Number(snap.httpPort ?? this.defaultPortFor(snap.streamType) ?? 0);
   }
 
   /** Cambió algún dato de conexión de la cámara; el nodo se evalúa aparte (`hasHostChanged`). */
@@ -806,13 +804,23 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
     this.cameraForm.get('forced_fps')?.updateValueAndValidity();
   }
 
-  /** Al cambiar otra vez de nodo, recupera la selección guardada si el nodo anterior no la encontró. */
+  /** Recupera la cámara NX o el perfil ONVIF guardado si el campo quedó vacío (otro nodo no lo encontró o cambió la credencial). */
   private restoreMissingSelection(): void {
     const snap = this.editingCameraSnapshot;
     if (!snap) return;
     if (this.currentStreamType === 'nx' && !this.cameraForm.get('nx_id')?.value) {
-      this.cameraForm.get('nx_id')?.setValue(this.cleanNxId(snap.nxId), { emitEvent: false });
-      this.cameraForm.get('stream_url')?.setValue(snap.streamUrl || snap.rtspUrl || snap.url || '', { emitEvent: false });
+      const nxId = this.cleanNxId(snap.nxId);
+      if (this.cameraForm.get('nx_id')?.dirty) {
+        // El nombre venía de otra cámara elegida en la lista: vuelve al guardado junto con la selección
+        this.cameraForm.get('camera_name')?.setValue(snap.name, { emitEvent: false });
+        this.cameraForm.get('nx_id')?.markAsPristine();
+      }
+      const { user, password } = this.cameraForm.value;
+      const hasSameCredentials = (user || '') === (snap.user || '') && (password || '') === (snap.password || '');
+      // La URL de NX incluye las credenciales: si cambiaron, la guardada ya no sirve
+      const streamUrl = hasSameCredentials ? (snap.streamUrl || snap.rtspUrl || snap.url || '') : this.buildNxRtspStreamUrl(nxId);
+      this.cameraForm.get('nx_id')?.setValue(nxId, { emitEvent: false });
+      this.cameraForm.get('stream_url')?.setValue(streamUrl, { emitEvent: false });
       this.clearFieldAlert('nx_id');
     }
     if (this.currentStreamType === 'Onvif' && !this.cameraForm.get('selected_profile_token')?.value) {
@@ -831,21 +839,33 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   /**
-   * Tras verificar desde otro nodo: si la selección actual no está entre las disponibles, la vacía y pide
-   * elegir, en lugar de sustituirla por la primera. Devuelve true si falta la selección.
+   * Tras verificar el mismo equipo: recupera la selección guardada si el campo está vacío y sigue disponible. Si el
+   * nodo cambió y no encuentra la selección, la vacía y pide elegir, en lugar de sustituirla por la primera.
+   * Devuelve true si falta la selección.
    */
-  private flagMissingSelection(field: 'nx_id' | 'selected_profile_token', saved: string, available: string[], label: string): boolean {
-    if (!saved || !this.hasHostChanged() || !this.isSameDeviceAsSnapshot()) return false;
-    const current = String(this.cameraForm.get(field)?.value || '').toLowerCase();
-    if (current && available.some(v => v.toLowerCase() === current)) return false;
+  private flagMissingSelection(field: 'nx_id' | 'selected_profile_token', available: string[]): boolean {
+    const snap = this.editingCameraSnapshot;
+    if (!snap || !this.isSameDeviceAsSnapshot()) return false;
+    const isNx = field === 'nx_id';
+    const saved = isNx ? this.cleanNxId(snap.nxId) : this.savedOnvifToken(snap);
+    const current = String(this.cameraForm.get(field)?.value || '');
+    const isAvailable = (id: string) => available.some(v => v.toLowerCase() === id.toLowerCase());
 
-    if (field === 'nx_id') {
+    if (!current && saved && isAvailable(saved)) {
+      this.restoreMissingSelection();
+      return false;
+    }
+    const missing = current || saved;
+    if (!missing || !this.hasHostChanged() || isAvailable(missing)) return false;
+
+    if (isNx) {
+      this.missingSelection.set((missing === saved ? snap.name : this.cameraForm.get('camera_name')?.value) || missing);
       this.cameraForm.get('nx_id')?.setValue('', { emitEvent: false });
       this.cameraForm.get('stream_url')?.setValue('', { emitEvent: false });
     } else {
+      this.missingSelection.set(missing);
       this.clearOnvifSelection();
     }
-    this.missingSelection.set(label);
     this.fieldsWithAlert.update(set => new Set(set).add(field));
     return true;
   }
@@ -1263,9 +1283,7 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
             const tokens = data.tokens || [];
             this.onvifProfiles.set(profiles);
             this.onvifTokens.set(tokens);
-            const savedToken = this.editingCameraSnapshot ? this.savedOnvifToken(this.editingCameraSnapshot) : '';
-            const isTokenMissing = tokens.length > 0
-              && this.flagMissingSelection('selected_profile_token', savedToken, tokens, savedToken);
+            const isTokenMissing = tokens.length > 0 && this.flagMissingSelection('selected_profile_token', tokens);
             if (isTokenMissing) {
               // Sin perfil hasta que el usuario elija uno
             } else if (tokens.length > 0 && !this.cameraForm.get('selected_profile_token')?.value) {
@@ -1292,6 +1310,10 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
               const streamIdx = this.cameraForm.get('selected_stream')?.value;
               const selectedIdx = idx >= 0 ? idx : (streamIdx !== null && streamIdx !== undefined && streamIdx >= 0 && streamIdx < tokens.length ? Number(streamIdx) : 0);
               this.selectedOnvifIndex.set(selectedIdx);
+              if (idx >= 0) {
+                // El nodo puede listar los perfiles en otro orden: el índice debe seguir al token
+                this.cameraForm.get('selected_stream')?.setValue(idx, { emitEvent: false });
+              }
               if (profiles.length > selectedIdx) {
                 const prof = profiles[selectedIdx];
                 const currentRes = this.cameraForm.get('forced_resolution')?.value;
@@ -1388,13 +1410,14 @@ export class CreateCameraModalComponent implements OnInit, OnChanges, OnDestroy 
             this.nxCamerasList.set(cams);
             if (cams.length > 0) {
               this.probeMessage.set(`Servidor NX conectado: ${cams.length} cámara(s) detectada(s).`);
-              const snap = this.editingCameraSnapshot;
-              const isNxMissing = this.flagMissingSelection('nx_id', this.cleanNxId(snap?.nxId), cams.map(c => c.id), snap?.name || '');
+              const isNxMissing = this.flagMissingSelection('nx_id', cams.map(c => c.id));
               if (!isNxMissing && !this.cameraForm.get('nx_id')?.value) {
                 this.selectNxCamera(cams[0]);
               }
             } else {
               this.probeMessage.set('Conexión con el servidor NX exitosa, pero no se encontraron cámaras registradas.');
+              // El nodo nuevo no ve la cámara: se advierte igual que cualquier otro fallo de conexión
+              if (this.isOnlyHostChanged()) this.probeStatus.set('error');
             }
           },
           error: (err) => {

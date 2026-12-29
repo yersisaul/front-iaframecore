@@ -304,5 +304,61 @@ describe('CreateCameraModalComponent (edición y migración de nodo)', () => {
       expect(component.connectionNotice).toBeNull();
       expect(component.canSubmit).toBe(true);
     });
+
+    it('NX: si el servidor no devuelve cámaras, advierte antes de permitir la migración', () => {
+      open(nxCamera, { 'HOST-1': () => nxList('aaa', 'bbb'), 'HOST-2': () => nxList() });
+      component.selectHost('HOST-2');
+      expect(component.connectionNotice?.tone).toBe('warning');
+      expect(component.connectionNotice?.text).toContain('no se encontraron cámaras');
+      expect(component.canSubmit).toBe(true);
+    });
+
+    it('NX: conserva la cámara al reescribir la contraseña y actualiza su URL', () => {
+      vi.useFakeTimers();
+      try {
+        open(nxCamera, { 'HOST-1': () => nxList('aaa', 'bbb'), 'HOST-2': () => nxList('aaa', 'bbb') });
+        component.selectHost('HOST-2');
+        component.cameraForm.get('password')?.setValue('nueva');
+        vi.advanceTimersByTime(800);
+        expect(component.cameraForm.value).toMatchObject({
+          nx_id: 'bbb', camera_name: 'Portón Norte', stream_url: 'rtsp://u:nueva@10.0.0.5:7001/bbb?stream=0&'
+        });
+        component.cameraForm.get('password')?.setValue('p');
+        vi.advanceTimersByTime(800);
+        expect(component.cameraForm.value).toMatchObject({ nx_id: 'bbb', stream_url: nxCamera.streamUrl });
+        expect(component.connectionNotice).toBeNull();
+
+        component.onNxCameraSelected('aaa');
+        component.cameraForm.get('password')?.setValue('nueva');
+        vi.advanceTimersByTime(800);
+        expect(component.cameraForm.value).toMatchObject({ nx_id: 'bbb', camera_name: 'Portón Norte' });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('NX: si falta otra cámara elegida, la nombra en el aviso y recupera el nombre guardado', () => {
+      open(nxCamera, { 'HOST-1': () => nxList('aaa', 'bbb'), 'HOST-2': () => nxList('aaa'), 'HOST-3': () => nxList('ddd') });
+      component.selectHost('HOST-2');
+      component.onNxCameraSelected('aaa');
+      component.selectHost('HOST-3');
+      expect(component.connectionNotice?.text).toContain('Cámara aaa');
+      component.selectHost('HOST-1');
+      expect(component.cameraForm.value).toMatchObject({ nx_id: 'bbb', camera_name: 'Portón Norte' });
+    });
+
+    it('ONVIF: si el nodo lista los perfiles en otro orden, el índice sigue al token', () => {
+      open(onvifCamera, { 'HOST-1': () => onvifList('P1', 'P2'), 'HOST-2': () => onvifList('P2', 'P1') });
+      component.selectHost('HOST-2');
+      component.onSubmit();
+      expect(cameraServiceMock.updateCamera).toHaveBeenCalledWith('cam-1', { selected_stream: 0, streams: ['P2', 'P1'] });
+      expect(hostServiceMock.migrateCamera).toHaveBeenCalledWith('cam-1', 'HOST-2');
+    });
+
+    it('sin cambios, una cámara fuera de línea advierte el motivo sin bloquear el guardado', () => {
+      open(baseCamera, { 'HOST-1': offline });
+      expect(component.connectionNotice?.tone).toBe('warning');
+      expect(component.canSubmit).toBe(true);
+    });
   });
 });
