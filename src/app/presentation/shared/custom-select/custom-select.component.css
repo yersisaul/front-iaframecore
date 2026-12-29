@@ -585,7 +585,7 @@
   box-shadow: 0 0 0 0.1875rem rgba(217, 119, 6, 0.18) !important;
 }
 
-:host-context([data-bs-theme="dark"]):host(.is-invalid-warning) .cs-field .custom-select-trigger {
+:host-context([data-bs-theme="dark"] .is-invalid-warning) .cs-field .custom-select-trigger {
   border-color: #f59e0b !important;
   background-color: rgba(245, 158, 11, 0.08) !important;
 }

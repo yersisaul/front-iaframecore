@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SimpleChange } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { CreateCameraModalComponent } from './create-camera-modal.component';
 import { CameraService } from '../../../core/services/camera.service';
 import { HostService } from '../../../core/services/host.service';
@@ -193,5 +193,116 @@ describe('CreateCameraModalComponent (edición y migración de nodo)', () => {
     );
     expect(closeSpy).toHaveBeenCalled();
   });
-});
 
+  describe('cambio de nodo verificado desde el nodo nuevo', () => {
+    const nxCamera: Camera = {
+      ...baseCamera, name: 'Portón Norte', streamType: 'nx', ipAddress: '10.0.0.5', httpPort: 7001, user: 'u', password: 'p',
+      nxId: 'bbb', streamUrl: 'rtsp://u:p@10.0.0.5:7001/bbb?stream=0&'
+    };
+    const onvifCamera: Camera = {
+      ...baseCamera, streamType: 'Onvif', ipAddress: '10.0.0.6', httpPort: 80, user: 'u', password: 'p', decoder: 'ffmpeg',
+      streams: ['P1', 'P2'], selectedStream: 1, selectedProfileToken: 'P2', forcedResolution: '640x480', forcedFps: 10
+    };
+    const nxList = (...ids: string[]) => of({ data: ids.map(id => ({ id, name: 'Cámara ' + id })) });
+    const onvifList = (...tokens: string[]) => of({ data: { tokens, perfiles: tokens.map(() => ({ resolucion: '1920x1080', fps: 25 })) } });
+
+    const open = (camera: Camera, probeByHost: Record<string, () => unknown>) => {
+      cameraServiceMock.probeCamera.mockImplementation((req: { fingerprint_host: string }) => probeByHost[req.fingerprint_host]());
+      component.camera = { ...camera };
+      component.ngOnChanges({ show: new SimpleChange(false, true, false) });
+      cameraServiceMock.probeCamera.mockClear();
+    };
+    const offline = () => of({ data: { status: 'Offline' } });
+    const online = () => of({ data: { status: 'Online' } });
+
+    it('verifica una sola vez y contra el nodo nuevo', () => {
+      open(baseCamera, { 'HOST-1': online, 'HOST-2': online });
+      component.selectHost('HOST-2');
+      expect(cameraServiceMock.probeCamera.mock.calls.map(c => c[0].fingerprint_host)).toEqual(['HOST-2']);
+      expect(component.connectionNotice).toBeNull();
+    });
+
+    it('si el probe falla y solo cambió el nodo, advierte con el motivo y permite migrar', () => {
+      open(baseCamera, { 'HOST-1': online, 'HOST-2': () => throwError(() => ({ error: { detail: 'Host no conectado' } })) });
+      component.selectHost('HOST-2');
+      fixture.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+
+      expect(component.connectionNotice?.tone).toBe('warning');
+      expect(fixture.nativeElement.textContent).toContain('Host no conectado. Puedes moverla igual');
+      expect(component.canSubmit).toBe(true);
+      component.onSubmit();
+      expect(cameraServiceMock.updateCamera).not.toHaveBeenCalled();
+      expect(hostServiceMock.migrateCamera).toHaveBeenCalledWith('cam-1', 'HOST-2');
+    });
+
+    it('si además cambió la URL, el probe fallido sigue bloqueando el guardado', () => {
+      open(baseCamera, { 'HOST-1': online, 'HOST-2': offline });
+      component.cameraForm.patchValue({ stream_url: 'rtsp://192.168.1.99/otro' });
+      component.selectHost('HOST-2');
+      expect(component.connectionNotice?.tone).toBe('danger');
+      expect(component.canSubmit).toBe(false);
+      component.onSubmit();
+      expect(hostServiceMock.migrateCamera).not.toHaveBeenCalled();
+    });
+
+    it('no permite guardar mientras la verificación sigue en curso', () => {
+      open(baseCamera, { 'HOST-1': online, 'HOST-2': () => NEVER });
+      component.selectHost('HOST-2');
+      expect(component.isProbing()).toBe(true);
+      expect(component.canSubmit).toBe(false);
+    });
+
+    it('NX: conserva la cámara asignada y solo migra', () => {
+      open(nxCamera, { 'HOST-1': () => nxList('aaa', 'bbb'), 'HOST-2': () => nxList('aaa', 'bbb') });
+      component.selectHost('HOST-2');
+      expect(component.cameraForm.value).toMatchObject({ nx_id: 'bbb', camera_name: 'Portón Norte' });
+      component.onSubmit();
+      expect(cameraServiceMock.updateCamera).not.toHaveBeenCalled();
+      expect(hostServiceMock.migrateCamera).toHaveBeenCalledWith('cam-1', 'HOST-2');
+    });
+
+    it('NX: si la cámara ya no existe pide elegir, y al volver al nodo original la recupera', () => {
+      open(nxCamera, { 'HOST-1': () => nxList('aaa', 'bbb'), 'HOST-2': () => nxList('aaa', 'ccc') });
+      component.selectHost('HOST-2');
+      expect(component.cameraForm.value).toMatchObject({ nx_id: '', camera_name: 'Portón Norte' });
+      expect(component.isFieldInvalid('nx_id')).toBe(true);
+      expect(component.connectionNotice?.text).toContain('Portón Norte');
+      expect(component.canSubmit).toBe(false);
+
+      component.retryProbe();
+      expect(component.cameraForm.value.nx_id).toBe('');
+
+      component.selectHost('HOST-1');
+      expect(component.cameraForm.value).toMatchObject({ nx_id: 'bbb', stream_url: nxCamera.streamUrl });
+      expect(component.connectionNotice).toBeNull();
+      expect(component.canSubmit).toBe(true);
+    });
+
+    it('ONVIF: conserva perfil, resolución y FPS, y solo migra', () => {
+      open(onvifCamera, { 'HOST-1': () => onvifList('P1', 'P2'), 'HOST-2': () => onvifList('P1', 'P2') });
+      component.selectHost('HOST-2');
+      expect(component.cameraForm.value).toMatchObject({
+        selected_profile_token: 'P2', selected_stream: 1, forced_resolution: '640x480', forced_fps: 10
+      });
+      component.onSubmit();
+      expect(cameraServiceMock.updateCamera).not.toHaveBeenCalled();
+      expect(hostServiceMock.migrateCamera).toHaveBeenCalledWith('cam-1', 'HOST-2');
+    });
+
+    it('ONVIF: si el perfil ya no existe pide elegir en lugar de tomar el primero', () => {
+      open(onvifCamera, { 'HOST-1': () => onvifList('P1', 'P2'), 'HOST-2': () => onvifList('X1', 'X2') });
+      component.selectHost('HOST-2');
+      expect(component.cameraForm.value.selected_profile_token).toBe('');
+      expect(component.canSubmit).toBe(false);
+      fixture.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('button[aria-label="Perfil ONVIF"]').textContent).toContain('Seleccionar perfil');
+
+      component.onOnvifProfileIndexSelected(1);
+      expect(component.cameraForm.value.selected_profile_token).toBe('X2');
+      expect(component.connectionNotice).toBeNull();
+      expect(component.canSubmit).toBe(true);
+    });
+  });
+});

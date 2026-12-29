@@ -55,6 +55,15 @@
       </div>
       }
 
+      <!-- Motivo del fallo de conexión o selección que el nodo nuevo ya no encuentra -->
+      @if (connectionNotice; as notice) {
+      <div class="app-alert mb-3 animate-fade-in" [class.is-warning]="notice.tone === 'warning'"
+        [class.is-danger]="notice.tone === 'danger'" role="alert">
+        <span class="icon-svg icon-warning app-alert-icon" aria-hidden="true"></span>
+        <span class="app-alert-text" [title]="notice.text">{{ notice.text }}</span>
+      </div>
+      }
+
       <!-- ════════════════════════════════════════════════════════
            CUERPO DEL FORMULARIO
            ════════════════════════════════════════════════════════ -->
@@ -402,11 +411,15 @@
                       <label class="premium-input-label">Perfil ONVIF (Stream) <span
                           class="text-danger">*</span></label>
                       <app-custom-select variant="field" [options]="onvifProfileSelectOptions()"
-                        [value]="(onvifTokens().length > 0 || cameraForm.get('selected_profile_token')?.value) ? (selectedOnvifIndex() ?? cameraForm.get('selected_stream')?.value ?? 0) : null"
+                        [value]="cameraForm.get('selected_profile_token')?.value ? (selectedOnvifIndex() ?? cameraForm.get('selected_stream')?.value ?? 0) : null"
                         [disabled]="onvifTokens().length === 0 && !cameraForm.get('selected_profile_token')?.value"
                         triggerIcon="icon-camara" [placeholder]="currentOnvifProfileLabel" ariaLabel="Perfil ONVIF"
-                        (openChange)="onDropdownOpenChange('onvifProfile', $event)"
+                        [class.is-invalid-warning]="isFieldInvalid('selected_profile_token')"
+                        (openChange)="onDropdownOpenChange('onvifProfile', $event); $event && clearFieldAlert('selected_profile_token')"
                         (valueChange)="onOnvifProfileIndexSelected($event)" />
+                      @if (isFieldInvalid('selected_profile_token')) {
+                      <span class="premium-error-msg">Selecciona un perfil de video.</span>
+                      }
                     </div>
                   </div>
                 </div>
