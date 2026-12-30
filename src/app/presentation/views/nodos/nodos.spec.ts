@@ -38,6 +38,9 @@ import { SceneRuleHttpRepository } from '../../../data/repositories/scene-rule-h
 import { CameraHttpRepository } from '../../../data/repositories/camera-http.repository';
 import { CameraService } from '../../../core/services/camera.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
+import { IAnalyticRepository } from '../../../core/domain/repositories/analytic.repository';
+import { AnalyticHttpRepository } from '../../../data/repositories/analytic-http.repository';
+import { AnalyticService } from '../../../core/services/analytic.service';
 
 describe('Nodos', () => {
   let component: Nodos;
@@ -61,6 +64,7 @@ describe('Nodos', () => {
         { provide: IHostEnrollmentRepository, useClass: HostEnrollmentHttpRepository },
         { provide: ICameraRepository, useClass: CameraHttpRepository },
         { provide: ISceneRuleRepository, useClass: SceneRuleHttpRepository },
+        { provide: IAnalyticRepository, useClass: AnalyticHttpRepository },
         { provide: PermissionsService, useValue: mockPermissionsService }
       ]
     }).compileComponents();
@@ -367,6 +371,40 @@ describe('Nodos', () => {
     expect(transferIcons.length).toBe(2);
     expect(transferIcons[0].classList.contains('transfer-connected-true')).toBe(true);
     expect(transferIcons[1].classList.contains('transfer-connected-false')).toBe(true);
+  });
+
+  it('debe agrupar enrolamiento y licencias generales en el menú Opciones de Nodos', () => {
+    fixture.detectChanges();
+    flushHosts();
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const openMenu = () => {
+      root.querySelector<HTMLButtonElement>('.btn-header-node-options')!.click();
+      fixture.detectChanges();
+      return [...root.querySelectorAll<HTMLButtonElement>('.node-options-dropdown-menu [role=menuitem]')];
+    };
+
+    openMenu().find(b => b.textContent?.includes('Enrolamiento y Licencias'))!.click();
+    fixture.detectChanges();
+    httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/host_enrollment/tokens`).flush([]);
+    expect(component.showEnrollmentModal()).toBe(true);
+    expect(root.querySelector('.node-options-dropdown-menu')).toBeNull();
+    component.closeEnrollmentModal();
+
+    openMenu().find(b => b.textContent?.includes('Licencias Generales'))!.click();
+    fixture.detectChanges();
+    const analyticService = TestBed.inject(AnalyticService);
+    expect(component.isLoadingAnalytics()).toBe(true);
+    expect(analyticService.isViewActive()).toBe(true);
+    httpMock.expectOne(`${AppEnvironment.apiUrl}/frontend/analytics/`).flush([]);
+    fixture.detectChanges();
+    expect(component.isLoadingAnalytics()).toBe(false);
+    expect(root.querySelectorAll('.license-host-item').length).toBe(2);
+
+    component.closeGeneralLicensesModal();
+    fixture.detectChanges();
+    expect(root.querySelector('app-host-license-modal')).toBeNull();
+    expect(analyticService.isViewActive()).toBe(false);
   });
 
   it('should track hoveredHostId reactively for table rows', () => {

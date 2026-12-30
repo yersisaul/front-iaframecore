@@ -17,16 +17,63 @@
         (exportCsv)="exportNodosCsv()">
       </app-export-menu>
 
-      <!-- Botón de Enrolamiento y Licencias -->
+      <!-- Menú Desplegable de Opciones de Nodos (mismo formato que Opciones del Nodo en Cámaras) -->
       @if (permissionsService.hasPermission('Hosts', 'ver')) {
-      <button type="button" class="btn-header-secondary btn-host-enrollment" (click)="openEnrollmentModal()"
-        title="Gestionar tokens de enrolamiento y solicitudes de licencia">
-        <span class="icon-svg icon-shield" style="width: 14px; height: 14px; background-color: currentColor;"></span>
-        <span>Enrolamiento y Licencias</span>
-        @if (pendingLicenseRequestsCount() > 0) {
-        <span class="enrollment-pending-pill">{{ pendingLicenseRequestsCount() }}</span>
+      @let isOptionsOpen = activeDropdown() === 'node-options';
+      <div class="dropdown d-inline-block position-relative">
+        <button type="button" class="btn-header-secondary btn-header-node-options d-flex align-items-center gap-2"
+          (click)="toggleDropdown('node-options', $event)" title="Licencias y enrolamiento de los nodos"
+          [class.active]="isOptionsOpen" aria-label="Opciones de Nodos" aria-haspopup="menu"
+          [attr.aria-expanded]="isOptionsOpen">
+          <span class="icon-svg icon-settings"
+            style="width: 14px; height: 14px; background-color: currentColor;"></span>
+          <span>Opciones de Nodos</span>
+          @if (pendingLicenseRequestsCount() > 0) {
+          <span class="node-alerts-badge-dot"
+            [title]="pendingLicenseRequestsCount() + ' solicitud(es) de licencia pendiente(s)'"></span>
+          }
+          <span class="icon-svg icon-chevron-down dropdown-chevron transition-all" [class.rotated]="isOptionsOpen"
+            style="width: 10px; height: 10px;"></span>
+        </button>
+
+        @if (isOptionsOpen) {
+        <div class="filter-dropdown-menu node-options-dropdown-menu shadow-lg position-absolute end-0 mt-1" role="menu"
+          (click)="$event.stopPropagation()">
+
+          <div class="dropdown-header px-3 py-2 text-uppercase fw-bold text-muted"
+            style="font-size: 0.68rem; letter-spacing: 0.05em;">
+            Gestión de Nodos
+          </div>
+
+          <!-- 1. Enrolamiento y Licencias -->
+          <button type="button" role="menuitem" class="dropdown-item d-flex align-items-start gap-3 py-2 px-3 cursor-pointer"
+            (click)="openEnrollmentModal(); activeDropdown.set(null)">
+            <span class="icon-svg icon-shield text-primary flex-shrink-0 mt-1" style="width: 15px; height: 15px;"></span>
+            <div class="d-flex flex-column">
+              <div class="d-flex align-items-center gap-2">
+                <span class="fw-semibold text-body" style="font-size: 0.84rem;">Enrolamiento y Licencias</span>
+                @if (pendingLicenseRequestsCount() > 0) {
+                <span class="enrollment-pending-pill">{{ pendingLicenseRequestsCount() }}</span>
+                }
+              </div>
+              <span class="text-muted small" style="font-size: 0.74rem;">Tokens de registro y solicitudes de licencia</span>
+            </div>
+          </button>
+
+          <!-- 2. Licencias Generales -->
+          @if (permissionsService.hasPermission('Analíticas', 'ver')) {
+          <button type="button" role="menuitem" class="dropdown-item d-flex align-items-start gap-3 py-2 px-3 cursor-pointer"
+            (click)="openGeneralLicensesModal(); activeDropdown.set(null)">
+            <span class="icon-svg icon-info text-primary flex-shrink-0 mt-1" style="width: 15px; height: 15px;"></span>
+            <div class="d-flex flex-column">
+              <span class="fw-semibold text-body" style="font-size: 0.84rem;">Licencias Generales</span>
+              <span class="text-muted small" style="font-size: 0.74rem;">Cuotas y consumo de todos los nodos</span>
+            </div>
+          </button>
+          }
+        </div>
         }
-      </button>
+      </div>
       }
 
       <!-- Botón de Migrar Configuración -->
@@ -1253,4 +1300,10 @@
     [initialTab]="pendingLicenseRequestsCount() > 0 ? 'requests' : 'tokens'"
     (close)="closeEnrollmentModal()">
   </app-host-enrollment-modal>
+
+  <!-- Modal de Licencias Generales: cuotas de todos los nodos (REUTILIZABLE DRY) -->
+  @if (showGeneralLicensesModal()) {
+  <app-host-license-modal [isLoading]="isLoadingAnalytics()" (closed)="closeGeneralLicensesModal()">
+  </app-host-license-modal>
+  }
 </div>

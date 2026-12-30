@@ -1,3 +1,6 @@
+import { normalizeAnalyticType } from '../../utils/analytic-display.util';
+import type { Analytic } from './analytic.models';
+
 export interface HostHardwareInfo {
   machineId: string;
   mac: string;
@@ -45,6 +48,17 @@ export interface HostLicense {
   emision: string;
   features: LicenseFeatures;
   expiracion?: string;
+}
+
+export type LicenseQuotaLevel = 'muted' | 'success' | 'warning' | 'danger';
+
+/** Cupo contratado y consumo de una analítica de la licencia. */
+export interface LicenseQuota {
+  key: string;
+  limit: number;
+  usage: number;
+  percentage: number;
+  level: LicenseQuotaLevel;
 }
 
 export interface Host {
@@ -161,6 +175,75 @@ export function formatMemoryGB(mem: string | number | null | undefined): string 
   }
   const rounded = Math.round(val);
   return rounded > 0 ? `${rounded} GB` : null;
+}
+
+/** Tipo de analítica normalizado → funcionalidad de la licencia que consume. */
+const LICENSE_FEATURE_BY_ANALYTIC_TYPE: Record<string, string> = {
+  aglomeracion: 'Aglomeracion',
+  cruce_de_linea: 'Cruce de Linea',
+  objeto_en_area: 'Objeto en area',
+  control_de_aforo: 'Control de aforo',
+  analisis_de_trafico: 'Analisis de trafico',
+  objeto_fuera_de_area: 'Objeto fuera de area',
+  personas_con_objetos: 'Personas con objetos',
+  vigilancia_de_objeto: 'Vigilancia de Objeto',
+  object_detection: 'Vigilancia de Objeto',
+  vigilancia_vehicular: 'Vigilancia vehicular',
+  comportamiento_humano: 'Comportamiento humano',
+  medicion_de_velocidad: 'Medicion de velocidad',
+  permanencia_de_objeto: 'Permanencia de objeto',
+  face_recognition: 'Reconocimiento facial',
+  cercania_entre_objects: 'Cercania entre objetos',
+  cercania_entre_objetos: 'Cercania entre objetos',
+  reconocimiento_de_placas: 'Reconocimiento de placas',
+  plate_recognition: 'Reconocimiento de placas',
+  license_plate_recognition: 'Reconocimiento de placas',
+  gestion_de_estacionamientos: 'Gestion de estacionamientos'
+};
+
+function getLicenseQuotaLevel(usage: number, limit: number): LicenseQuotaLevel {
+  if (usage === 0 || limit <= 0) return 'muted';
+  const percentage = (usage / limit) * 100;
+  if (percentage >= 75) return 'danger';
+  return percentage >= 50 ? 'warning' : 'success';
+}
+
+/**
+ * Cuotas de licencia de los nodos indicados, sumadas por funcionalidad y ordenadas de mayor a menor consumo.
+ * Cada cámara asignada a una analítica activa consume un cupo, solo si la licencia de su nodo incluye esa funcionalidad.
+ */
+export function computeLicenseQuotas(hosts: readonly Host[], analytics: readonly Analytic[]): LicenseQuota[] {
+  const limits = new Map<string, number>();
+  const usages = new Map<string, number>();
+  const featuresByHost = new Map<string, LicenseFeatures>();
+
+  for (const host of hosts) {
+    const features = host.license?.features ?? {};
+    featuresByHost.set(host.fingerprint, features);
+    for (const [key, limit] of Object.entries(features)) {
+      limits.set(key, (limits.get(key) ?? 0) + limit);
+    }
+  }
+
+  for (const analytic of analytics) {
+    const key = LICENSE_FEATURE_BY_ANALYTIC_TYPE[normalizeAnalyticType(analytic.type)];
+    if (analytic.status === 'active' && featuresByHost.get(analytic.hostFingerprint)?.[key] !== undefined) {
+      usages.set(key, (usages.get(key) ?? 0) + analytic.targetCameraIds.length);
+    }
+  }
+
+  return [...limits]
+    .map(([key, limit]) => {
+      const usage = usages.get(key) ?? 0;
+      return {
+        key,
+        limit,
+        usage,
+        percentage: limit > 0 ? Math.min(100, (usage / limit) * 100) : 0,
+        level: getLicenseQuotaLevel(usage, limit)
+      };
+    })
+    .sort((a, b) => b.usage - a.usage || a.key.localeCompare(b.key));
 }
 
 export class HostMapper {

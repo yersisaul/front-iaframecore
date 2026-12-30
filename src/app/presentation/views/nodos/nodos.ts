@@ -12,6 +12,7 @@ import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { HostService, HostFilterOptions } from '../../../core/services/host.service';
 import { HostEnrollmentService } from '../../../core/services/host-enrollment.service';
+import { AnalyticService } from '../../../core/services/analytic.service';
 import { CameraService } from '../../../core/services/camera.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
@@ -34,12 +35,13 @@ import { CustomSelectComponent } from '../../shared/custom-select/custom-select.
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
 import { HostParametersModalComponent } from '../../shared/host-parameters-modal/host-parameters-modal.component';
 import { HostEnrollmentModalComponent } from '../../shared/host-enrollment-modal/host-enrollment-modal.component';
+import { HostLicenseModalComponent } from '../../shared/host-license-modal/host-license-modal.component';
 import { ExportMenuComponent } from '../../shared/export-menu/export-menu.component';
 import { exportToCsv, exportToXlsx, ExportColumn } from '../../../core/utils/export-utils';
 
 @Component({
   selector: 'app-nodos',
-  imports: [CommonModule, ReactiveFormsModule, PaginationControlsComponent, PageHeaderComponent, SearchInputComponent, ViewModeToggleComponent, FilterActionsComponent, EmptyStateComponent, CustomSelectComponent, ConfirmDeleteModalComponent, HostParametersModalComponent, HostEnrollmentModalComponent, ExportMenuComponent],
+  imports: [CommonModule, ReactiveFormsModule, PaginationControlsComponent, PageHeaderComponent, SearchInputComponent, ViewModeToggleComponent, FilterActionsComponent, EmptyStateComponent, CustomSelectComponent, ConfirmDeleteModalComponent, HostParametersModalComponent, HostEnrollmentModalComponent, HostLicenseModalComponent, ExportMenuComponent],
   templateUrl: './nodos.html',
   styleUrl: './nodos.css',
 })
@@ -50,6 +52,7 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
   public hostService = inject(HostService);
   public hostEnrollmentService = inject(HostEnrollmentService);
   public cameraService = inject(CameraService);
+  private analyticService = inject(AnalyticService);
   public permissionsService = inject(PermissionsService);
   private sidebarService = inject(SidebarService);
   private router = inject(Router);
@@ -72,6 +75,10 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
   readonly showEnrollmentModal = signal<boolean>(false);
   readonly pendingLicenseRequestsCount = this.hostEnrollmentService.pendingRequestsCount;
 
+  // ── Modal de Licencias Generales ─────────────────────────────────────────────
+  readonly showGeneralLicensesModal = signal<boolean>(false);
+  readonly isLoadingAnalytics = signal<boolean>(false);
+
   // ── Hover activo para compatibilidad con Nx Witness (Qt WebEngine) ──────────
   readonly hoveredHostId = signal<string | null>(null);
 
@@ -81,6 +88,19 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
 
   closeEnrollmentModal(): void {
     this.showEnrollmentModal.set(false);
+  }
+
+  openGeneralLicensesModal(): void {
+    this.showGeneralLicensesModal.set(true);
+    this.isLoadingAnalytics.set(true);
+    // Con la vista activa, el WebSocket mantiene el consumo al día mientras el modal está abierto
+    this.analyticService.isViewActive.set(true);
+    this.analyticService.getAllAnalytics().subscribe(() => this.isLoadingAnalytics.set(false));
+  }
+
+  closeGeneralLicensesModal(): void {
+    this.showGeneralLicensesModal.set(false);
+    this.analyticService.isViewActive.set(false);
   }
 
   openHostParametersModal(host: Host, event?: Event): void {
@@ -538,6 +558,7 @@ export class Nodos implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.hostService.isViewActive.set(false);
+    this.analyticService.isViewActive.set(false);
     this.resizeObserver?.disconnect();
     this.resizeSubscription?.unsubscribe();
     if (this.copiedTimeout) clearTimeout(this.copiedTimeout);

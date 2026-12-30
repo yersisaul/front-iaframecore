@@ -26,6 +26,7 @@ import { CommonModule } from '@angular/common';
 import { FormControl } from '@angular/forms';
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
 import { HostParametersModalComponent } from '../../shared/host-parameters-modal/host-parameters-modal.component';
+import { HostLicenseModalComponent } from '../../shared/host-license-modal/host-license-modal.component';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
 import { PaginationControlsComponent, computeVisiblePages } from '../../shared/pagination-controls/pagination-controls.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
@@ -49,7 +50,7 @@ import { getAnalyticTypeLabel, normalizeAnalyticType } from '../../../core/utils
 @Component({
   selector: 'app-camaras',
   standalone: true,
-  imports: [CommonModule, RouterLink, ConfirmDeleteModalComponent, HostParametersModalComponent, EmptyStateComponent, PaginationControlsComponent, PageHeaderComponent, SearchInputComponent, ViewModeToggleComponent, FilterActionsComponent, CustomSelectComponent, HeaderStatsSubtitleComponent, CreateCameraModalComponent, ExportMenuComponent],
+  imports: [CommonModule, RouterLink, ConfirmDeleteModalComponent, HostParametersModalComponent, HostLicenseModalComponent, EmptyStateComponent, PaginationControlsComponent, PageHeaderComponent, SearchInputComponent, ViewModeToggleComponent, FilterActionsComponent, CustomSelectComponent, HeaderStatsSubtitleComponent, CreateCameraModalComponent, ExportMenuComponent],
   templateUrl: './camaras.html',
   styleUrl: './camaras.css'
 })
@@ -242,44 +243,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
   );
 
   readonly license = computed(() => this.currentHost()?.license || null);
-
-  readonly licenseQuotaUsage = computed(() => {
-    const usage: Record<string, number> = {};
-    const lic = this.license();
-    if (lic && lic.features) {
-      Object.keys(lic.features).forEach(key => {
-        usage[key] = 0;
-      });
-    }
-
-    this.analytics().filter(analytic => !this.hostId() || analytic.hostFingerprint === this.hostId()).forEach(analytic => {
-      if (analytic.status === 'active') {
-        const featureKey = this.mapAnalyticTypeToFeatureKey(analytic.type);
-        if (featureKey && usage[featureKey] !== undefined) {
-          usage[featureKey] += (analytic.targetCameraIds || []).length;
-        }
-      }
-    });
-
-    return usage;
-  });
-
-  readonly sortedLicenseFeatures = computed(() => {
-    const lic = this.license();
-    if (!lic || !lic.features) return [];
-
-    const usage = this.licenseQuotaUsage();
-    return Object.entries(lic.features)
-      .map(([key, limit]) => ({ key, limit }))
-      .sort((a, b) => {
-        const usageA = usage[a.key] || 0;
-        const usageB = usage[b.key] || 0;
-        if (usageB === usageA) {
-          return a.key.localeCompare(b.key);
-        }
-        return usageB - usageA;
-      });
-  });
 
   // ── Search control & state ──
   readonly searchControl = new FormControl('', { nonNullable: true });
@@ -745,9 +708,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
 
   @HostListener('document:keydown.escape')
   handleEscapeKey(): void {
-    if (this.showLicenseModal()) {
-      this.showLicenseModal.set(false);
-    }
     if (this.showNodeOptionsDropdown()) {
       this.showNodeOptionsDropdown.set(false);
     }
@@ -1125,56 +1085,6 @@ export class Camaras implements OnInit, OnDestroy, AfterViewInit {
   // ── Horarios ─────────────────────────────────────────────────────────────────
 
   // ── Sincronización de Horarios y Control Manual ──────────────────────────────
-
-  mapAnalyticTypeToFeatureKey(type: string): string | null {
-    const norm = normalizeAnalyticType(type);
-    const featureKeyMap: Record<string, string> = {
-      'aglomeracion': 'Aglomeracion',
-      'cruce_de_linea': 'Cruce de Linea',
-      'objeto_en_area': 'Objeto en area',
-      'control_de_aforo': 'Control de aforo',
-      'analisis_de_trafico': 'Analisis de trafico',
-      'objeto_fuera_de_area': 'Objeto fuera de area',
-      'personas_con_objetos': 'Personas con objetos',
-      'vigilancia_de_objeto': 'Vigilancia de Objeto',
-      'object_detection': 'Vigilancia de Objeto',
-      'vigilancia_vehicular': 'Vigilancia vehicular',
-      'comportamiento_humano': 'Comportamiento humano',
-      'medicion_de_velocidad': 'Medicion de velocidad',
-      'permanencia_de_objeto': 'Permanencia de objeto',
-      'reconocimiento_facial': 'Reconocimiento facial',
-      'face_recognition': 'Reconocimiento facial',
-      'cercania_entre_objects': 'Cercania entre objetos',
-      'cercania_entre_objetos': 'Cercania entre objetos',
-      'reconocimiento_de_placas': 'Reconocimiento de placas',
-      'plate_recognition': 'Reconocimiento de placas',
-      'license_plate_recognition': 'Reconocimiento de placas',
-      'gestion_de_estacionamientos': 'Gestion de estacionamientos'
-    };
-    return featureKeyMap[norm] ?? null;
-  }
-
-  getQuotaPercentage(featureName: string): number {
-    const lic = this.license();
-    if (!lic || !lic.features) return 0;
-    const limit = lic.features[featureName] || 0;
-    if (limit <= 0) return 0;
-    const usage = this.licenseQuotaUsage()[featureName] || 0;
-    return Math.min(100, (usage / limit) * 100);
-  }
-
-  getQuotaColorClass(featureName: string): string {
-    const lic = this.license();
-    if (!lic || !lic.features) return 'muted';
-    const limit = lic.features[featureName] || 0;
-    const usage = this.licenseQuotaUsage()[featureName] || 0;
-    if (usage === 0) return 'muted';
-    if (limit <= 0) return 'muted';
-    const pct = (usage / limit) * 100;
-    if (pct >= 75) return 'danger';
-    if (pct >= 50) return 'warning';
-    return 'success';
-  }
 
   setViewMode(mode: 'cards' | 'list'): void {
     this.viewMode.set(mode);
