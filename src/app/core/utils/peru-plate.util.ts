@@ -1,5 +1,15 @@
 export const PERU_PLATE_MAX_ALNUM = 7;
 
+/**
+ * Formas de placa de Perú, sin guion:
+ * - Empieza por letra (zona registral): autos ABC-123 / A1B-234 / AB1-234 / C60-667 y motos desde diciembre de 2026, ABC-1234.
+ * - Empieza por cuatro números: motos hasta noviembre de 2026, 1234-5A / 1234-AB.
+ */
+const PERU_PLATE_SHAPE = /^(?:[A-Z][A-Z0-9]{2}\d{3,4}|\d{4}[A-Z0-9][A-Z])$/;
+
+/** Motos anteriores a 2013 (AB-1234): sin guion son idénticas a un auto con número en el tercer lugar (AB1-234). */
+const FIRST_MOTORCYCLE_SHAPE = /^[A-Z][A-Z0-9]\d{4}$/;
+
 export interface PeruvianPlateEditOptions {
   keepBeforeHyphen?: boolean;
   previousFormatted?: string;
@@ -28,14 +38,14 @@ export function cleanPeruvianPlate(raw: string | null | undefined): string {
  */
 export function getPeruvianPlateHyphenIndex(cleanPlate: string): number {
   const len = cleanPlate.length;
-  if (len <= 2) return -1;
-  if (len === PERU_PLATE_MAX_ALNUM) return 3;
-  // Entre 3 y 6 caracteres: 3.º carácter numérico -> XX-XXXX; letra -> XXX-XXX
-  return /[0-9]/.test(cleanPlate[2]) ? 2 : 3;
+  // Solo las motos empiezan por números: el guion espera al cuarto para no saltar mientras se escribe
+  if (/^\d{4}/.test(cleanPlate)) return 4;
+  return len <= 2 || /^\d+$/.test(cleanPlate) ? -1 : 3;
 }
 
 /**
- * Formatea una placa vehicular de Perú en tiempo real según la longitud y el 3.º carácter.
+ * Formatea una placa de Perú mientras se escribe, aunque esté incompleta.
+ * Para mostrar un valor guardado, usar `displayPeruvianPlate`.
  */
 export function formatPeruvianPlate(raw: string | null | undefined): string {
   const clean = cleanPeruvianPlate(raw);
@@ -45,11 +55,25 @@ export function formatPeruvianPlate(raw: string | null | undefined): string {
 }
 
 /**
- * Valida que una placa contenga exactamente 6 o 7 caracteres alfanuméricos válidos.
+ * Indica si el texto completo corresponde a una placa de Perú, con o sin guion.
  */
 export function isValidPeruvianPlate(raw: string | null | undefined): boolean {
   const clean = (raw ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-  return /^[A-Z0-9]{6,7}$/.test(clean);
+  return PERU_PLATE_SHAPE.test(clean);
+}
+
+/**
+ * Placa guardada, lista para mostrar. Lo que no es una placa de Perú (lecturas incompletas,
+ * "desconocido", placas extranjeras) se devuelve como llegó, sin inventar un guion.
+ * @param vehicleType Tipo detectado ("moto", "auto"...). Decide entre AB-1234 y AB1-234; sin él, se respeta
+ * el guion guardado y, si no hay, se asume auto.
+ */
+export function displayPeruvianPlate(raw: string | null | undefined, vehicleType = ''): string {
+  const text = (raw ?? '').trim();
+  if (!isValidPeruvianPlate(text)) return text;
+  const clean = cleanPeruvianPlate(text);
+  const isMotorcycle = vehicleType ? /^moto/i.test(vehicleType) : text[2] === '-';
+  return isMotorcycle && FIRST_MOTORCYCLE_SHAPE.test(clean) ? `${clean.slice(0, 2)}-${clean.slice(2)}` : formatPeruvianPlate(clean);
 }
 
 /**

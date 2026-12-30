@@ -223,7 +223,7 @@
             <button type="button"
               class="dropdown-item d-flex align-items-center justify-content-between gap-2 py-1.5 px-3 rounded"
               [class.active]="isSelected" (click)="toggleMultiSelectFilter('sujetos', sujeto)">
-              <span class="text-truncate">{{ sujeto }}</span>
+              <span class="text-truncate">{{ getSujetoOptionLabel(sujeto) }}</span>
               @if (isSelected) {
               <span class="icon-svg icon-check text-primary flex-shrink-0" style="width: 12px; height: 12px;"></span>
               }
@@ -596,7 +596,7 @@
                 }
 
                 <!-- Sujeto Identificado (Persona o Placa) -->
-                @if (record.sujeto; as sujeto) {
+                @if (getSujetoLabel(record); as sujeto) {
                 <span class="event-meta-badge event-meta-badge--sujeto text-truncate" [title]="'Sujeto: ' + sujeto">
                   <span class="icon-svg icon-usuarios flex-shrink-0" style="width: 10px; height: 10px;"></span>
                   {{ sujeto }}

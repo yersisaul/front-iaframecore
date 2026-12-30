@@ -520,7 +520,7 @@ describe('Metadatos', () => {
       const plateInput = input!;
       plateInput.focus();
 
-      // 0. Reglas de formato de Perú: <=2 sin guion, 3..6 según 3.º carácter, 7 siempre XXX-XXXX
+      // 0. Reglas de formato de Perú: <=2 sin guion, luego XXX-XXX(X); las motos, 1234-5A
       const typeVal = (val: string, caret = val.length) => {
         plateInput.value = val;
         plateInput.setSelectionRange(caret, caret);
@@ -536,10 +536,10 @@ describe('Metadatos', () => {
       expect(plateInput.selectionStart).toBe(4);
 
       typeVal('ab1');
-      expect(plateInput.value).toBe('AB-1');
+      expect(plateInput.value).toBe('AB1-');
 
-      typeVal('a12345');
-      expect(plateInput.value).toBe('A1-2345');
+      typeVal('c60667');
+      expect(plateInput.value).toBe('C60-667');
       expect(component.isPlateValid()).toBe(true);
 
       typeVal('ab12345 xyz');
@@ -552,6 +552,11 @@ describe('Metadatos', () => {
       expect(plateInput.value).toBe('AXB-C12');
       expect(plateInput.selectionStart).toBe(2);
       expect(component.tempFilters().reconocimiento).toEqual(['AXB-C12']);
+      expect(component.isPlateValid()).toBe(false);
+
+      // Moto: el guion va después del 4.º número
+      typeVal('12345a');
+      expect(plateInput.value).toBe('1234-5A');
       expect(component.isPlateValid()).toBe(true);
 
       // 2. Supr (Delete) justo delante del guion ('-') debe borrar el carácter siguiente, no quedarse atascado
@@ -579,21 +584,42 @@ describe('Metadatos', () => {
       expect(plateInput.value).toBe('ACD-12');
       expect(plateInput.selectionStart).toBe(1);
 
-      // 5. Backspace justo después del guion ('ABC-|123' -> 'AB-123', cursor en 2)
+      // 5. Backspace justo después del guion ('ABC-|123' -> 'AB1-23', cursor en 2)
       plateInput.value = 'ABC-123';
       plateInput.setSelectionRange(4, 4);
       plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }));
-      expect(plateInput.value).toBe('AB-123');
+      expect(plateInput.value).toBe('AB1-23');
       expect(plateInput.selectionStart).toBe(2);
 
       // 6. Debounce despacha una sola actualización con el último valor
       expect(updateFiltersSpy).not.toHaveBeenCalled();
       vi.advanceTimersByTime(260);
       expect(updateFiltersSpy).toHaveBeenCalledTimes(1);
-      expect(updateFiltersSpy).toHaveBeenCalledWith({ reconocimiento: ['AB-123'] });
+      expect(updateFiltersSpy).toHaveBeenCalledWith({ reconocimiento: ['AB1-23'] });
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('muestra la placa con guion en las tarjetas de vehículos y no altera los nombres de rostros', () => {
+    const metadataService = (component as any).metadataService;
+    const badgesFor = (index: string, values: string[], tipoObjeto = '') => {
+      metadataService.activeIndex.set(index);
+      metadataService.records.set(values.map((reconocimiento, i) => ({
+        id: `${index}-${i}`, camara: 'Cam', timestamp: new Date('2026-12-30T12:00:00Z'), confiabilidad: 0.9,
+        imgMinioObjectName: '', urlImg: '', tipoObjeto, reconocimiento, colores: []
+      })));
+      fixture.detectChanges();
+      return [...fixture.nativeElement.querySelectorAll('.metadata-card .event-meta-badge--sujeto')]
+        .map((e: any) => e.textContent.trim());
+    };
+
+    expect(badgesFor('vehiculos', ['12345A', 'ABC123', 'ABC1234', 'desconocido'])).toEqual([
+      '1234-5A', 'ABC-123', 'ABC-1234', 'desconocido'
+    ]);
+    expect(badgesFor('vehiculos', ['C60667', 'AB1234'], 'auto')).toEqual(['C60-667', 'AB1-234']);
+    expect(badgesFor('vehiculos', ['AB1234', '12345A'], 'moto')).toEqual(['AB-1234', '1234-5A']);
+    expect(badgesFor('rostros', ['ANA123'])).toEqual(['ANA123']);
   });
 
   it('should show image upload button for rostros, personas, and vehiculos, and hide it for otros', () => {

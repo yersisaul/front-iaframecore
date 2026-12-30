@@ -9,6 +9,7 @@ import { ListService } from '../../../core/services/list.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
 import { copyToClipboard } from '../../../core/utils/clipboard.util';
+import { displayPeruvianPlate } from '../../../core/utils/peru-plate.util';
 import { classifyFaceUploadError, ClassifiedFaceUploadError } from '../../../core/utils/face-upload-error.util';
 import { List, ListDetail } from '../../../core/domain/entities/list.models';
 import { ConfirmDeleteModalComponent } from '../../shared/confirm-delete-modal/confirm-delete-modal.component';
@@ -1492,12 +1493,7 @@ export class Listas implements OnInit, AfterViewInit, OnDestroy {
   }
 
   formatPlate(plate?: string | null): string {
-    if (!plate) return '';
-    const clean = plate.replace(/[-\s]/g, '').trim().toUpperCase();
-    if (clean.length === 6) {
-      return `${clean.substring(0, 3)}-${clean.substring(3)}`;
-    }
-    return plate.trim().toUpperCase();
+    return displayPeruvianPlate(plate).toUpperCase();
   }
 
   savePlateSubject(): void {

@@ -303,5 +303,51 @@ describe('Eventos', () => {
       expect(rows[0].textContent?.trim()).not.toBe(component.formatDate(baseTimestamp));
       expect(rows[1].textContent?.trim()).toBe(component.formatDate(baseTimestamp));
     });
+
+    it('muestra la placa con guion en la tarjeta y en el detalle, sin alterar nombres ni el valor del filtro', () => {
+      const buildEvent = (id: string, analitica: string, sujeto: string) => ({
+        id, nombreCamara: 'Cam', idCamara: 'c1', analitica, sujeto, objeto: '', detalleEvento: 'Detección',
+        timestamp: new Date('2026-12-30T10:00:00Z'), confiabilidad: 0.9
+      });
+      const eventService = (component as any).eventService;
+      eventService.records.set([
+        buildEvent('moto', 'Reconocimiento de Placas', '12345A'),
+        buildEvent('auto', 'Reconocimiento de Placas', 'ABC123'),
+        buildEvent('persona', 'Reconocimiento Facial', 'ANA123')
+      ]);
+      fixture.detectChanges();
+
+      const badges = [...fixture.nativeElement.querySelectorAll('.event-card .event-meta-badge--sujeto')] as HTMLElement[];
+      expect(badges.map(b => b.textContent?.trim())).toEqual(['1234-5A', 'ABC-123', 'ANA123']);
+      expect(component.filteredSujetosOptions()).toContain('12345A');
+
+      const detailName = (index: number) => {
+        component.openImageDetailsModal(eventService.records()[index]);
+        fixture.detectChanges();
+        return fixture.nativeElement.querySelector('.identity-card-name')?.textContent.trim();
+      };
+      expect(detailName(0)).toBe('1234-5A');
+      expect(detailName(2)).toBe('ANA123');
+    });
+
+    it('muestra las placas con guion en el filtro Sujeto, las encuentra con o sin guion y filtra por el valor original', () => {
+      component.registeredSubjects.set([
+        { name: 'C60667' }, { name: '12345A' }, { name: 'Carlos Ruiz (ABC123)' }, { name: 'Ana Torres' }
+      ]);
+      component.toggleDropdown('sujetos', new MouseEvent('click'));
+      fixture.detectChanges();
+
+      const options = () => [...fixture.nativeElement.querySelectorAll('.dropdown-sujetos .dropdown-item')] as HTMLElement[];
+      const labels = () => options().map(o => o.textContent?.trim());
+      expect(labels()).toEqual(['1234-5A', 'Ana Torres', 'C60-667', 'Carlos Ruiz (ABC-123)']);
+
+      for (const search of ['c60-6', 'c606']) {
+        component.sujetoSearch.set(search);
+        fixture.detectChanges();
+        expect(labels()).toEqual(['C60-667']);
+      }
+      options()[0].click();
+      expect(component.tempFilters().sujetos).toEqual(['C60667']);
+    });
   });
 });

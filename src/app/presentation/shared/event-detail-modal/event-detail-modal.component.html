@@ -428,8 +428,8 @@
             <div class="identity-info-col d-flex flex-column justify-content-between flex-fill min-w-0">
               <div class="d-flex flex-column gap-1">
                 <span class="identity-card-name fw-bold text-break font-monospace"
-                  [title]="selectedEvent.sujeto || matchData()?.personName || selectedEvent.objeto">
-                  {{ selectedEvent.sujeto || matchData()?.personName || selectedEvent.objeto }}
+                  [title]="getSubjectLabel(selectedEvent)">
+                  {{ getSubjectLabel(selectedEvent) }}
                 </span>
                 <span class="identity-card-group text-muted">
                   {{ matchData()?.groupName || selectedEvent.matchDetail?.listName || selectedEvent.grupoLista || 'Lista

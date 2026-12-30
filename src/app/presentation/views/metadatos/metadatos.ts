@@ -15,7 +15,7 @@ import {
 } from '../../../core/domain/entities/metadata.filters.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
 import { classifyFaceUploadError } from '../../../core/utils/face-upload-error.util';
-import { computePeruvianPlateEdit, isValidPeruvianPlate } from '../../../core/utils/peru-plate.util';
+import { computePeruvianPlateEdit, displayPeruvianPlate, isValidPeruvianPlate } from '../../../core/utils/peru-plate.util';
 import { IStorageRepository } from '../../../core/domain/repositories/storage.repository';
 import { CommonModule } from '@angular/common';
 import { FormsModule, FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -1089,6 +1089,12 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   getReconocimiento(record: MetaRecord): string {
     return ('reconocimiento' in record) ? (record as any).reconocimiento : '';
+  }
+
+  /** Texto de la tarjeta: en vehículos el reconocimiento es la placa; en rostros, un nombre. */
+  getReconocimientoLabel(record: MetaRecord): string {
+    const value = this.getReconocimiento(record);
+    return this.activeIndex() === 'vehiculos' ? displayPeruvianPlate(value, this.getTipoObjeto(record)) : value;
   }
 
   /** "Marca Modelo" del vehículo; vacío mientras el backend no los calcule. */

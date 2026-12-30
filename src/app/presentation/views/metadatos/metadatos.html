@@ -919,7 +919,7 @@
                 }
 
                 <!-- Reconocimiento / Sujeto / Placa -->
-                @if (getReconocimiento(record); as reconocimiento) {
+                @if (getReconocimientoLabel(record); as reconocimiento) {
                 <span class="event-meta-badge event-meta-badge--sujeto text-truncate"
                   [title]="'Reconocimiento: ' + reconocimiento">
                   {{ reconocimiento }}

@@ -857,7 +857,7 @@
             }
             @if (getReconocimiento(hit)) {
             <span class="attribute-pill recognition-pill text-capitalize">
-              {{ getReconocimiento(hit) }}
+              {{ isPlateList() ? formatPlate(getReconocimiento(hit)) : getReconocimiento(hit) }}
             </span>
             }
           </div>
