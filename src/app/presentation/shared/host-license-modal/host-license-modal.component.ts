@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, HostListener, computed, inject, input, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
-import { Host, computeLicenseQuotas } from '../../../core/domain/entities/host.models';
+import { Host, LicenseQuotaLevel, computeLicenseQuotas } from '../../../core/domain/entities/host.models';
 import { AnalyticService } from '../../../core/services/analytic.service';
 import { HostService } from '../../../core/services/host.service';
 import { LoggerService } from '../../../core/services/logger.service';
@@ -13,6 +13,13 @@ interface HostSpec {
   label: string;
   icon: string;
   value: string;
+}
+
+interface LicenseGroup {
+  label: string;
+  count: number;
+  percentage: number;
+  level: LicenseQuotaLevel;
 }
 
 /**
@@ -65,14 +72,20 @@ export class HostLicenseModalComponent {
     return computeLicenseQuotas(host ? [host] : generalHosts, this.analyticService.analytics());
   });
 
-  readonly licenseSummary = computed(() => {
-    const licenses = this.hostService.allHosts().map(h => h.license?.tipo);
-    return {
-      total: licenses.length,
-      permanent: licenses.filter(type => type === 'permanente').length,
-      temporary: licenses.filter(type => type === 'temporal').length,
-      unlicensed: licenses.filter(type => !type).length
+  readonly totalHosts = computed(() => this.hostService.allHosts().length);
+
+  /** Reparto de los nodos según su licencia. */
+  readonly licenseGroups = computed<LicenseGroup[]>(() => {
+    const types = this.hostService.allHosts().map(h => h.license?.tipo);
+    const buildGroup = (label: string, level: LicenseQuotaLevel, type?: string): LicenseGroup => {
+      const count = types.filter(t => t === type).length;
+      return { label, level, count, percentage: types.length > 0 ? (count / types.length) * 100 : 0 };
     };
+    return [
+      buildGroup('Permanentes', 'success', 'permanente'),
+      buildGroup('Temporales', 'warning', 'temporal'),
+      buildGroup('Sin licencia', 'muted')
+    ];
   });
 
   readonly hostSpecs = computed<HostSpec[]>(() => {

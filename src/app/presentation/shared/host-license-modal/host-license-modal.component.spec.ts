@@ -89,7 +89,13 @@ describe('HostLicenseModalComponent', () => {
         'Nodo Norte', 'Nodo Nuevo', 'Nodo Sur'
       ]);
       expect(ratios()).toEqual(['5 / 10', '0 / 10']);
-      expect(fixture.componentInstance.licenseSummary()).toEqual({ total: 3, permanent: 1, temporary: 1, unlicensed: 1 });
+      expect(root.querySelector('.bento-card-license h6')?.textContent).toContain('3 nodos registrados');
+      expect(fixture.componentInstance.licenseGroups().map(g => [g.label, g.count])).toEqual([
+        ['Permanentes', 1], ['Temporales', 1], ['Sin licencia', 1]
+      ]);
+      expect([...root.querySelectorAll('.license-summary-table thead th')].map(th => th.textContent)).toEqual([
+        'Tipo de licencia', 'Nodos', '% del total'
+      ]);
     });
 
     it('al seleccionar un nodo muestra solo sus datos y al repetir vuelve al total', () => {
