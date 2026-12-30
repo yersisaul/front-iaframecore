@@ -551,7 +551,7 @@
 /* Vista general: lista de nodos que filtra el consumo */
 .license-hosts-card {
   flex: 1 1 0;
-  min-height: 16rem;
+  min-height: 14rem;
 }
 
 .license-hosts-list {
@@ -606,23 +606,65 @@
 }
 
 .license-summary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.75rem;
-}
-
-.license-summary-item {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 0.15rem;
-  text-align: center;
+  justify-content: space-between;
+  padding-top: 1rem;
 }
 
-.license-summary-item strong {
-  font-size: 1.25rem;
+.license-summary-bar {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  margin-bottom: 0.25rem;
 }
 
-.license-summary-temporary {
-  color: #f59e0b;
+.license-summary-bar span {
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+
+.license-summary-table {
+  width: 100%;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.license-summary-table th,
+.license-summary-table td {
+  padding: 0.15rem 0;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.license-summary-table th:not(:first-child),
+.license-summary-table td {
+  width: 5.5rem;
+  text-align: right;
+}
+
+.license-summary-table thead th {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.license-summary-table strong {
+  color: var(--text-primary);
+}
+
+.license-empty-note {
+  margin: auto;
+}
+
+/* Vista general: la tarjeta mide lo que ocupa la licencia de un nodo, para que nada salte al seleccionar */
+.license-footer-card {
+  height: 12.25rem;
+}
+
+.license-metadata-card {
+  flex-shrink: 0;
+  height: auto;
+  padding-block: 0.9rem !important;
 }

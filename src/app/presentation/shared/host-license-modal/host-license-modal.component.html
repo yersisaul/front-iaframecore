@@ -101,7 +101,8 @@
         }
 
         <!-- ── DETALLES DE LICENCIA: del nodo mostrado o resumen de todos ── -->
-        <div class="license-bento-card bento-card-license p-3 rounded-4 d-flex flex-column gap-2.5 flex-shrink-0">
+        <div class="license-bento-card bento-card-license p-3 rounded-4 d-flex flex-column gap-2.5 flex-shrink-0"
+          [class.license-footer-card]="isGeneral()">
           @if (activeHost()?.license; as lic) {
           <div class="d-flex align-items-center justify-content-between">
             <div class="d-flex align-items-center gap-2 min-w-0">
@@ -165,9 +166,8 @@
             </div>
           </div>
           } @else {
-          @let summary = licenseSummary();
           @let showSummary = isGeneral() && !activeHost();
-          <div class="d-flex align-items-center gap-2 min-w-0">
+          <div class="d-flex align-items-center gap-2 min-w-0 flex-shrink-0">
             <div class="bento-card-icon-wrap flex-shrink-0" [class.lic-icon-perm]="showSummary"
               [class.lic-icon-temp]="!showSummary">
               <span class="icon-svg icon-shield"
@@ -176,25 +176,40 @@
             <div class="overflow-hidden ps-1">
               <span class="license-bento-label d-block text-truncate mb-0.5">Detalles de Licencia</span>
               <h6 class="fw-bold mb-0 fs-6 text-truncate">
-                {{ showSummary ? summary.total + ' nodos registrados' : 'Sin licencia' }}
+                {{ showSummary ? totalHosts() + ' nodos registrados' : 'Sin licencia' }}
               </h6>
             </div>
           </div>
           @if (showSummary) {
-          <div class="license-summary pt-4">
-            <div class="license-summary-item">
-              <strong class="lic-val-success">{{ summary.permanent }}</strong>
-              <span class="lic-timeline-label">Permanentes</span>
+          <div class="license-summary">
+            <div class="license-summary-bar">
+              @for (group of licenseGroups(); track group.label) {
+              <span [class]="'quota-dot-' + group.level" [style.width.%]="group.percentage"></span>
+              }
             </div>
-            <div class="license-summary-item">
-              <strong class="license-summary-temporary">{{ summary.temporary }}</strong>
-              <span class="lic-timeline-label">Temporales</span>
-            </div>
-            <div class="license-summary-item">
-              <strong>{{ summary.unlicensed }}</strong>
-              <span class="lic-timeline-label">Sin licencia</span>
-            </div>
+            <table class="license-summary-table">
+              <thead>
+                <tr>
+                  <th scope="col">Tipo de licencia</th>
+                  <th scope="col">Nodos</th>
+                  <th scope="col">% del total</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (group of licenseGroups(); track group.label) {
+                <tr>
+                  <th scope="row">
+                    <span class="quota-status-dot" [class]="'quota-dot-' + group.level"></span>{{ group.label }}
+                  </th>
+                  <td class="font-monospace"><strong>{{ group.count }}</strong></td>
+                  <td class="font-monospace">{{ group.percentage | number:'1.0-0' }}%</td>
+                </tr>
+                }
+              </tbody>
+            </table>
           </div>
+          } @else {
+          <p class="license-empty-note text-muted small">Este nodo no tiene una licencia asignada.</p>
           }
           }
         </div>
@@ -202,7 +217,7 @@
       </div>
 
       <!-- ── COLUMNA DERECHA: Cuotas y Consumo de Analíticas ── -->
-      <div class="license-right-column d-flex flex-column min-h-0 overflow-hidden">
+      <div class="license-right-column d-flex flex-column gap-3 min-h-0 overflow-hidden">
         <div class="license-right-column-card p-4 rounded-4 d-flex flex-column flex-grow-1 overflow-hidden">
 
           <!-- Encabezado de la Sección -->
@@ -236,32 +251,7 @@
               } @else {
               <div class="quota-list-container d-flex flex-column gap-2.5">
                 @for (quota of quotas(); track quota.key) {
-                <div class="quota-row-item transition-all" [class.quota-row-high]="quota.level === 'danger'">
-                  <!-- Fila 1: Nombre de la analítica a la izquierda, Consumo y Porcentaje a la derecha -->
-                  <div class="d-flex justify-content-between align-items-center mb-2">
-                    <div class="d-flex align-items-center">
-                      <span class="quota-status-dot" [class]="'quota-dot-' + quota.level"></span>
-                      <span class="quota-row-name text-capitalize" [title]="quota.key">
-                        {{ quota.key.split('_').join(' ') }}
-                      </span>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                      <span class="quota-item-ratio font-monospace small">
-                        <strong>{{ quota.usage }}</strong><span class="text-muted"> / {{ quota.limit }}</span>
-                      </span>
-                      <span class="quota-percentage-pill" [class]="'quota-pill-' + quota.level">
-                        {{ quota.percentage | number:'1.0-0' }}%
-                      </span>
-                    </div>
-                  </div>
-
-                  <!-- Fila 2: Barra de Progreso -->
-                  <div class="quota-progress-container">
-                    <div class="quota-progress-bar animate-progress" [class]="'quota-progress-' + quota.level"
-                      [style.width.%]="quota.percentage">
-                    </div>
-                  </div>
-                </div>
+                <ng-container [ngTemplateOutlet]="quotaRow" [ngTemplateOutletContext]="{ $implicit: quota }"></ng-container>
                 } @empty {
                 <p class="text-center py-5 mb-0 text-muted">
                   {{ activeHost() ? 'No se encontró información de licencia para este nodo.' : 'No hay nodos con licencia.' }}
@@ -273,8 +263,59 @@
           </div>
 
         </div>
+
+        @if (isGeneral()) {
+        <!-- ── METADATOS ACTIVOS: total del sistema, no cambia con el nodo seleccionado ── -->
+        <div class="license-right-column-card license-metadata-card rounded-4 d-flex flex-column">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <h5 class="fw-bold mb-0 fs-6 d-flex align-items-center gap-2">
+              <span class="icon-svg icon-metadatos text-primary"
+                style="width: 18px; height: 18px; background-color: var(--primary);"></span>
+              Metadatos activos
+            </h5>
+            <span class="badge bg-primary-subtle text-primary fw-semibold rounded-pill px-2.5 py-1 small flex-shrink-0">
+              {{ analytics().length }} analíticas en el sistema
+            </span>
+          </div>
+          @if (!isLoading()) {
+          <div class="quota-list-container me-2">
+            <ng-container [ngTemplateOutlet]="quotaRow" [ngTemplateOutletContext]="{ $implicit: metadataQuota() }"></ng-container>
+          </div>
+          }
+        </div>
+        }
       </div>
 
     </div>
   </div>
 </div>
+
+<!-- Fila de consumo compartida por las cuotas y los metadatos -->
+<ng-template #quotaRow let-quota>
+  <div class="quota-row-item transition-all" [class.quota-row-high]="quota.level === 'danger'">
+    <!-- Fila 1: Nombre de la analítica a la izquierda, Consumo y Porcentaje a la derecha -->
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <div class="d-flex align-items-center">
+        <span class="quota-status-dot" [class]="'quota-dot-' + quota.level"></span>
+        <span class="quota-row-name text-capitalize" [title]="quota.key">
+          {{ quota.key.split('_').join(' ') }}
+        </span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="quota-item-ratio font-monospace small">
+          <strong>{{ quota.usage }}</strong><span class="text-muted"> / {{ quota.limit }}</span>
+        </span>
+        <span class="quota-percentage-pill" [class]="'quota-pill-' + quota.level">
+          {{ quota.percentage | number:'1.0-0' }}%
+        </span>
+      </div>
+    </div>
+
+    <!-- Fila 2: Barra de Progreso -->
+    <div class="quota-progress-container">
+      <div class="quota-progress-bar animate-progress" [class]="'quota-progress-' + quota.level"
+        [style.width.%]="quota.percentage">
+      </div>
+    </div>
+  </div>
+</ng-template>

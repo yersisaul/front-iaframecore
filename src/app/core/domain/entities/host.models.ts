@@ -1,5 +1,6 @@
 import { normalizeAnalyticType } from '../../utils/analytic-display.util';
 import type { Analytic } from './analytic.models';
+import { parseSceneRuleMetadatos } from './scene-rule.models';
 
 export interface HostHardwareInfo {
   machineId: string;
@@ -52,7 +53,7 @@ export interface HostLicense {
 
 export type LicenseQuotaLevel = 'muted' | 'success' | 'warning' | 'danger';
 
-/** Cupo contratado y consumo de una analítica de la licencia. */
+/** Límite y consumo de una funcionalidad. */
 export interface LicenseQuota {
   key: string;
   limit: number;
@@ -208,6 +209,25 @@ function getLicenseQuotaLevel(usage: number, limit: number): LicenseQuotaLevel {
   return percentage >= 50 ? 'warning' : 'success';
 }
 
+function buildQuota(key: string, usage: number, limit: number): LicenseQuota {
+  return {
+    key,
+    limit,
+    usage,
+    percentage: limit > 0 ? Math.min(100, (usage / limit) * 100) : 0,
+    level: getLicenseQuotaLevel(usage, limit)
+  };
+}
+
+/** Tope de referencia visual: ni la licencia ni el backend lo validan. */
+const METADATA_ANALYTICS_LIMIT = 500;
+
+/** Analíticas, activas o no, que tienen encendido el post-procesamiento de metadatos. */
+export function computeMetadataQuota(analytics: readonly Analytic[]): LicenseQuota {
+  const enabled = analytics.filter(a => parseSceneRuleMetadatos(a.parameters?.['metadatos']));
+  return buildQuota('Analíticas con metadatos', enabled.length, METADATA_ANALYTICS_LIMIT);
+}
+
 /**
  * Cuotas de licencia de los nodos indicados, sumadas por funcionalidad y ordenadas de mayor a menor consumo.
  * Cada cámara asignada a una analítica activa consume un cupo, solo si la licencia de su nodo incluye esa funcionalidad.
@@ -233,16 +253,7 @@ export function computeLicenseQuotas(hosts: readonly Host[], analytics: readonly
   }
 
   return [...limits]
-    .map(([key, limit]) => {
-      const usage = usages.get(key) ?? 0;
-      return {
-        key,
-        limit,
-        usage,
-        percentage: limit > 0 ? Math.min(100, (usage / limit) * 100) : 0,
-        level: getLicenseQuotaLevel(usage, limit)
-      };
-    })
+    .map(([key, limit]) => buildQuota(key, usages.get(key) ?? 0, limit))
     .sort((a, b) => b.usage - a.usage || a.key.localeCompare(b.key));
 }
 

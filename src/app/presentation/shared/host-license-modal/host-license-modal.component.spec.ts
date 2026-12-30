@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Analytic } from '../../../core/domain/entities/analytic.models';
-import { Host, HostLicense, computeLicenseQuotas } from '../../../core/domain/entities/host.models';
+import { Host, HostLicense, computeLicenseQuotas, computeMetadataQuota } from '../../../core/domain/entities/host.models';
 import { AnalyticService } from '../../../core/services/analytic.service';
 import { HostService } from '../../../core/services/host.service';
 import { HostLicenseModalComponent } from './host-license-modal.component';
@@ -14,10 +14,11 @@ function buildHost(fingerprint: string, hostname: string, license: HostLicense |
   };
 }
 
-function buildAnalytic(hostFingerprint: string, type: string, cameras: number, status = 'active'): Analytic {
+function buildAnalytic(hostFingerprint: string, type: string, cameras: number, status = 'active', metadatos?: unknown): Analytic {
   return {
     id: `${hostFingerprint}-${type}-${status}`, hostFingerprint, type, status, detectionClasses: [],
-    targetCameraIds: Array.from({ length: cameras }, (_, i) => `cam-${i}`), targetCameraNames: []
+    targetCameraIds: Array.from({ length: cameras }, (_, i) => `cam-${i}`), targetCameraNames: [],
+    parameters: { metadatos }
   };
 }
 
@@ -30,10 +31,10 @@ const SUR = buildHost('FP-SUR', 'Nodo Sur', {
 const NUEVO = buildHost('FP-NUEVO', 'Nodo Nuevo', null);
 
 const ANALYTICS = [
-  buildAnalytic('FP-N', 'cruce_de_linea', 4),
-  buildAnalytic('FP-N', 'aglomeracion', 5, 'inactive'),
-  buildAnalytic('FP-SUR', 'cruce_de_linea', 1),
-  buildAnalytic('FP-SUR', 'aglomeracion', 3),
+  buildAnalytic('FP-N', 'cruce_de_linea', 4, 'active', 'si'),
+  buildAnalytic('FP-N', 'aglomeracion', 5, 'inactive', 'si'),
+  buildAnalytic('FP-SUR', 'cruce_de_linea', 1, 'active', 'si'),
+  buildAnalytic('FP-SUR', 'aglomeracion', 3, 'active', 'no'),
   buildAnalytic('FP-NUEVO', 'cruce_de_linea', 2)
 ];
 
@@ -52,6 +53,22 @@ describe('computeLicenseQuotas', () => {
 
   it('un nodo sin licencia no aporta cuotas', () => {
     expect(computeLicenseQuotas([NUEVO], ANALYTICS)).toEqual([]);
+  });
+});
+
+describe('computeMetadataQuota', () => {
+  const withMetadata = (count: number) =>
+    Array.from({ length: count }, () => buildAnalytic('FP-N', 'aglomeracion', 3, 'active', 'si'));
+
+  it('cuenta cada analítica con metadatos una vez, activa o no, sobre 500', () => {
+    expect(computeMetadataQuota(ANALYTICS)).toMatchObject({ usage: 3, limit: 500, level: 'success' });
+  });
+
+  it('usa los mismos umbrales de color que las cuotas y la barra no pasa del 100 %', () => {
+    expect([0, 249, 250, 374, 375].map(n => computeMetadataQuota(withMetadata(n)).level)).toEqual([
+      'muted', 'success', 'warning', 'warning', 'danger'
+    ]);
+    expect(computeMetadataQuota(withMetadata(600))).toMatchObject({ usage: 600, percentage: 100 });
   });
 });
 
@@ -74,7 +91,10 @@ describe('HostLicenseModalComponent', () => {
   });
 
   const hostButtons = () => [...root.querySelectorAll<HTMLButtonElement>('.license-host-item')];
-  const ratios = () => [...root.querySelectorAll('.quota-item-ratio')].map(e => e.textContent?.replace(/\s+/g, ' ').trim());
+  const readRatios = (selector: string) =>
+    [...root.querySelectorAll(selector)].map(e => e.textContent?.replace(/\s+/g, ' ').trim());
+  const ratios = () => readRatios('.license-scroll-wrapper .quota-item-ratio');
+  const metadataRatios = () => readRatios('.license-metadata-card .quota-item-ratio');
   const clickHost = (name: string) => {
     hostButtons().find(b => b.textContent?.includes(name))!.click();
     fixture.detectChanges();
@@ -89,7 +109,13 @@ describe('HostLicenseModalComponent', () => {
         'Nodo Norte', 'Nodo Nuevo', 'Nodo Sur'
       ]);
       expect(ratios()).toEqual(['5 / 10', '0 / 10']);
-      expect(fixture.componentInstance.licenseSummary()).toEqual({ total: 3, permanent: 1, temporary: 1, unlicensed: 1 });
+      expect(root.querySelector('.bento-card-license h6')?.textContent).toContain('3 nodos registrados');
+      expect(fixture.componentInstance.licenseGroups().map(g => [g.label, g.count])).toEqual([
+        ['Permanentes', 1], ['Temporales', 1], ['Sin licencia', 1]
+      ]);
+      expect([...root.querySelectorAll('.license-summary-table thead th')].map(th => th.textContent)).toEqual([
+        'Tipo de licencia', 'Nodos', '% del total'
+      ]);
     });
 
     it('al seleccionar un nodo muestra solo sus datos y al repetir vuelve al total', () => {
@@ -105,6 +131,14 @@ describe('HostLicenseModalComponent', () => {
       clickHost('Nodo Sur');
       expect(ratios()).toEqual(['5 / 10', '0 / 10']);
       expect(hostButtons().every(b => b.getAttribute('aria-pressed') === 'false')).toBe(true);
+    });
+
+    it('los metadatos activos son el total del sistema aunque se seleccione un nodo', () => {
+      expect(root.querySelector('.license-metadata-card')?.textContent).toContain('Metadatos activos');
+      expect(metadataRatios()).toEqual(['3 / 500']);
+      clickHost('Nodo Sur');
+      expect(ratios()).toEqual(['1 / 6']);
+      expect(metadataRatios()).toEqual(['3 / 500']);
     });
 
     it('un nodo sin licencia lo indica en ambos paneles', () => {
@@ -136,6 +170,7 @@ describe('HostLicenseModalComponent', () => {
     expect(root.querySelector('h4')?.textContent).toContain('Licencia del Nodo');
     expect(root.textContent).toContain('Información del Nodo');
     expect(hostButtons()).toEqual([]);
+    expect(root.querySelector('.license-metadata-card')).toBeNull();
     expect(ratios()).toEqual(['1 / 6']);
   });
 
