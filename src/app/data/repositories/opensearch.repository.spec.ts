@@ -151,6 +151,7 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
         camara_id: 'cam-1',
         camara_id_nx: 'nx-uuid-1',
         timestamp: '2026-11-30T10:00:00Z',
+        confidence: 0.82,
         confiabilidad: 0.92,
         img_minio_object_name: 'faces/face-1.jpg',
         edad: 'adulto',
@@ -179,6 +180,9 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     expect(results[0].camaraIdNx).toBe('nx-uuid-1');
     expect(results[0].imgMinioObjectName).toBe('faces/face-1.jpg');
     expect(results[0].embedding).toEqual([0.1, 0.2, 0.3]);
+    // `confidence` es el parecido; `confiabilidad` sigue siendo la confianza de la detección
+    expect(results[0]).toMatchObject({ confidence: 0.82, confiabilidad: 0.92 });
+    expect(results[1].confidence).toBeUndefined();
     expect(results[0].colores).toEqual([
       { colorText: 'Claro', r: 220, g: 200, b: 180, porcentaje: 0.8 }
     ]);
@@ -205,6 +209,7 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
         id: 'Qk3n9ZMBx1',
         similitud: 0.83,
         score: 0.855,
+        confidence: 0.855,
         tipo_objeto: 'persona',
         confiabilidad: 0.91,
         camara: 'Acceso principal',
@@ -240,6 +245,7 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     expect(results[0].id).toBe('Qk3n9ZMBx1');
     expect(results[0].tipoObjeto).toBe('persona');
     expect(results[0].confiabilidad).toBe(0.91);
+    expect(results[0].confidence).toBe(0.855);
     expect(results[0].edad).toBe('adulto');
     expect(results[0].genero).toBe('masculino');
     expect(results[0].camaraIdNx).toBe('nx-cam-1');
@@ -273,6 +279,7 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
         id: 'Zp2m1ZMBx7',
         similitud: 0.88,
         score: 0.893,
+        confidence: 0.893,
         tipo_objeto: 'auto',
         confiabilidad: 0.87,
         camara: 'Portería norte',
@@ -307,6 +314,7 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     expect(results[0].id).toBe('Zp2m1ZMBx7');
     expect(results[0].tipoObjeto).toBe('auto');
     expect(results[0].confiabilidad).toBe(0.87);
+    expect(results[0].confidence).toBe(0.893);
     expect(results[0].reconocimiento).toBe('ABC123');
     expect(results[0].imgMinioObjectName).toBe('images/vehiculos/2026/12/01/def.jpg');
     expect(results[0].imgPlateCropMinioObjectName).toBe('images/vehiculos/2026/12/01/plate.jpg');
@@ -406,6 +414,15 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     expect(req.request.body._source).toEqual({ excludes: ['embedding'] });
     req.flush({ hits: { total: { value: 2, relation: 'eq' }, hits: [lastHit('veh-1'), lastHit('veh-2')] } });
     expect(records.map(r => r.id)).toEqual(['veh-1', 'veh-2']);
+  });
+
+  it.each(['rostros', 'personas', 'vehiculos'] as const)('searchByEmbedding should expose the k-NN score as confidence on %s, also for identical images', index => {
+    let records: any[] = [];
+    repository.searchByEmbedding(index, [0.3, 0.4], 100).subscribe(r => { records = r; });
+    const hits = [1.0000001, 1, 0.74].map((_score, i) => ({ ...lastHit(`r-${i}`), _score }));
+    httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/${index}/_search`).flush({ hits: { total: { value: 3, relation: 'eq' }, hits } });
+    expect(records.map(r => r.confidence)).toEqual([1, 1, 0.74]);
+    expect(records.map(r => r.confiabilidad)).toEqual([0.9, 0.9, 0.9]);
   });
 
   it('search should cap the count, sort with a tie-breaker, exclude embedding and never send aggregations', () => {

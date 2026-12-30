@@ -1874,6 +1874,7 @@ const server = http.createServer((req, res) => {
     if (pathname === '/frontend/extra/search_faces_by_img' && req.method === 'POST') {
       const results = [
         {
+          confidence: 0.95,
           confiabilidad: 0.92,
           edad: "Adulto",
           genero: "masculino",
@@ -1884,6 +1885,7 @@ const server = http.createServer((req, res) => {
           permanencia: 45.2
         },
         {
+          confidence: 0.82,
           confiabilidad: 0.81,
           edad: "Adulto",
           genero: "femenino",
@@ -1894,6 +1896,7 @@ const server = http.createServer((req, res) => {
           permanencia: 120.0
         },
         {
+          confidence: 0.71,
           confiabilidad: 0.68,
           edad: "Joven",
           genero: "masculino",
@@ -1915,6 +1918,7 @@ const server = http.createServer((req, res) => {
           id: "person-img-1",
           similitud: 0.89,
           score: 0.91,
+          confidence: 0.91,
           tipo_objeto: "persona",
           confiabilidad: 0.91,
           edad: "adulto",
@@ -1931,6 +1935,7 @@ const server = http.createServer((req, res) => {
           id: "person-img-2",
           similitud: 0.78,
           score: 0.80,
+          confidence: 0.80,
           tipo_objeto: "persona",
           confiabilidad: 0.84,
           edad: "joven",
@@ -1955,6 +1960,7 @@ const server = http.createServer((req, res) => {
           id: "vehicle-img-1",
           similitud: 0.88,
           score: 0.893,
+          confidence: 0.893,
           tipo_objeto: "auto",
           confiabilidad: 0.87,
           reconocimiento: "ABC123",
@@ -1973,6 +1979,7 @@ const server = http.createServer((req, res) => {
           id: "vehicle-img-2",
           similitud: 0.76,
           score: 0.79,
+          confidence: 0.79,
           tipo_objeto: "camioneta",
           confiabilidad: 0.82,
           reconocimiento: "",

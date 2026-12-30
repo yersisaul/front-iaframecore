@@ -186,7 +186,7 @@ export class OpenSearchRepository implements IMetadataRepository {
 
   searchByEmbedding(index: MetaImageSearchIndex, embedding: number[], size: number): Observable<MetaRecord[]> {
     return this.http.post<OsResponse<any>>(this.url(index, '_search'), OpenSearchQueryBuilder.similarByEmbeddingBody(embedding, size)).pipe(
-      map(res => (res.hits?.hits || []).map(hit => MetadataMapper.toDomain(index, hit))),
+      map(res => (res.hits?.hits || []).map(hit => MetadataMapper.toDomainFromSimilar(index, hit))),
       catchError(err => throwError(() => this.toSearchError(err)))
     );
   }

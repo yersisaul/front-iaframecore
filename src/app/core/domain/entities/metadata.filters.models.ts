@@ -279,7 +279,9 @@ export function matchesMetadataFilters(record: MetaRecord | null | undefined, f:
   }
 
   if (f.confiabilidadMin > 0 || f.confiabilidadMax < 1) {
-    const raw = typeof r.confiabilidad === 'number' ? r.confiabilidad : 0;
+    // En búsqueda por imagen y similares se filtra por el parecido, que es el valor que muestra la tarjeta
+    const shown = r.confidence ?? r.confiabilidad;
+    const raw = typeof shown === 'number' ? shown : 0;
     const conf = raw > 1 ? raw / 100 : raw;
     if (conf < f.confiabilidadMin || conf > f.confiabilidadMax) return false;
   }

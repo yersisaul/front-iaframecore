@@ -72,6 +72,14 @@ describe('Metadata filter rules (domain)', () => {
     expect(matchesMetadataFilters({ ...record, modeloVehiculo: undefined }, f({ modeloVehiculo: ['CX-5'] }))).toBe(false);
   });
 
+  it('filters image-search results by the similarity shown on the card, and the rest by detection confidence', () => {
+    const record = { id: 'v', camara: 'C', timestamp: new Date(), confiabilidad: 0.95, colores: [] } as any;
+    const min = f({ confiabilidadMin: 0.9 });
+    expect(matchesMetadataFilters(record, min)).toBe(true);
+    expect(matchesMetadataFilters({ ...record, confidence: 0.82 }, min)).toBe(false);
+    expect(matchesMetadataFilters({ ...record, confiabilidad: 0.4, confidence: 1 }, min)).toBe(true);
+  });
+
   it('accepts only family names as metadata indices', () => {
     expect(isMetaIndexName('personas')).toBe(true);
     expect(isMetaIndexName('personas-000001')).toBe(false);

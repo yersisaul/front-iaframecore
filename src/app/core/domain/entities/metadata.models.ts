@@ -56,7 +56,10 @@ export interface MetaBaseRecord {
   camaraIdNx?: string;
   timestamp: Date;
   timestampReal?: number;
+  /** Confianza de la detección en el nodo (0–1); no mide el parecido. */
   confiabilidad: number;
+  /** Parecido con la imagen buscada (0–1, 1 = idéntica); solo en búsqueda por imagen y similares. */
+  confidence?: number;
   imgMinioObjectName?: string;
   videoMinioObjectName?: string;
   urlImg?: string;

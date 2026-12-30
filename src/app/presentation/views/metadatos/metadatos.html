@@ -815,9 +815,11 @@
             }
 
             <!-- Floating Reliability / Similarity Badge (Top-Left) -->
-            @if (record.confiabilidad !== null && record.confiabilidad !== undefined) {
-            @let confPct = (record.confiabilidad > 1 ? record.confiabilidad : record.confiabilidad * 100);
-            <div class="reliability-badge-overlay" [title]="'Confiabilidad: ' + (confPct | number:'1.0-0') + '%'">
+            @let shownConf = record.confidence ?? record.confiabilidad;
+            @if (shownConf !== null && shownConf !== undefined) {
+            @let confPct = (shownConf > 1 ? shownConf : shownConf * 100);
+            @let confLabel = record.confidence !== undefined ? 'Similitud' : 'Confiabilidad';
+            <div class="reliability-badge-overlay" [title]="confLabel + ': ' + (confPct | number:'1.0-0') + '%'">
               <span class="icon-svg icon-target flex-shrink-0" style="width: 10px; height: 10px;"></span>
               <span>{{ confPct | number:'1.0-0' }}%</span>
             </div>

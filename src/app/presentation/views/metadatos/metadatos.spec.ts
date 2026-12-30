@@ -453,6 +453,18 @@ describe('Metadatos', () => {
     });
   });
 
+  it.each(['rostros', 'personas', 'vehiculos'])('should show the similarity on image-search cards and the detection confidence otherwise (%s)', index => {
+    const metadataService = (component as any).metadataService;
+    const base = { camara: 'Cam', timestamp: new Date('2026-12-30T12:00:00Z'), confiabilidad: 0.91, colores: [], posturas: [] };
+    metadataService.activeIndex.set(index);
+    metadataService.records.set([{ ...base, id: 'similar', confidence: 0.82 }, { ...base, id: 'identical', confidence: 1 }, { ...base, id: 'listed' }]);
+    fixture.detectChanges();
+
+    const badges = [...fixture.nativeElement.querySelectorAll('.reliability-badge-overlay')] as HTMLElement[];
+    expect(badges.map(b => b.title)).toEqual(['Similitud: 82%', 'Similitud: 100%', 'Confiabilidad: 91%']);
+    expect(badges.map(b => b.textContent?.trim())).toEqual(['82%', '100%', '91%']);
+  });
+
   it('should keep Similares and Añadir a lista buttons and hide empty color badges on image-search face cards', () => {
     vi.spyOn(component.permissionsService, 'hasPermission').mockReturnValue(true);
     const metadataService = (component as any).metadataService;

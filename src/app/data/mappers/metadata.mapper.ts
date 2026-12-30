@@ -71,9 +71,6 @@ export class MetadataMapper {
 
   static toDomainPersona(hit: OsHit<OsPersonaDto>): MetaPersona {
     const src = hit._source;
-    const score = (hit._score !== undefined && hit._score !== null && hit._score !== 1.0)
-      ? hit._score
-      : (typeof src.confiabilidad === 'number' ? src.confiabilidad : 0);
     const imgMinioObjectName = src.img_minio_object_name || '';
     return {
       id: hit._id,
@@ -82,7 +79,7 @@ export class MetadataMapper {
       camaraIdNx: src.camara_id_nx?.trim() || undefined,
       timestamp: parseUtcDate(src.timestamp),
       timestampReal: toEpochMs(src.timestamp_real),
-      confiabilidad: score,
+      confiabilidad: typeof src.confiabilidad === 'number' ? src.confiabilidad : 0,
       imgMinioObjectName,
       urlImg: imgMinioObjectName,
       tipoObjeto: src.tipo_objeto || '',
@@ -96,9 +93,6 @@ export class MetadataMapper {
 
   static toDomainVehiculo(hit: OsHit<OsVehiculoDto>): MetaVehiculo {
     const src = hit._source;
-    const score = (hit._score !== undefined && hit._score !== null && hit._score !== 1.0)
-      ? hit._score
-      : (typeof src.confiabilidad === 'number' ? src.confiabilidad : 0);
     const imgMinioObjectName = src.img_minio_object_name || '';
     const imgPlateCropMinioObjectName = src.img_plate_crop_minio_object_name || '';
     return {
@@ -108,7 +102,7 @@ export class MetadataMapper {
       camaraIdNx: src.camara_id_nx?.trim() || undefined,
       timestamp: parseUtcDate(src.timestamp),
       timestampReal: toEpochMs(src.timestamp_real),
-      confiabilidad: score,
+      confiabilidad: typeof src.confiabilidad === 'number' ? src.confiabilidad : 0,
       imgMinioObjectName,
       imgPlateCropMinioObjectName,
       urlImg: imgMinioObjectName,
@@ -137,9 +131,6 @@ export class MetadataMapper {
 
   static toDomainRostro(hit: OsHit<OsRostroDto>): MetaRostro {
     const src = hit._source;
-    const score = (hit._score !== undefined && hit._score !== null && hit._score !== 1.0)
-      ? hit._score
-      : (typeof src.confiabilidad === 'number' ? src.confiabilidad : 0);
     const imgMinioObjectName = src.img_minio_object_name || '';
     return {
       id: hit._id,
@@ -148,7 +139,7 @@ export class MetadataMapper {
       camaraIdNx: src.camara_id_nx?.trim() || undefined,
       timestamp: parseUtcDate(src.timestamp),
       timestampReal: toEpochMs(src.timestamp_real),
-      confiabilidad: score,
+      confiabilidad: typeof src.confiabilidad === 'number' ? src.confiabilidad : 0,
       imgMinioObjectName,
       urlImg: imgMinioObjectName,
       edad: src.edad || '',
@@ -161,9 +152,6 @@ export class MetadataMapper {
 
   static toDomainOtro(hit: OsHit<OsOtroDto>): MetaOtro {
     const src = hit._source;
-    const score = (hit._score !== undefined && hit._score !== null && hit._score !== 1.0)
-      ? hit._score
-      : (typeof src.confiabilidad === 'number' ? src.confiabilidad : 0);
     const imgMinioObjectName = src.img_minio_object_name || '';
     return {
       id: hit._id,
@@ -172,7 +160,7 @@ export class MetadataMapper {
       camaraIdNx: src.camara_id_nx?.trim() || undefined,
       timestamp: parseUtcDate(src.timestamp),
       timestampReal: toEpochMs(src.timestamp_real),
-      confiabilidad: score,
+      confiabilidad: typeof src.confiabilidad === 'number' ? src.confiabilidad : 0,
       imgMinioObjectName,
       urlImg: imgMinioObjectName,
       tipoObjeto: src.tipo_objeto || '',
@@ -196,6 +184,16 @@ export class MetadataMapper {
     }
   }
 
+  /** Resultado de "Buscar similares": el `_score` k-NN es el mismo valor que `confidence` del backend. */
+  static toDomainFromSimilar(index: MetaImageSearchIndex, hit: OsHit<any>): MetaRecord {
+    return { ...MetadataMapper.toDomain(index, hit), confidence: MetadataMapper.toConfidence(hit._score) };
+  }
+
+  /** Acota a 0–1: el k-NN puede devolver 1.0000001 para una imagen idéntica. */
+  private static toConfidence(value: unknown): number | undefined {
+    return typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
+  }
+
   static toDomainFromImageSearch(
     index: MetaImageSearchIndex,
     dto: ExtraImageSearchBaseDto,
@@ -215,6 +213,7 @@ export class MetadataMapper {
       timestamp: parseUtcDate(dto.timestamp ?? undefined),
       timestampReal: toEpochMs(typeof dto.timestamp_real === 'string' ? dto.timestamp_real : undefined),
       confiabilidad,
+      confidence: MetadataMapper.toConfidence(dto.confidence),
       imgMinioObjectName: imgObjectName,
       urlImg: imgObjectName,
       embedding: Array.isArray(dto.embedding) && dto.embedding.length > 0 ? dto.embedding : undefined

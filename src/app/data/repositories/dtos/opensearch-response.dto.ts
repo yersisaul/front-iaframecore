@@ -99,6 +99,8 @@ export interface ExtraImageSearchBaseDto {
   _id?: string;
   similitud?: number | null;
   score?: number | null;
+  /** Parecido con la imagen buscada: score k-NN de OpenSearch (1 = idéntica). */
+  confidence?: number | null;
   confiabilidad?: number | null;
   camara?: string | null;
   camara_id?: string | null;
