@@ -1,9 +1,12 @@
 import { Injectable, inject } from '@angular/core';
+import { filter, shareReplay, switchMap } from 'rxjs/operators';
 import { LoggerService } from '../logger.service';
 import { MetadataService } from '../metadata.service';
 import { EventService } from '../event.service';
+import { AnalyticService } from '../analytic.service';
 import { MediaFileService } from '../media-file.service';
 import { GetMetadataByIdUseCase } from '../../domain/use-cases/get-metadata-by-id.use-case';
+import { eventTriggersPopup, hasPopupAction } from '../../domain/entities/analytic.models';
 import { isMetaIndexName } from '../../domain/entities/metadata.models';
 import { similaritySourceOf } from '../../domain/entities/metadata.filters.models';
 import { IEventRepository } from '../../domain/repositories/event.repository';
@@ -21,6 +24,7 @@ export class WsMonitoringEventsHandler {
   private readonly logger = inject(LoggerService);
   private readonly metadataService = inject(MetadataService);
   private readonly eventService = inject(EventService);
+  private readonly analyticService = inject(AnalyticService);
   private readonly mediaFileService = inject(MediaFileService);
   private readonly getMetadataById = inject(GetMetadataByIdUseCase);
   private readonly eventRepository = inject(IEventRepository);
@@ -103,8 +107,20 @@ export class WsMonitoringEventsHandler {
 
     this.logger.debug(`[WebSocket] Nuevo evento registrado con ID: ${docId}`);
 
+    // Una sola lectura del documento para la vista Eventos y la ventana emergente
+    const event$ = this.eventRepository.getById(docId).pipe(shareReplay(1));
+
+    // Ventana emergente: solo se lee el evento si alguna analítica tiene la acción programada
+    this.analyticService.getCatalog().pipe(
+      filter(analytics => analytics.some(hasPopupAction)),
+      switchMap(analytics => event$.pipe(filter(event => eventTriggersPopup(analytics, event))))
+    ).subscribe({
+      next: event => this.eventService.notifyPopup(event),
+      error: err => this.logger.error('[WebSocket] No se pudo avisar del evento con una ventana emergente:', err)
+    });
+
     if (this.eventService.isViewActive()) {
-      this.eventRepository.getById(docId).subscribe({
+      event$.subscribe({
         next: (newEvent) => {
           const imgTarget = newEvent?.imgMinioObjectName || newEvent?.urlImg;
           if (imgTarget) {

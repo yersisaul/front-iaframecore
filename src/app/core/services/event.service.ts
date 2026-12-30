@@ -18,6 +18,11 @@ function sortByTimestampDesc<T extends { timestamp?: any }>(items: T[]): T[] {
   return [...items].sort((a, b) => getRecordTimestampMs(b) - getRecordTimestampMs(a));
 }
 
+/** Tiempo que cada ventana emergente queda en pantalla desde que aparece (ms). */
+export const EVENT_POPUP_MS = 5000;
+/** Ventanas emergentes apiladas como máximo: al llegar otra sale la más antigua. */
+export const MAX_EVENT_POPUPS = 5;
+
 @Injectable({
   providedIn: 'root'
 })
@@ -34,6 +39,22 @@ export class EventService {
   private readonly newRecordIdsHighlight = createHighlightIds(900);
   readonly newRecordIds = this.newRecordIdsHighlight.ids;
   readonly bufferedEvents = signal<EventRecord[]>([]);
+
+  /** Eventos avisados ahora mismo con una ventana emergente, del más antiguo al más reciente. */
+  readonly popupEvents = signal<EventRecord[]>([]);
+
+  /** Evento cuyo detalle debe abrir la vista Eventos (clic en su ventana emergente); la vista lo consume. */
+  readonly eventToOpen = signal<EventRecord | null>(null);
+
+  /** Avisa de un evento con una ventana emergente; se retira al agotarse su tiempo en pantalla. */
+  notifyPopup(event: EventRecord): void {
+    if (this.popupEvents().some(popup => popup.id === event.id)) return;
+    this.popupEvents.update(popups => [...popups, event].slice(-MAX_EVENT_POPUPS));
+  }
+
+  dismissPopup(id: string): void {
+    this.popupEvents.update(popups => popups.filter(popup => popup.id !== id));
+  }
 
   markAsNew(id: string): void {
     this.newRecordIdsHighlight.mark(id);

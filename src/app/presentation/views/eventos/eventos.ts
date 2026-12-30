@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, AfterViewInit, inject, DestroyRef, signal, computed, HostListener, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, AfterViewInit, effect, inject, DestroyRef, signal, computed, HostListener, ViewChild, ElementRef } from '@angular/core';
 import { LoggerService } from '../../../core/services/logger.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -391,6 +391,14 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
   private resizeObserver?: ResizeObserver;
 
   constructor() {
+    // Clic en una ventana emergente, desde otra vista o con esta ya abierta: muestra el detalle de ese evento
+    effect(() => {
+      const event = this.eventService.eventToOpen();
+      if (!event) return;
+      this.eventService.eventToOpen.set(null);
+      this.openImageDetailsModal(event);
+    });
+
     // Sync service filters to local state
     toObservable(this.filters).pipe(
       takeUntilDestroyed()

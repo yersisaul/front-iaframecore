@@ -13,6 +13,7 @@ import {
   calculateDirectionPoints,
   calculateOuterArea,
   calculateWorldPointsToSpeed,
+  eventTriggersPopup,
   getSceneRuleDisplayName,
   getSceneRuleTitle,
   isSceneRuleAnalytic,
@@ -213,5 +214,53 @@ describe('ANALYTIC_PARAM_SPECS', () => {
     const frames = ANALYTIC_PARAM_SPECS['object_proximity']['consecutive_frames_matched'];
     expect(analyticParamRangeError(frames)).toBe('Debe ser un número entero entre 2 y 30');
     expect(analyticParamValidationMessage(frames)).toBe('Fotogramas Consecutivos debe ser un número entero entre 2 y 30.');
+  });
+});
+
+describe('eventTriggersPopup', () => {
+  const popup = { '0': { tipo: 'Grabar video-00', accion: {} }, '1': { tipo: 'Ventana emergente-00', accion: { id_cam: 'cam-1' } } };
+  const analytic = (changes: Partial<Analytic> = {}): Analytic => ({
+    id: 'a-1',
+    hostFingerprint: 'host-1',
+    type: 'Cruce de Linea',
+    status: 'active',
+    targetCameraIds: ['cam-1'],
+    targetCameraNames: ['Entrada'],
+    detectionClasses: [],
+    acciones: popup,
+    ...changes
+  });
+  const event = { analitica: 'Cruce de Linea', idCamara: 'cam-1', nombreCamara: 'Entrada' };
+
+  it('avisa solo si la analítica de esa cámara y tipo tiene la acción «Ventana emergente»', () => {
+    expect(eventTriggersPopup([analytic()], event)).toBe(true);
+    expect(eventTriggersPopup([analytic()], { ...event, analitica: 'cruce_de_línea' })).toBe(true);
+    expect(eventTriggersPopup([analytic({ acciones: { '0': { tipo: 'Grabar video-00', accion: {} } } })], event)).toBe(false);
+    expect(eventTriggersPopup([analytic({ acciones: undefined })], event)).toBe(false);
+    expect(eventTriggersPopup([analytic()], { ...event, analitica: 'Objeto en area' })).toBe(false);
+    expect(eventTriggersPopup([analytic()], { ...event, idCamara: 'cam-2', nombreCamara: 'Salida' })).toBe(false);
+    expect(eventTriggersPopup([analytic()], { ...event, analitica: '' })).toBe(false);
+  });
+
+  it('usa el nombre de la cámara solo cuando el id no identifica ninguna analítica', () => {
+    expect(eventTriggersPopup([analytic()], { ...event, idCamara: '' })).toBe(true);
+    const sameNameOtherHost = analytic({ id: 'a-2', targetCameraIds: ['cam-9'] });
+    expect(eventTriggersPopup([analytic({ acciones: {} }), sameNameOtherHost], event)).toBe(false);
+  });
+
+  it('con varias del mismo tipo en la cámara prefiere las activas', () => {
+    const activeWithoutPopup = analytic({ id: 'a-2', acciones: {} });
+    expect(eventTriggersPopup([analytic({ status: 'inactive' }), activeWithoutPopup], event)).toBe(false);
+    expect(eventTriggersPopup([analytic({ status: 'inactive' })], event)).toBe(true);
+  });
+
+  it('distingue las reglas de escena de una misma cámara por su nombre', () => {
+    const rules = [
+      analytic({ type: 'Regla de escena', parameters: { nombre_regla: 'Puerta nocturna' } }),
+      analytic({ id: 'a-2', type: 'Regla de escena', parameters: { nombre_regla: 'Aglomeración' }, acciones: {} })
+    ];
+    expect(eventTriggersPopup(rules, { ...event, analitica: 'Regla de escena: Puerta nocturna' })).toBe(true);
+    expect(eventTriggersPopup(rules, { ...event, analitica: 'Regla de escena: Aglomeracion' })).toBe(false);
+    expect(eventTriggersPopup(rules, { ...event, analitica: 'Regla de escena' })).toBe(true);
   });
 });

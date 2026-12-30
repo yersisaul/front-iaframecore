@@ -18,6 +18,8 @@
   --z-drawer: 1050;
   --z-modal: 3000;
   --z-tooltip: 5000;
+  /* Avisos de eventos: también sobre la cámara a pantalla completa de Monitoreo (10000) */
+  --z-event-popup: 20000;
 
   /* Variables from globals.css */
   --radius: 0.625rem;

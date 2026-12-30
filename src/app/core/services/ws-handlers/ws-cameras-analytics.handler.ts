@@ -98,6 +98,7 @@ export class WsCamerasAnalyticsHandler {
         const analyticId = body.analytic_id || msg.analytic_id || body.id || msg.id;
         if (!analyticId) return true;
         this.logger.debug(`[WebSocket] Analítica creada/actualizada: ${analyticId}`);
+        this.analyticService.invalidateCatalog();
 
         if (this.analyticService.isViewActive()) {
           const host = this.analyticService.activeHostFingerprint();

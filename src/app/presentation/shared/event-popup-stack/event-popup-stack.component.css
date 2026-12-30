@@ -1,0 +1,217 @@
+/* Columna sobre la campana de alertas (variables --dock-* y --alert-bell-size del layout) */
+:host {
+  position: fixed;
+  right: var(--dock-edge);
+  bottom: calc(var(--dock-edge) + var(--alert-bell-size) + var(--dock-gap));
+  z-index: var(--z-event-popup);
+  width: min(28rem, calc(100vw - 2 * var(--dock-edge)));
+  pointer-events: none;
+  transition: bottom 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Con la regla en generación minimizada en la esquina, la campana sube y la columna con ella */
+:host-context(.has-rule-pip) {
+  bottom: calc(var(--dock-edge) + var(--rule-pip-height) + var(--dock-gap) + var(--alert-bell-size) + var(--dock-gap));
+}
+
+.event-popup-stack {
+  display: flex;
+  flex-direction: column;
+}
+
+/* La fila crece de 0 a su alto: así el aviso nuevo empuja a los anteriores hacia arriba sin saltos */
+.event-popup {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: event-popup-in 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.event-popup.is-leaving {
+  animation: event-popup-out 0.3s ease-in forwards;
+}
+
+.event-popup-row {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Tamaño fijo: ningún contenido cambia el ancho ni el alto del aviso */
+.event-popup-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  box-sizing: border-box;
+  width: 100%;
+  height: 5rem;
+  margin-top: 0.5rem;
+  padding: 0 0.875rem 0 1rem;
+  overflow: hidden;
+  color: var(--text-primary);
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow-hover);
+  transition: background-color 0.15s ease;
+  animation: event-popup-blink 0.6s ease-in-out 0.3s 3;
+}
+
+.event-popup-card:hover {
+  background: color-mix(in srgb, var(--text-primary) 5%, var(--bg-elevated));
+}
+
+.event-popup-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.is-informative .event-popup-card,
+.is-leaving .event-popup-card {
+  pointer-events: none;
+}
+
+.event-popup-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.event-popup-heading,
+.event-popup-time {
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.event-popup-heading {
+  font-weight: 600;
+  color: var(--primary-ink);
+}
+
+/* Columna propia a la altura del encabezado: bajo la hora no se escribe nada */
+.event-popup-time {
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 0.5625rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.event-popup-data {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.event-popup-data .icon-svg {
+  flex-shrink: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.event-popup-main .event-popup-text {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Una sola línea: lo que no cabe se recorta con «…» */
+.event-popup-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* La tarjeta entera es el botón: la flecha solo indica que lleva al evento */
+.event-popup-chevron {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  color: var(--text-secondary);
+  transition: color 0.15s ease;
+}
+
+.event-popup-card:hover .event-popup-chevron {
+  color: var(--primary-ink);
+}
+
+/* Conserva su espacio para que el aviso mida y reparta igual */
+.is-informative .event-popup-chevron {
+  visibility: hidden;
+}
+
+.event-popup-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--primary);
+  transform-origin: left;
+  animation: event-popup-countdown var(--popup-lifetime) linear forwards;
+}
+
+.event-popup-stack:hover .event-popup-progress,
+.event-popup-stack:focus-within .event-popup-progress {
+  animation-play-state: paused;
+}
+
+@keyframes event-popup-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@keyframes event-popup-out {
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+
+@keyframes event-popup-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes event-popup-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Sin desplazamientos: aparece y se va solo con opacidad. El parpadeo se mantiene porque no mueve nada */
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    transition: none;
+  }
+
+  .event-popup {
+    animation-name: event-popup-fade-in;
+  }
+
+  .event-popup.is-leaving {
+    animation-name: event-popup-fade-out;
+  }
+}
+
+@keyframes event-popup-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes event-popup-fade-out {
+  to {
+    opacity: 0;
+  }
+}

@@ -2,7 +2,7 @@ import { SessionStore } from './session-store.service';
 import { LoggerService } from './logger.service';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { of, Subject, throwError } from 'rxjs';
+import { defer, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { WebsocketService } from './websocket.service';
 import { WebsocketConnectionService } from './websocket-connection.service';
@@ -80,6 +80,7 @@ describe('WebsocketService Handlers', () => {
       pageSize: vi.fn().mockReturnValue(24),
       markAsNew: vi.fn(),
       addNewEvent: vi.fn(),
+      notifyPopup: vi.fn(),
       isViewActive: vi.fn().mockReturnValue(true)
     };
 
@@ -104,6 +105,8 @@ describe('WebsocketService Handlers', () => {
       analytics: vi.fn().mockReturnValue([]),
       activeHostFingerprint: vi.fn().mockReturnValue('host-123'),
       getAnalyticsByHost: vi.fn().mockReturnValue(of([])),
+      getCatalog: vi.fn().mockReturnValue(of([])),
+      invalidateCatalog: vi.fn(),
       updateAnalyticStatusLocal: vi.fn(),
       deleteAnalyticLocal: vi.fn(),
       isViewActive: vi.fn().mockReturnValue(true),
@@ -364,6 +367,58 @@ describe('WebsocketService Handlers', () => {
     (service as any).handleMessage(payload);
 
     expect(eventRepoSpy.getById).toHaveBeenCalledWith('e456');
+  });
+
+  describe('ventana emergente de "nuevo_evento"', () => {
+    const event = { id: 'e456', analitica: 'Cruce de Linea', idCamara: 'cam-1', nombreCamara: 'Entrada' };
+    const analytic = (tipo: string) => ({
+      id: 'a-1',
+      type: 'Cruce de Linea',
+      status: 'active',
+      targetCameraIds: ['cam-1'],
+      targetCameraNames: ['Entrada'],
+      acciones: { '0': { tipo, accion: {} } }
+    });
+    let reads: number;
+
+    beforeEach(() => {
+      reads = 0;
+      eventRepoSpy.getById.mockReturnValue(defer(() => { reads++; return of(event); }));
+    });
+
+    const receive = () => (service as any).handleMessage({ action: 'nuevo_evento', body: { doc_id: 'e456' } });
+
+    it('avisa en cualquier vista y lee el evento una sola vez', () => {
+      analyticServiceSpy.getCatalog.mockReturnValue(of([analytic('Ventana emergente-00')]));
+
+      receive();
+      expect(eventServiceSpy.notifyPopup).toHaveBeenCalledExactlyOnceWith(event);
+      expect(eventServiceSpy.addNewEvent).toHaveBeenCalledWith(event);
+      expect(reads).toBe(1);
+
+      eventServiceSpy.isViewActive.mockReturnValue(false);
+      receive();
+      expect(eventServiceSpy.notifyPopup).toHaveBeenCalledTimes(2);
+      expect(eventServiceSpy.addNewEvent).toHaveBeenCalledTimes(1);
+    });
+
+    it('sin analíticas con la acción no avisa ni lee el evento', () => {
+      eventServiceSpy.isViewActive.mockReturnValue(false);
+      analyticServiceSpy.getCatalog.mockReturnValue(of([analytic('Grabar video-00')]));
+
+      receive();
+
+      expect(eventServiceSpy.notifyPopup).not.toHaveBeenCalled();
+      expect(reads).toBe(0);
+    });
+
+    it('renueva el catálogo al cambiar una analítica y al reconectar', () => {
+      (service as any).handleMessage({ action: 'analytic_updated', body: { analytic_id: 'a-1' } });
+      expect(analyticServiceSpy.invalidateCatalog).toHaveBeenCalledTimes(1);
+
+      websocketConnectionServiceSpy.connected$.next();
+      expect(analyticServiceSpy.invalidateCatalog).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('should process "camera_created" and "camera_updated" by triggering a list refresh if active', () => {

@@ -2,6 +2,7 @@ import { Injectable, OnDestroy, inject, signal } from '@angular/core';
 import { Subject, Subscription, timer } from 'rxjs';
 import { LoggerService } from './logger.service';
 import { WebsocketConnectionService } from './websocket-connection.service';
+import { AnalyticService } from './analytic.service';
 import { WsMonitoringEventsHandler, WsExitRemover } from './ws-handlers/ws-monitoring-events.handler';
 import { WsCamerasAnalyticsHandler } from './ws-handlers/ws-cameras-analytics.handler';
 import { WsCatalogsHandler } from './ws-handlers/ws-catalogs.handler';
@@ -32,6 +33,7 @@ export const CRUD_EXIT_ANIMATION_MS = 450;
 export class WebsocketService implements OnDestroy {
   private readonly logger = inject(LoggerService);
   private readonly connectionService = inject(WebsocketConnectionService);
+  private readonly analyticService = inject(AnalyticService);
   private readonly monitoringEventsHandler = inject(WsMonitoringEventsHandler);
   private readonly camerasAnalyticsHandler = inject(WsCamerasAnalyticsHandler);
   private readonly catalogsHandler = inject(WsCatalogsHandler);
@@ -68,6 +70,8 @@ export class WebsocketService implements OnDestroy {
     // Sincronizar streams WebRTC activos cada vez que el socket abre o reconecta
     this.connectedSubscription = this.connectionService.connected$?.subscribe(() => {
       this.resyncActiveWebRtcStreams();
+      // Sin conexión (o con otra sesión) se pudieron perder cambios de analíticas
+      this.analyticService.invalidateCatalog();
     }) ?? null;
   }
 

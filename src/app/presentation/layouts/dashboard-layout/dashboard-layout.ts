@@ -5,6 +5,7 @@ import { SidebarService } from '../../../core/services/sidebar.service';
 import { MonitoringPipComponent } from '../../shared/monitoring-pip/monitoring-pip.component';
 import { ReliabilityAlertWidgetComponent } from '../../shared/reliability-alert-widget/reliability-alert-widget.component';
 import { ReliabilityAlertsModalComponent } from '../../shared/reliability-alerts-modal/reliability-alerts-modal.component';
+import { EventPopupStackComponent } from '../../shared/event-popup-stack/event-popup-stack.component';
 import { CameraDetailDrawerComponent } from '../../shared/camera-detail-drawer/camera-detail-drawer.component';
 import { ReliabilityAlertService } from '../../../core/services/reliability-alert.service';
 import { HostService } from '../../../core/services/host.service';
@@ -20,6 +21,7 @@ import { keepFloatingPanelsInView } from '../../../core/utils/floating-panel-fit
     MonitoringPipComponent,
     ReliabilityAlertWidgetComponent,
     ReliabilityAlertsModalComponent,
+    EventPopupStackComponent,
     CameraDetailDrawerComponent
   ],
   templateUrl: './dashboard-layout.html',

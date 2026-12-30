@@ -12,6 +12,8 @@ import { PermissionsService } from '../../../core/services/permissions.service';
 import { CameraService } from '../../../core/services/camera.service';
 
 import { ListService } from '../../../core/services/list.service';
+import { EventService } from '../../../core/services/event.service';
+import { EventRecord } from '../../../core/domain/entities/event.models';
 
 describe('Eventos', () => {
   let component: Eventos;
@@ -67,6 +69,15 @@ describe('Eventos', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('abre el detalle del evento de una ventana emergente y lo consume', () => {
+    const eventService = TestBed.inject(EventService);
+    const event = { id: 'e-1', analitica: 'Cruce de Linea', nombreCamara: 'Entrada' } as EventRecord;
+    eventService.eventToOpen.set(event);
+    TestBed.tick();
+    expect(component.selectedEventForModal()).toBe(event);
+    expect(eventService.eventToOpen()).toBeNull();
   });
 
   it('should compute limitOptions and adjust pageSize on layout changes', () => {

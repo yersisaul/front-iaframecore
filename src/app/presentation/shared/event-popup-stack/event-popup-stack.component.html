@@ -1,0 +1,28 @@
+<div class="event-popup-stack" role="status" aria-live="polite" [class.is-informative]="isInformative()"
+  [style.--popup-lifetime]="lifetime">
+  @for (popup of popups(); track popup.id) {
+  <div class="event-popup" animate.leave="is-leaving">
+    <div class="event-popup-row">
+      <button type="button" class="event-popup-card" [disabled]="isInformative()" (click)="open(popup)">
+        <span class="event-popup-body">
+          <span class="event-popup-heading">Nueva detección</span>
+          @let main = headline(popup);
+          <span class="event-popup-data event-popup-main">
+            <span class="icon-svg {{ main.icon }}" aria-hidden="true"></span>
+            <span class="event-popup-text">{{ main.text }}</span>
+          </span>
+          <span class="event-popup-data">
+            <span class="icon-svg icon-camera-video" aria-hidden="true"></span>
+            <span class="event-popup-text">{{ popup.nombreCamara || 'Cámara sin nombre' }}</span>
+          </span>
+        </span>
+        <time class="event-popup-time">{{ popup.timestamp | date: 'HH:mm:ss' }}</time>
+        <span class="icon-svg icon-chevron-right event-popup-chevron" aria-hidden="true"></span>
+
+        <!-- Tiempo restante: al agotarse retira el aviso, y se detiene con el cursor o el foco sobre la columna -->
+        <span class="event-popup-progress" aria-hidden="true" (animationend)="dismiss(popup)"></span>
+      </button>
+    </div>
+  </div>
+  }
+</div>

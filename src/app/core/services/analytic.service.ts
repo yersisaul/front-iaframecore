@@ -1,10 +1,13 @@
 import { Injectable, signal, inject } from '@angular/core';
 import { applyHostEntitySlice, createEntityStore } from '../utils/entity-store.util';
 import { LoggerService } from '../../core/services/logger.service';
-import { Observable, of } from 'rxjs';
-import { tap, catchError } from 'rxjs/operators';
+import { Observable, of, timer } from 'rxjs';
+import { tap, catchError, shareReplay } from 'rxjs/operators';
 import { Analytic } from '../domain/entities/analytic.models';
 import { IAnalyticRepository } from '../domain/repositories/analytic.repository';
+
+/** Espera antes de volver a pedir un catálogo que llegó vacío: el repositorio también responde `[]` si falla. */
+const EMPTY_CATALOG_RETRY_MS = 30_000;
 
 @Injectable({
   providedIn: 'root'
@@ -44,6 +47,34 @@ export class AnalyticService {
   }
 
   constructor(private analyticRepository: IAnalyticRepository) { }
+
+  private catalog$: Observable<Analytic[]> | null = null;
+
+  /**
+   * Analíticas de todos los nodos, sin tocar la lista del store (que puede estar vacía o filtrada por host según la
+   * vista). Se pide una vez y se reutiliza hasta `invalidateCatalog`.
+   */
+  getCatalog(): Observable<Analytic[]> {
+    if (!this.catalog$) {
+      const catalog$ = this.analyticRepository.getAll().pipe(
+        tap(analytics => {
+          if (analytics.length === 0) {
+            timer(EMPTY_CATALOG_RETRY_MS).subscribe(() => {
+              if (this.catalog$ === catalog$) this.invalidateCatalog();
+            });
+          }
+        }),
+        shareReplay(1)
+      );
+      this.catalog$ = catalog$;
+    }
+    return this.catalog$;
+  }
+
+  /** Alguna analítica cambió: el catálogo se vuelve a pedir la próxima vez que se necesite. */
+  invalidateCatalog(): void {
+    this.catalog$ = null;
+  }
 
   getAnalyticsByHost(hostFingerprint: string, animateNew = false): Observable<Analytic[]> {
     this.isLoading.set(true);
@@ -90,11 +121,11 @@ export class AnalyticService {
   }
 
   registerAnalytic(payload: any): Observable<any> {
-    return this.analyticRepository.register(payload);
+    return this.analyticRepository.register(payload).pipe(tap(() => this.invalidateCatalog()));
   }
 
   updateAnalytic(analyticId: string, payload: any): Observable<any> {
-    return this.analyticRepository.update(analyticId, payload);
+    return this.analyticRepository.update(analyticId, payload).pipe(tap(() => this.invalidateCatalog()));
   }
 
   updateAnalyticStatus(analyticId: string, status: 'active' | 'inactive'): Observable<any> {
@@ -106,6 +137,7 @@ export class AnalyticService {
   }
 
   updateAnalyticStatusLocal(analyticId: string, status: 'active' | 'inactive'): void {
+    this.invalidateCatalog();
     this.store.patch(analyticId, { status });
   }
 
@@ -115,6 +147,7 @@ export class AnalyticService {
   }
 
   deleteAnalyticLocal(analyticId: string): void {
+    this.invalidateCatalog();
     this.store.remove(analyticId);
   }
 
