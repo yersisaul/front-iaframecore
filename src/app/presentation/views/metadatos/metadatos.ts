@@ -10,7 +10,7 @@ import {
   MetaIndexName, MetaColor, MetaRecord, MetaPostura, isImageSearchableIndex, isSyntheticImageSearchId
 } from '../../../core/domain/entities/metadata.models';
 import {
-  MetaFilterState, MultiSelectFilterField, MULTI_SELECT_FILTER_FIELDS, DEFAULT_SEARCH_WINDOW_MS, defaultFilterState, isFilterAvailable,
+  MetaFilterState, MultiSelectFilterField, MULTI_SELECT_FILTER_FIELDS, DEFAULT_SEARCH_WINDOW_MS, defaultFilterState, filtersForIndex, isFilterAvailable,
   isRecognizedValue, rebaseFilterDraft, sameSelection, similaritySourceOf
 } from '../../../core/domain/entities/metadata.filters.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
@@ -474,7 +474,8 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   // True only when tempFilters differ from the currently applied filters (dirty state)
   readonly hasPendingFilterChanges = computed(() => {
-    const t = this.tempFilters();
+    const index = this.activeIndex();
+    const t = index ? filtersForIndex(index, this.tempFilters()) : this.tempFilters();
     const a = this.filters();
 
     const datesEqual = (x: Date | null, y: Date | null) => {
@@ -794,7 +795,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   // --- Filtro de Placa en Tiempo Real (Vehículos - Formato Perú) ---
   isPlateValid(value: string = this.tempFilters().reconocimiento[0] || ''): boolean {
-    return isValidPeruvianPlate(value);
+    return value.includes('*') || isValidPeruvianPlate(value);
   }
 
   onPlateEnter(event: Event): void {

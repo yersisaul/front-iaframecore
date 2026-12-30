@@ -5,6 +5,7 @@ import { MetaIndexName } from '../../core/domain/entities/metadata.models';
 import {
   MetadataSearchOptions, MetadataSearchScope, MetadataTimeRange, SearchCursor
 } from '../../core/domain/repositories/metadata.repository';
+import { parsePeruvianPlateWildcard } from '../../core/utils/peru-plate.util';
 
 /** Conteo acotado: por encima del tope OpenSearch responde `relation: "gte"`. */
 export const TOTAL_HITS_CAP = 10000;
@@ -29,8 +30,8 @@ export const LIST_SOURCE = { excludes: ['embedding'] };
  * DSL de OpenSearch para metadatos: funciones puras y sin estado. El repositorio solo envía
  * estos cuerpos e interpreta las respuestas; ninguna otra capa conoce el DSL.
  *
- * Criterios sobre el campo keyword real (sin `.keyword`, sin variantes de mayúsculas, sin
- * comodines ni fuzzy); la misma semántica aplica `matchesMetadataFilters` en el navegador.
+ * Criterios sobre el campo keyword real (sin `.keyword`, sin variantes de mayúsculas ni
+ * fuzzy; `wildcard` solo para placas con `*`); la misma semántica aplica `matchesMetadataFilters` en el navegador.
  */
 export class OpenSearchQueryBuilder {
   /** Único punto que arma los nombres de alias: `<familia>`, `<familia>-recientes` o `<familia>-historico`. */
@@ -165,8 +166,7 @@ export class OpenSearchQueryBuilder {
     push(anyOfIgnoringCase('marca', filters.marca));
     push(anyOfIgnoringCase('modelo_vehiculo', filters.modeloVehiculo));
 
-    const recognitionPrefixes = (filters.reconocimiento || []).flatMap(v => prefixVariants(v));
-    push(anyOf(recognitionPrefixes.map(v => prefixIgnoringCase('reconocimiento', v))));
+    push(anyOf((filters.reconocimiento || []).flatMap(v => recognitionClauses(v))));
 
     const colors = anyOfIgnoringCase('colores.color_text', filters.colores);
     if (colors) push({ nested: { path: 'colores', query: colors, ignore_unmapped: true } });
@@ -266,6 +266,14 @@ function prefixVariants(raw: string): string[] {
   if (!value) return [];
   const normalized = normalizeRecognitionText(value);
   return normalized && normalized !== value ? [value, normalized] : [value];
+}
+
+/** Las placas se guardan sin guion: con comodines basta el patrón limpio. En `wildcard`, `?` es un carácter y `*`, el resto. */
+function recognitionClauses(raw: string): unknown[] {
+  const wildcard = parsePeruvianPlateWildcard(raw);
+  if (!wildcard) return prefixVariants(raw).map(v => prefixIgnoringCase('reconocimiento', v));
+  const value = wildcard.pattern.replace(/\*/g, '?') + (wildcard.incomplete ? '*' : '');
+  return [{ wildcard: { reconocimiento: { value, case_insensitive: true } } }];
 }
 
 function termIgnoringCase(field: string, value: string): unknown {

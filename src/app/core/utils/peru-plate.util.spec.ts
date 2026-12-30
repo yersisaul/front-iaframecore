@@ -4,7 +4,8 @@ import {
   computePeruvianPlateEdit,
   displayPeruvianPlate,
   formatPeruvianPlate,
-  isValidPeruvianPlate
+  isValidPeruvianPlate,
+  parsePeruvianPlateWildcard
 } from './peru-plate.util';
 
 describe('peru-plate.util', () => {
@@ -101,12 +102,57 @@ describe('peru-plate.util', () => {
     }
   });
 
+  it('places the hyphen in plates with wildcards', () => {
+    const shown: Record<string, string> = {
+      '***173': '***-173', 'cn****': 'CN*-***', 'CN**73': 'CN*-*73', '**J1**': '**J-1**', '*BC12*': '*BC-12*',
+      'A*C*2*': 'A*C-*2*', 'ABC-1*3': 'ABC-1*3', '***1734': '***-1734', '**J1': '**J-1',
+      '****5A': '****-5A', '12**5A': '12**-5A', '12**': '12**-', '12*': '12*', '1*****': '1***-**',
+      '*': '*', '***': '***', '*******': '*******'
+    };
+    for (const [typed, expected] of Object.entries(shown)) {
+      expect(formatPeruvianPlate(typed), typed).toBe(expected);
+    }
+  });
+
+  it('reads wildcards as one character each and flags patterns shorter than a plate', () => {
+    expect(parsePeruvianPlateWildcard('CN*-*73')).toEqual({ pattern: 'CN**73', incomplete: false });
+    expect(parsePeruvianPlateWildcard('***-1734')).toEqual({ pattern: '***1734', incomplete: false });
+    expect(parsePeruvianPlateWildcard('**J-1')).toEqual({ pattern: '**J1', incomplete: true });
+    expect(parsePeruvianPlateWildcard('ABC-123')).toBeNull();
+    expect(parsePeruvianPlateWildcard('')).toBeNull();
+  });
+
+  it('types, edits and erases every letter/number/wildcard combination keeping the cursor on the same character', () => {
+    const symbols = ['K', '7', '*'];
+    let level = [''];
+    for (let length = 1; length <= 7; length++) {
+      level = level.flatMap(prefix => symbols.map(s => prefix + s));
+      for (const plate of level) {
+        const shown = formatPeruvianPlate(plate);
+        expect(shown.replace('-', ''), plate).toBe(plate);
+
+        const before = formatPeruvianPlate(plate.slice(0, -1));
+        const typed = computePeruvianPlateEdit(before + plate.slice(-1), before.length + 1, { previousFormatted: before, inputType: 'insertText' });
+        expect(typed, plate).toEqual({ clean: plate, formatted: shown, nextCaret: shown.length });
+
+        // Borrar cada carácter con Backspace, desde cualquier posición
+        for (let i = 0; i < shown.length; i++) {
+          if (shown[i] === '-') continue;
+          const erased = computePeruvianPlateEdit(shown.slice(0, i) + shown.slice(i + 1), i, { previousFormatted: shown, inputType: 'deleteContentBackward' });
+          const index = shown.slice(0, i).replace('-', '').length;
+          expect(erased.clean, `${shown} @${i}`).toBe(plate.slice(0, index) + plate.slice(index + 1));
+          expect(erased.formatted.slice(0, erased.nextCaret).replace('-', '').length, `${shown} @${i}`).toBe(index);
+        }
+      }
+    }
+  });
+
   it('corrects a misplaced hyphen and leaves texts that are not plates untouched', () => {
     expect(displayPeruvianPlate('12-34ab')).toBe('1234-AB');
     expect(displayPeruvianPlate('C6-0667', 'auto')).toBe('C60-667');
     expect(displayPeruvianPlate('AB-1234')).toBe('AB-1234');
     expect(displayPeruvianPlate('AB1-234')).toBe('AB1-234');
-    for (const text of ['desconocido', 'UNKNOWN', 'sin_coincidencia', 'N/A', 'ABC12', '8BC123', '123-ABC']) {
+    for (const text of ['desconocido', 'UNKNOWN', 'sin_coincidencia', 'N/A', 'ABC12', '8BC123', '123-ABC', 'AB*C123']) {
       expect(displayPeruvianPlate(text)).toBe(text);
     }
     expect(displayPeruvianPlate(null)).toBe('');

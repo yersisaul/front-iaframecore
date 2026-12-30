@@ -285,6 +285,7 @@
       <div class="filter-dropdown-wrapper position-relative">
         <div class="btn-filter-dropdown plate-filter-pill d-flex align-items-center gap-2"
           [class.active]="tempFilters().reconocimiento.length > 0"
+          title="Usa * por cada carácter que no conozcas. Ejemplo: ***173"
           (click)="plateFilterInput.focus()">
           <span class="icon-svg icon-list filter-icon flex-shrink-0" style="width: 14px; height: 14px;"></span>
           <span class="plate-filter-field d-inline-flex align-items-baseline">
@@ -295,7 +296,7 @@
               placeholder="Todas"
               autocomplete="off"
               spellcheck="false"
-              aria-label="Filtrar por placa"
+              aria-label="Filtrar por placa. Usa * por cada carácter que no conozcas"
               [attr.aria-invalid]="tempFilters().reconocimiento[0] && !isPlateValid() ? 'true' : null"
               [value]="tempFilters().reconocimiento[0] || ''"
               (keydown)="onPlateKeyDown($event)"

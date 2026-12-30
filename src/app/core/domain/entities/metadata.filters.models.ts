@@ -1,10 +1,11 @@
 import { MetaIndexName, MetaRecord } from './metadata.models';
+import { parsePeruvianPlateWildcard } from '../../utils/peru-plate.util';
 
 export interface MetaFilterState {
   tipoObjeto: string[];     // Multi-select OR
   edad: string[];           // Multi-select OR
   genero: string[];         // Multi-select OR
-  reconocimiento: string[]; // Multi-select OR (sujetos / placas), "empieza por"
+  reconocimiento: string[]; // Multi-select OR (sujetos / placas), "empieza por"; en placas, `*` es un carácter cualquiera
   colores: string[];        // Multi-select OR (nested)
   posturas: string[];       // Multi-select OR (nested)
   camaras: string[];        // Multi-select OR
@@ -63,7 +64,10 @@ export function isFilterAvailable(index: MetaIndexName | null | undefined, field
   return !families || (!!index && families.includes(index));
 }
 
-/** Los mismos filtros sin los que no existen en `index`; sin cambios devuelve el mismo objeto. */
+/**
+ * Los mismos filtros sin los que no existen en `index` ni las placas de solo comodines, que no
+ * descartan nada y son la consulta más lenta; sin cambios devuelve el mismo objeto.
+ */
 export function filtersForIndex(index: MetaIndexName, f: MetaFilterState): MetaFilterState {
   let result = f;
   for (const field of MULTI_SELECT_FILTER_FIELDS) {
@@ -74,8 +78,13 @@ export function filtersForIndex(index: MetaIndexName, f: MetaFilterState): MetaF
   if (!isFilterAvailable(index, 'coincidenciaFiltro') && (f.coincidenciaFiltro || 'all') !== 'all') {
     result = { ...result, coincidenciaFiltro: 'all' };
   }
+  if (result.reconocimiento?.some(isOnlyWildcards)) {
+    result = { ...result, reconocimiento: result.reconocimiento.filter(v => !isOnlyWildcards(v)) };
+  }
   return result;
 }
+
+const isOnlyWildcards = (value: string): boolean => /^\*+$/.test(value);
 
 /** Igualdad de dos listas de selección sin importar el orden. */
 export function sameSelection(a: readonly string[] | null | undefined, b: readonly string[] | null | undefined): boolean {
@@ -231,6 +240,14 @@ function startsWithIgnoringCase(recordValue: unknown, prefix: string): boolean {
   return Boolean(wantedNorm) && wantedNorm !== wanted && value.startsWith(wantedNorm);
 }
 
+/** Placa con comodines ("CN*-*73"); sin ellos, "empieza por". */
+function matchesRecognition(recordValue: unknown, wanted: string): boolean {
+  const wildcard = parsePeruvianPlateWildcard(wanted);
+  if (!wildcard) return startsWithIgnoringCase(recordValue, wanted);
+  const regex = wildcard.pattern.replace(/\*/g, '.') + (wildcard.incomplete ? '' : '$');
+  return new RegExp(`^${regex}`, 'i').test(lower(recordValue));
+}
+
 /**
  * Regla única de filtrado en el navegador. Reproduce la semántica de la consulta a OpenSearch
  * (`OpenSearchRepository.buildFilterClauses`): igualdad sin mayúsculas en atributos y cámaras,
@@ -247,7 +264,7 @@ export function matchesMetadataFilters(record: MetaRecord | null | undefined, f:
   if (f.marca?.length && !matchesAnyExact(r.marca, f.marca)) return false;
   if (f.modeloVehiculo?.length && !matchesAnyExact(r.modeloVehiculo, f.modeloVehiculo)) return false;
 
-  if (f.reconocimiento?.length && !f.reconocimiento.some(v => startsWithIgnoringCase(r.reconocimiento, v || ''))) {
+  if (f.reconocimiento?.length && !f.reconocimiento.some(v => matchesRecognition(r.reconocimiento, v || ''))) {
     return false;
   }
 

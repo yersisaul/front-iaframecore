@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { MetaFilterState, defaultFilterState, NON_MATCH_RECOGNITION_PREFIXES } from '../../core/domain/entities/metadata.filters.models';
+import {
+  MetaFilterState, defaultFilterState, matchesMetadataFilters, NON_MATCH_RECOGNITION_PREFIXES
+} from '../../core/domain/entities/metadata.filters.models';
 import {
   OpenSearchQueryBuilder, CATALOG_DEFAULT_WINDOW, LIST_SOURCE, MAX_EXCLUDED_IDS, MAX_PAGE_SIZE,
   SEARCH_SORT, SEARCH_TIMEOUT, TOTAL_HITS_CAP
@@ -40,6 +42,40 @@ describe('OpenSearchQueryBuilder', () => {
     it('matches plates by prefix, raw and without spaces or dashes', () => {
       const clauses = OpenSearchQueryBuilder.filterClauses('vehiculos', filtersWith({ reconocimiento: ['ABC-12'] }));
       expect(clauses).toEqual([anyOf(ci('prefix', 'reconocimiento', 'ABC-12'), ci('prefix', 'reconocimiento', 'ABC12'))]);
+    });
+
+    // [texto del filtro, patrón enviado, placas que encuentra, placas que no]
+    const PLATE_WILDCARDS: [string, string, string[], string[]][] = [
+      ['***-173', '???173', ['ABC173', 'abc173'], ['ABC1734', 'ABC174', '173ABC']],
+      ['CN*-***', 'CN????', ['CNA123'], ['CNA1234', 'CMA123']],
+      ['CN*-*73', 'CN??73', ['CNB573'], ['CNB574', 'CNB5731']],
+      ['**J-1**', '??J1??', ['ABJ123'], ['AJB123', 'ABJ1234']],
+      ['*BC-12*', '?BC12?', ['ABC125'], ['ABD125']],
+      ['A*C-*2*', 'A?C?2?', ['ABC123'], ['ABC132']],
+      ['ABC-1*3', 'ABC1?3', ['ABC173'], ['ABC174']],
+      ['****-5A', '????5A', ['12345A'], ['12346A']],
+      ['12**-5A', '12??5A', ['12345A'], ['13345A']],
+      ['***-1734', '???1734', ['ABC1734'], ['ABC173', 'ABC734']],
+      ['**J-1', '??J1*', ['ABJ123', 'ABJ1234'], ['AJB123', 'J1']],
+      ['*173', '?173*', ['A17345'], ['ABC173']]
+    ];
+
+    it('matches plates with wildcards, one character each, and live records with the same rule', () => {
+      for (const [typed, value, found, missed] of PLATE_WILDCARDS) {
+        const filters = filtersWith({ reconocimiento: [typed] });
+        expect(OpenSearchQueryBuilder.filterClauses('vehiculos', filters), typed).toEqual([
+          { wildcard: { reconocimiento: { value, case_insensitive: true } } }
+        ]);
+        const live = (reconocimiento: string) => matchesMetadataFilters({ reconocimiento } as any, filters);
+        expect(found.filter(live), typed).toEqual(found);
+        expect(missed.filter(live), typed).toEqual([]);
+      }
+    });
+
+    it('ignores plates made only of wildcards', () => {
+      for (const typed of ['*', '***', '*******']) {
+        expect(OpenSearchQueryBuilder.query('vehiculos', filtersWith({ reconocimiento: [typed] }))).toEqual({ match_all: {} });
+      }
     });
 
     it('queries colors inside the nested path', () => {
@@ -126,7 +162,7 @@ describe('OpenSearchQueryBuilder', () => {
       expect(OpenSearchQueryBuilder.filterClauses('personas', filtersWith({ coincidenciaFiltro: 'coincidencia' }))).toEqual([]);
     });
 
-    it('never emits expensive or nonexistent constructs', () => {
+    it('never emits expensive or nonexistent constructs without plate wildcards', () => {
       const body = JSON.stringify(OpenSearchQueryBuilder.searchBody('vehiculos', filtersWith({
         search: 'ab', reconocimiento: ['XYZ 1'], camaras: ['Patio'], colores: ['azul'], tipoObjeto: ['auto']
       }), null, 60));

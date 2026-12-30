@@ -1,4 +1,8 @@
+export const PERU_PLATE_MIN_ALNUM = 6;
 export const PERU_PLATE_MAX_ALNUM = 7;
+
+/** Todo lo que no forma parte de una placa. `*` se conserva: en el filtro es el comodín de un carácter. */
+const NON_PLATE_CHARS = /[^a-zA-Z0-9*]/g;
 
 /**
  * Formas de placa de Perú, sin guion:
@@ -22,14 +26,27 @@ export interface PeruvianPlateEditResult {
   nextCaret: number;
 }
 
+export interface PeruvianPlateWildcard {
+  /** Placa sin guion en la que cada `*` es un carácter cualquiera. */
+  pattern: string;
+  /** Faltan caracteres por escribir: el patrón es solo el comienzo de la placa. */
+  incomplete: boolean;
+}
+
 /**
- * Elimina caracteres no alfanuméricos, convierte a mayúsculas y limita a 7 caracteres.
+ * Deja solo letras, números y comodines, convierte a mayúsculas y limita a 7 caracteres.
  */
 export function cleanPeruvianPlate(raw: string | null | undefined): string {
   return (raw ?? '')
-    .replace(/[^a-zA-Z0-9]/g, '')
+    .replace(NON_PLATE_CHARS, '')
     .toUpperCase()
     .slice(0, PERU_PLATE_MAX_ALNUM);
+}
+
+/** Búsqueda con comodines ("CN*-*73"), o null si el texto no lleva ninguno. */
+export function parsePeruvianPlateWildcard(raw: string | null | undefined): PeruvianPlateWildcard | null {
+  const pattern = cleanPeruvianPlate(raw);
+  return pattern.includes('*') ? { pattern, incomplete: pattern.length < PERU_PLATE_MIN_ALNUM } : null;
 }
 
 /**
@@ -39,8 +56,10 @@ export function cleanPeruvianPlate(raw: string | null | undefined): string {
 export function getPeruvianPlateHyphenIndex(cleanPlate: string): number {
   const len = cleanPlate.length;
   // Solo las motos empiezan por números: el guion espera al cuarto para no saltar mientras se escribe
-  if (/^\d{4}/.test(cleanPlate)) return 4;
-  return len <= 2 || /^\d+$/.test(cleanPlate) ? -1 : 3;
+  if (/^\d[\d*]{3}/.test(cleanPlate)) return 4;
+  // Con el inicio oculto, la letra final delata a la moto (****-5A)
+  if (/^[\d*]{4}[A-Z0-9*][A-Z]$/.test(cleanPlate)) return 4;
+  return len <= 2 || /^(?:\d[\d*]*|\*+)$/.test(cleanPlate) ? -1 : 3;
 }
 
 /**
@@ -58,7 +77,7 @@ export function formatPeruvianPlate(raw: string | null | undefined): string {
  * Indica si el texto completo corresponde a una placa de Perú, con o sin guion.
  */
 export function isValidPeruvianPlate(raw: string | null | undefined): boolean {
-  const clean = (raw ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const clean = (raw ?? '').replace(NON_PLATE_CHARS, '').toUpperCase();
   return PERU_PLATE_SHAPE.test(clean);
 }
 
@@ -113,7 +132,7 @@ export function computePeruvianPlateEdit(
     keepBeforeHyphen = true;
   }
 
-  const alnumBeforeCaret = effectiveRaw.slice(0, effectiveCaret).replace(/[^a-zA-Z0-9]/g, '').length;
+  const alnumBeforeCaret = effectiveRaw.slice(0, effectiveCaret).replace(NON_PLATE_CHARS, '').length;
   const clean = cleanPeruvianPlate(effectiveRaw);
   const hyphenIndex = getPeruvianPlateHyphenIndex(clean);
   const formatted = hyphenIndex === -1 ? clean : `${clean.slice(0, hyphenIndex)}-${clean.slice(hyphenIndex)}`;

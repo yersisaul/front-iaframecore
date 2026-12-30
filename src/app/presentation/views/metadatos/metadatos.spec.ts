@@ -906,6 +906,35 @@ describe('Metadatos', () => {
     expect(metadataService.filters().colores).toEqual([]);
   });
 
+  it('should search plates with wildcards and keep "***" in the input without filtering by it', async () => {
+    const metadataService = (component as any).metadataService;
+    metadataService.activeIndex.set('vehiculos');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('.plate-filter-input') as HTMLInputElement;
+    const search = async (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    for (const previous of ['ab*', '']) {
+      await search(previous);
+      await search('***');
+      expect(input.value).toBe('***');
+      expect(metadataService.filters().reconocimiento).toEqual([]);
+      expect(component.hasPendingFilterChanges()).toBe(false);
+    }
+
+    await search('***173');
+    expect(input.value).toBe('***-173');
+    expect(metadataService.filters().reconocimiento).toEqual(['***-173']);
+    expect(component.isPlateValid()).toBe(true);
+  });
+
   it('should clear only the plate filter, leaving other unapplied choices in the panel', async () => {
     const metadataService = (component as any).metadataService;
     const update = vi.spyOn(metadataService, 'updateFilters');
