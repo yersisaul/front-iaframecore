@@ -1,3 +1,23 @@
+<!-- Avisos de eventos sin ver, compartidos por Monitoreo y Eventos: punto (colapsado) y contador (expandido) -->
+<ng-template #unseenDot let-count>
+  @if (count > 0) {
+  <span
+    class="monitoring-dot position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle">
+    <span class="visually-hidden">Nuevos eventos</span>
+  </span>
+  }
+</ng-template>
+
+<ng-template #unseenBadge let-count let-bump="bump">
+  @if (count > 0) {
+  <span class="badge rounded-pill bg-danger text-white fw-bold ms-auto px-2 py-0.5 sidebar-label sidebar-badge"
+    [class.is-bumping]="bump"
+    style="font-size: 0.7rem; letter-spacing: -0.02em; box-shadow: 0 0 10px rgba(239, 68, 68, 0.45);">
+    {{ count > 99 ? '99+' : count }}
+  </span>
+  }
+</ng-template>
+
 <nav class="sidebar-nav">
   <!-- Cabecera del Sidebar con Marca -->
   <div class="sidebar-header d-flex align-items-center justify-content-center mb-4">
@@ -47,21 +67,11 @@
         <div
           class="nav-icon-wrap position-relative d-inline-flex align-items-center justify-content-center flex-shrink-0">
           <span class="icon-svg icon-grid nav-icon"></span>
-          @if (unseenMonitoringEventsCount() > 0) {
-          <span
-            class="monitoring-dot position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-light rounded-circle">
-            <span class="visually-hidden">Nuevos eventos</span>
-          </span>
-          }
+          <ng-container *ngTemplateOutlet="unseenDot; context: { $implicit: unseenMonitoringEventsCount() }" />
         </div>
         <span class="sidebar-label text-truncate flex-grow-1">Monitoreo</span>
 
-        @if (unseenMonitoringEventsCount() > 0) {
-        <span class="badge rounded-pill bg-danger text-white fw-bold ms-auto px-2 py-0.5 sidebar-label sidebar-badge"
-          style="font-size: 0.7rem; letter-spacing: -0.02em; box-shadow: 0 0 10px rgba(239, 68, 68, 0.45);">
-          {{ unseenMonitoringEventsCount() > 99 ? '99+' : unseenMonitoringEventsCount() }}
-        </span>
-        }
+        <ng-container *ngTemplateOutlet="unseenBadge; context: { $implicit: unseenMonitoringEventsCount() }" />
       </a>
     </li>
 
@@ -157,10 +167,18 @@
     <!-- 8. Eventos -->
     <li class="nav-item mb-2">
       <a routerLink="/dashboard/eventos" routerLinkActive="active" class="nav-link text-body fw-500 rounded"
-        [title]="isCollapsed() ? 'Eventos' : ''">
+        [title]="isCollapsed() ? (unseenEventsCount() > 0 ? 'Eventos (' + unseenEventsCount() + ')' : 'Eventos') : ''">
         <div class="active-indicator"></div>
-        <span class="icon-svg icon-eventos nav-icon"></span>
-        <span class="sidebar-label">Eventos</span>
+        <div
+          class="nav-icon-wrap position-relative d-inline-flex align-items-center justify-content-center flex-shrink-0">
+          <span class="icon-svg icon-eventos nav-icon" [class.is-ringing]="isEventsBellRinging()"
+            (animationend)="isEventsBellRinging.set(false)"></span>
+          <ng-container *ngTemplateOutlet="unseenDot; context: { $implicit: unseenEventsCount() }" />
+        </div>
+        <span class="sidebar-label text-truncate flex-grow-1">Eventos</span>
+
+        <ng-container
+          *ngTemplateOutlet="unseenBadge; context: { $implicit: unseenEventsCount(), bump: isEventsBellRinging() }" />
       </a>
     </li>
 

@@ -67,6 +67,15 @@ describe('Eventos', () => {
     await fixture.whenStable();
   });
 
+  it('marca los eventos como vistos al entrar y vuelve a contar al salir', () => {
+    const events = TestBed.inject(EventService);
+    events.registerUnseenEvent();
+    expect(events.unseenEventsCount()).toBe(0);
+    fixture.destroy();
+    events.registerUnseenEvent();
+    expect(events.unseenEventsCount()).toBe(1);
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

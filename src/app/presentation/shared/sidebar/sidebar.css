@@ -355,9 +355,53 @@
   margin-left: 0 !important;
 }
 
-/* Badge in monitoreo */
+/* Contador de eventos sin ver (Monitoreo y Eventos) */
 .sidebar-badge {
   max-width: 60px;
+}
+
+/* Llegada de un evento nuevo: la campana se balancea y el contador da un salto */
+.icon-eventos.is-ringing {
+  transform-origin: 50% 0;
+  animation: sidebar-bell-ring 3.6s ease-in-out;
+}
+
+.sidebar-badge.is-bumping {
+  animation: sidebar-badge-bump 0.45s ease-out;
+}
+
+@keyframes sidebar-bell-ring {
+  5% { transform: rotate(calc(35deg * var(--bell-swing, 1))); }
+  13% { transform: rotate(calc(-34deg * var(--bell-swing, 1))); }
+  21% { transform: rotate(calc(31deg * var(--bell-swing, 1))); }
+  29% { transform: rotate(calc(-28deg * var(--bell-swing, 1))); }
+  37% { transform: rotate(calc(25deg * var(--bell-swing, 1))); }
+  45% { transform: rotate(calc(-22deg * var(--bell-swing, 1))); }
+  53% { transform: rotate(calc(18deg * var(--bell-swing, 1))); }
+  61% { transform: rotate(calc(-15deg * var(--bell-swing, 1))); }
+  69% { transform: rotate(calc(11deg * var(--bell-swing, 1))); }
+  77% { transform: rotate(calc(-8deg * var(--bell-swing, 1))); }
+  85% { transform: rotate(calc(5deg * var(--bell-swing, 1))); }
+  93% { transform: rotate(calc(-2deg * var(--bell-swing, 1))); }
+  13%, 37%, 61%, 85% { opacity: var(--bell-dim, 1); }
+  25%, 49%, 73% { opacity: 1; }
+}
+
+@keyframes sidebar-badge-bump {
+  40% { transform: scale(1.25); }
+}
+
+/* Sin movimiento: la campana parpadea cuatro veces en vez de balancearse. Se ajusta con variables porque Angular
+   no renombra los @keyframes del componente usados dentro de @media */
+@media (prefers-reduced-motion: reduce) {
+  .icon-eventos.is-ringing {
+    --bell-swing: 0;
+    --bell-dim: 0.25;
+  }
+
+  .sidebar-badge.is-bumping {
+    animation: none;
+  }
 }
 
 /* Responsive overlay drawer for screens under 750px */

@@ -433,6 +433,7 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
 
   ngOnInit(): void {
     this.eventService.isViewActive.set(true);
+    this.eventService.setEventsViewOpen(true);
     const initialSize = this.columns() * 10;
     if (this.eventService.pageSize() !== initialSize) {
       this.eventService.pageSize.set(initialSize);
@@ -484,6 +485,7 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
 
   ngOnDestroy(): void {
     this.eventService.isViewActive.set(false);
+    this.eventService.setEventsViewOpen(false);
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
     }

@@ -17,6 +17,7 @@ import {
 import { WebRtcStreamHealthMonitor, WebRtcStallReason } from '../utils/webrtc-stream-health.util';
 import { getCameraEffectiveStatus } from '../utils/camera-status.utils';
 import { CameraService } from './camera.service';
+import { EventService } from './event.service';
 import { WebRtcService, WebRtcDebugInfo } from './webrtc.service';
 import { WebsocketService } from './websocket.service';
 import { WebsocketConnectionService } from './websocket-connection.service';
@@ -56,6 +57,7 @@ export class MonitoringStateService {
   private websocketService = inject(WebsocketService);
   private wsConnectionService = inject(WebsocketConnectionService);
   private eventRepository = inject(IEventRepository);
+  private readonly eventService = inject(EventService);
   private router = inject(Router);
   private readonly cameraService = inject(CameraService, { optional: true });
 
@@ -140,6 +142,9 @@ export class MonitoringStateService {
 
   private handleIncomingCameraEvent(event: EventRecord): void {
     if (!event || isExcludedEventAnalytic(event.analitica)) return;
+
+    // Eventos cuenta los de todas las cámaras; se avisa aquí porque el documento ya está leído
+    this.eventService.registerUnseenEvent();
 
     // Verificar si el evento pertenece a alguna cámara presente en la cuadrícula
     const activeSlots = this.gridSlots().filter(s => s.camera !== null);

@@ -46,6 +46,23 @@ export class EventService {
   /** Evento cuyo detalle debe abrir la vista Eventos (clic en su ventana emergente); la vista lo consume. */
   readonly eventToOpen = signal<EventRecord | null>(null);
 
+  /** Eventos llegados fuera de la vista Eventos y aún sin ver: contador del sidebar. */
+  readonly unseenEventsCount = signal<number>(0);
+  /** `isViewActive` no sirve para esto: Monitoreo también lo activa para recibir eventos en vivo. */
+  private isEventsViewOpen = false;
+
+  registerUnseenEvent(): void {
+    if (!this.isEventsViewOpen) {
+      this.unseenEventsCount.update(count => count + 1);
+    }
+  }
+
+  /** Al entrar a Eventos todo queda visto; al salir se vuelve a contar desde cero. */
+  setEventsViewOpen(open: boolean): void {
+    this.isEventsViewOpen = open;
+    this.unseenEventsCount.set(0);
+  }
+
   /** Avisa de un evento con una ventana emergente; se retira al agotarse su tiempo en pantalla. */
   notifyPopup(event: EventRecord): void {
     if (this.popupEvents().some(popup => popup.id === event.id)) return;

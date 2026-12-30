@@ -70,6 +70,47 @@ export function findAllSlotVideoElements(slotId: string): HTMLVideoElement[] {
   return results;
 }
 
+/** Separación mínima entre campanadas (ms): una ráfaga de avisos suena una sola vez. */
+export const BELL_CHIME_GAP_MS = 2000;
+/** Margen para desbloquear el audio (ms): pasado ese tiempo el aviso ya no viene a cuento y no suena. */
+const BELL_UNLOCK_MS = 500;
+/** Dos toques (s) y parciales [múltiplo de la nota, volumen, caída en s] que dan el timbre metálico. */
+const BELL_STRIKES = [0, 0.4];
+const BELL_PARTIALS = [[1, 0.14, 1.2], [2, 0.07, 0.8], [2.76, 0.04, 0.5]];
+const BELL_NOTE_HZ = 880;
+
+let bellContext: AudioContext | null = null;
+let lastBellAt = -Infinity;
+
+/**
+ * Campana de aviso, sintetizada para no cargar ningún archivo. El navegador no deja sonar nada hasta que el
+ * usuario interactúa con la página: esos avisos se descartan en vez de acumularse.
+ */
+export function playBellChime(): void {
+  const now = performance.now();
+  if (typeof AudioContext === 'undefined' || now - lastBellAt < BELL_CHIME_GAP_MS) return;
+  const ctx = bellContext ??= new AudioContext();
+  ctx.resume().then(() => {
+    const ready = performance.now();
+    if (ready - now > BELL_UNLOCK_MS || ready - lastBellAt < BELL_CHIME_GAP_MS) return;
+    lastBellAt = ready;
+    for (const strike of BELL_STRIKES) {
+      for (const [ratio, volume, decay] of BELL_PARTIALS) {
+        const start = ctx.currentTime + strike;
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        oscillator.frequency.value = BELL_NOTE_HZ * ratio;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(volume, start + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + decay);
+        oscillator.connect(gain).connect(ctx.destination);
+        oscillator.start(start);
+        oscillator.stop(start + decay);
+      }
+    }
+  }).catch(() => { /* Sin salida de audio: queda el aviso visual */ });
+}
+
 /** Dispara una descarga de archivo en el navegador mediante un `<a>` temporal. */
 export function triggerBrowserDownload(href: string, fileName: string, openInNewTab = false): void {
   if (typeof document === 'undefined') return;
