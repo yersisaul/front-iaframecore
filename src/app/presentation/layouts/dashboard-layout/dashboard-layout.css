@@ -53,8 +53,8 @@ main {
     background-color: rgba(0, 0, 0, 0.4);
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
-    z-index: 1040;
-    /* Sit just below the fixed sidebar (1050) */
+    z-index: 1020;
+    /* Sit just below the fixed sidebar (1025); both stay under modal backdrops (1030+) */
     animation: fadeIn 0.2s ease-out;
   }
 }

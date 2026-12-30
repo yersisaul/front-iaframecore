@@ -365,7 +365,7 @@
   :host {
     width: 78px !important;
     position: relative;
-    z-index: 1050 !important;
+    z-index: 1025 !important;
     overflow: visible !important;
   }
 
@@ -377,7 +377,7 @@
     width: 260px !important;
     box-shadow: 10px 0 30px rgba(0, 0, 0, 0.25) !important;
     transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s, border-color 0.3s !important;
-    z-index: 1050 !important;
+    z-index: 1025 !important;
   }
 
   :host(.collapsed) .sidebar-nav {
