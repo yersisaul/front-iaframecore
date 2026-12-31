@@ -60,7 +60,7 @@ describe('EventPopupStackComponent', () => {
       fixture.componentInstance.headline(event('1', { analitica, sujeto }));
 
     expect(headline('Reconocimiento facial', 'Ana Pérez')).toEqual({ icon: 'icon-user', text: 'Ana Pérez' });
-    expect(headline('Reconocimiento de placas', 'ABC123')).toEqual({ icon: 'icon-car', text: 'ABC-123' });
+    expect(headline('Reconocimiento de placas', 'ABC123')).toEqual({ icon: 'icon-car', text: 'ABC123' });
     expect(headline('Reconocimiento facial')).toEqual({ icon: 'icon-activity', text: 'Reconocimiento facial' });
     expect(headline('Cruce de Linea', 'ABC123').text).toBe('Cruce de Linea');
     expect(headline('Regla de escena: Control facial', 'Ana Pérez').text).toBe('Control facial');

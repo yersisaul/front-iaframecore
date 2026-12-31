@@ -940,7 +940,7 @@ describe('MetadataService (Fase 3: reintento y filtros por familia)', () => {
     expect(service.searchError()).toBeNull();
   });
 
-  it('should drop the filters of the previous family when switching index', () => {
+  it('should ignore the given filters that do not exist in the index being opened', () => {
     service.initializeIndexAndState('personas', 1, 20, { ...service.createDefaultFilters(), edad: ['adulto'], colores: ['rojo'] });
     service.initializeIndexAndState('vehiculos', 1, 20, service.filters());
 

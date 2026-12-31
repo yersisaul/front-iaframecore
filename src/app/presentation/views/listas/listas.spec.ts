@@ -105,10 +105,8 @@ describe('Listas', () => {
     expect(component.editFaceSubjectName()).toBe('');
   });
 
-  it('formatea las placas igual que el filtro de metadatos', () => {
-    expect(['1234ab', '1234-5A', 'C60667', 'AB-1234', 'ABC123', 'ABC1234', 'sin placa', null].map(p => component.formatPlate(p))).toEqual([
-      '1234-AB', '1234-5A', 'C60-667', 'AB-1234', 'ABC-123', 'ABC-1234', 'SIN PLACA', ''
-    ]);
+  it('muestra las placas en mayúsculas, tal como están guardadas', () => {
+    expect(['1234ab', ' ABC123 ', 'sin placa', null].map(p => component.formatPlate(p))).toEqual(['1234AB', 'ABC123', 'SIN PLACA', '']);
   });
 
   it('should display plate-specific empty-state-view texts and icon when viewing an empty plate list', () => {

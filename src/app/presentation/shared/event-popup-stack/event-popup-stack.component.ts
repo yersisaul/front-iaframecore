@@ -7,7 +7,6 @@ import { CameraDetailDrawerService } from '../../../core/services/camera-detail-
 import { EVENT_POPUP_MS, EventService } from '../../../core/services/event.service';
 import { ReliabilityAlertService } from '../../../core/services/reliability-alert.service';
 import { getAnalyticEventLabel } from '../../../core/utils/analytic-display.util';
-import { displayPeruvianPlate } from '../../../core/utils/peru-plate.util';
 
 /**
  * Avisos de las analíticas con la acción «Ventana emergente», apilados abajo a la derecha sobre toda la interfaz: el
@@ -47,7 +46,7 @@ export class EventPopupStackComponent implements OnDestroy {
       return { icon: 'icon-user', text: sujeto };
     }
     if (sujeto && /placa|plate|lpr/i.test(analitica)) {
-      return { icon: 'icon-car', text: displayPeruvianPlate(sujeto) };
+      return { icon: 'icon-car', text: sujeto };
     }
     return { icon: 'icon-activity', text: getAnalyticEventLabel(analitica) };
   }

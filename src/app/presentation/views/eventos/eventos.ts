@@ -2,8 +2,8 @@ import { Component, OnInit, OnDestroy, AfterViewInit, effect, inject, DestroyRef
 import { LoggerService } from '../../../core/services/logger.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, Subscription } from 'rxjs';
-import { debounceTime } from 'rxjs/operators';
+import { Subject, Subscription, timer } from 'rxjs';
+import { debounceTime, map, switchMap, takeUntil } from 'rxjs/operators';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 
@@ -13,7 +13,6 @@ import { SidebarService } from '../../../core/services/sidebar.service';
 import { PermissionsService } from '../../../core/services/permissions.service';
 import { EventFilters, EventRecord, defaultEventFilters, isExcludedEventAnalytic } from '../../../core/domain/entities/event.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
-import { displayPeruvianPlate } from '../../../core/utils/peru-plate.util';
 import { EventDetailModalComponent } from '../../shared/event-detail-modal/event-detail-modal.component';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
 import { PaginationControlsComponent, computeVisiblePages } from '../../shared/pagination-controls/pagination-controls.component';
@@ -108,17 +107,6 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
   private isPlateAnalytic(analytic: string): boolean {
     const a = (analytic || '').toLowerCase().trim();
     return a.includes('placa') || a.includes('plate') || a.includes('lpr') || a.includes('vehic');
-  }
-
-  /** Texto de la tarjeta; el filtro de sujetos sigue usando `sujeto` tal como lo guarda el backend. */
-  getSujetoLabel(record: EventRecord): string {
-    const sujeto = record.sujeto || '';
-    return this.isPlateAnalytic(record.analitica) ? displayPeruvianPlate(sujeto) : sujeto;
-  }
-
-  /** Opción del filtro: una placa sola ("ABC123") o la de un propietario ("Carlos Ruiz (ABC123)"). */
-  getSujetoOptionLabel(name: string): string {
-    return name.replace(/^[A-Z0-9-]+$|[A-Z0-9-]+(?=\)$)/i, plate => displayPeruvianPlate(plate));
   }
 
   private getListTypeMap(): Map<string, 'face' | 'plate' | 'unknown'> {
@@ -290,9 +278,7 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
     const uniqueNames = Array.from(new Set(filteredByContext.map(s => s.name).filter(Boolean))).sort((a, b) => a.localeCompare(b));
 
     // 3. Filtrar por búsqueda en tiempo real
-    return q
-      ? uniqueNames.filter(name => [name, this.getSujetoOptionLabel(name)].some(text => text.toLowerCase().includes(q)))
-      : uniqueNames;
+    return q ? uniqueNames.filter(name => name.toLowerCase().includes(q)) : uniqueNames;
   });
 
   // Opciones 100% dinámicas para el filtro de analíticas basadas en datos reales existentes
@@ -340,6 +326,7 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
 
   // Search Control
   readonly searchControl = new FormControl('');
+  private readonly discardPendingSearch = new Subject<void>();
 
   // Local draft filter state
   readonly tempFilters = signal<EventFilters>(defaultEventFilters());
@@ -422,7 +409,7 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
 
     // Unified search control debounce
     this.searchControl.valueChanges.pipe(
-      debounceTime(350),
+      switchMap(val => timer(350).pipe(map(() => val), takeUntil(this.discardPendingSearch))),
       takeUntilDestroyed()
     ).subscribe(val => {
       const text = val || '';
@@ -449,7 +436,8 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
       },
       error: (err) => this.logger.warn('Error cargando sujetos para filtro:', err)
     });
-    this.eventService.loadCurrentPage();
+    // Cada entrada a la vista empieza sin filtros y en la primera página
+    this.eventService.resetFilters();
   }
 
   ngAfterViewInit(): void {
@@ -611,6 +599,8 @@ export class Eventos implements OnInit, OnDestroy, AfterViewInit {
   }
 
   onResetFilters(): void {
+    // El texto recién escrito que aún no se aplicaba se descarta junto con su campo
+    this.discardPendingSearch.next();
     this.searchControl.setValue('', { emitEvent: false });
     this.tempFilters.set(defaultEventFilters());
     this.dateDesdeStr.set('');

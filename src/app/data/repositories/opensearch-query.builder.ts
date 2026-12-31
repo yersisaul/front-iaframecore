@@ -1,11 +1,10 @@
 import {
-  MetaFilterState, NON_MATCH_RECOGNITION_PREFIXES, filtersForIndex, normalizeRecognitionText
+  MetaFilterState, NON_MATCH_RECOGNITION_PREFIXES, filtersForIndex, searchTextVariants
 } from '../../core/domain/entities/metadata.filters.models';
 import { MetaIndexName } from '../../core/domain/entities/metadata.models';
 import {
   MetadataSearchOptions, MetadataSearchScope, MetadataTimeRange, SearchCursor
 } from '../../core/domain/repositories/metadata.repository';
-import { parsePeruvianPlateWildcard } from '../../core/utils/peru-plate.util';
 
 /** Conteo acotado: por encima del tope OpenSearch responde `relation: "gte"`. */
 export const TOTAL_HITS_CAP = 10000;
@@ -31,7 +30,7 @@ export const LIST_SOURCE = { excludes: ['embedding'] };
  * estos cuerpos e interpreta las respuestas; ninguna otra capa conoce el DSL.
  *
  * Criterios sobre el campo keyword real (sin `.keyword`, sin variantes de mayúsculas ni
- * fuzzy; `wildcard` solo para placas con `*`); la misma semántica aplica `matchesMetadataFilters` en el navegador.
+ * fuzzy; `wildcard` solo para "contiene": buscador general y placas); la misma semántica aplica `matchesMetadataFilters` en el navegador.
  */
 export class OpenSearchQueryBuilder {
   /** Único punto que arma los nombres de alias: `<familia>`, `<familia>-recientes` o `<familia>-historico`. */
@@ -166,7 +165,7 @@ export class OpenSearchQueryBuilder {
     push(anyOfIgnoringCase('marca', filters.marca));
     push(anyOfIgnoringCase('modelo_vehiculo', filters.modeloVehiculo));
 
-    push(anyOf((filters.reconocimiento || []).flatMap(v => recognitionClauses(v))));
+    push(anyOf((filters.reconocimiento || []).flatMap(v => recognitionClauses(index, v))));
 
     const colors = anyOfIgnoringCase('colores.color_text', filters.colores);
     if (colors) push({ nested: { path: 'colores', query: colors, ignore_unmapped: true } });
@@ -193,10 +192,7 @@ export class OpenSearchQueryBuilder {
 
     const q = (filters.search || '').trim();
     if (q) {
-      const variants = prefixVariants(q);
-      push(anyOf(['camara', 'reconocimiento', 'tipo_objeto'].flatMap(field =>
-        variants.map(v => prefixIgnoringCase(field, v))
-      )));
+      push(anyOf(['camara', 'reconocimiento', 'tipo_objeto'].flatMap(field => containsClauses(field, q))));
     }
 
     if (filters.coincidenciaFiltro === 'coincidencia' || filters.coincidenciaFiltro === 'sin_coincidencia') {
@@ -260,20 +256,23 @@ export class OpenSearchQueryBuilder {
   }
 }
 
-/** Texto tal cual y sin espacios ni guiones ("ABC-123" → "ABC-123", "ABC123"). */
-function prefixVariants(raw: string): string[] {
-  const value = (raw || '').trim();
-  if (!value) return [];
-  const normalized = normalizeRecognitionText(value);
-  return normalized && normalized !== value ? [value, normalized] : [value];
+/** Placas: "contiene". Sujetos: "empieza por". */
+function recognitionClauses(index: MetaIndexName, raw: string): unknown[] {
+  return index === 'vehiculos'
+    ? containsClauses('reconocimiento', raw)
+    : searchTextVariants(raw).map(v => prefixIgnoringCase('reconocimiento', v));
 }
 
-/** Las placas se guardan sin guion: con comodines basta el patrón limpio. En `wildcard`, `?` es un carácter y `*`, el resto. */
-function recognitionClauses(raw: string): unknown[] {
-  const wildcard = parsePeruvianPlateWildcard(raw);
-  if (!wildcard) return prefixVariants(raw).map(v => prefixIgnoringCase('reconocimiento', v));
-  const value = wildcard.pattern.replace(/\*/g, '?') + (wildcard.incomplete ? '*' : '');
-  return [{ wildcard: { reconocimiento: { value, case_insensitive: true } } }];
+/** "Contiene" literal: `*`, `?` y `\` escritos por el usuario se escapan para que no actúen como comodines. */
+function containsClauses(field: string, raw: string): unknown[] {
+  return searchTextVariants(raw).flatMap(accentCaseVariants).map(v => ({
+    wildcard: { [field]: { value: `*${v.replace(/[*?\\]/g, '\\$&')}*`, case_insensitive: true } }
+  }));
+}
+
+/** `case_insensitive` solo iguala letras sin tilde: "JOSÉ" no encuentra "José" si no se busca también "josé". */
+function accentCaseVariants(text: string): string[] {
+  return /[^\x00-\x7F]/.test(text) ? [...new Set([text, text.toLowerCase(), text.toUpperCase()])] : [text];
 }
 
 function termIgnoringCase(field: string, value: string): unknown {

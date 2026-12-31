@@ -1,11 +1,10 @@
 import { MetaIndexName, MetaRecord } from './metadata.models';
-import { parsePeruvianPlateWildcard } from '../../utils/peru-plate.util';
 
 export interface MetaFilterState {
   tipoObjeto: string[];     // Multi-select OR
   edad: string[];           // Multi-select OR
   genero: string[];         // Multi-select OR
-  reconocimiento: string[]; // Multi-select OR (sujetos / placas), "empieza por"; en placas, `*` es un carácter cualquiera
+  reconocimiento: string[]; // Multi-select OR: sujetos ("empieza por") o placas ("contiene")
   colores: string[];        // Multi-select OR (nested)
   posturas: string[];       // Multi-select OR (nested)
   camaras: string[];        // Multi-select OR
@@ -15,7 +14,7 @@ export interface MetaFilterState {
   confiabilidadMax: number; // Range max
   timestampDesde: Date | null;
   timestampHasta: Date | null;
-  search: string;           // Búsqueda unificada, "empieza por"
+  search: string;           // Búsqueda unificada, "contiene"
   imageSearchUrl?: string | null;
   imageFile?: File | null;
   /** Id del registro cuyo vector guardado se usa en "Buscar similares" (k-NN directo en OpenSearch). */
@@ -65,8 +64,7 @@ export function isFilterAvailable(index: MetaIndexName | null | undefined, field
 }
 
 /**
- * Los mismos filtros sin los que no existen en `index` ni las placas de solo comodines, que no
- * descartan nada y son la consulta más lenta; sin cambios devuelve el mismo objeto.
+ * Los mismos filtros sin los que no existen en `index`; sin cambios devuelve el mismo objeto.
  */
 export function filtersForIndex(index: MetaIndexName, f: MetaFilterState): MetaFilterState {
   let result = f;
@@ -78,13 +76,8 @@ export function filtersForIndex(index: MetaIndexName, f: MetaFilterState): MetaF
   if (!isFilterAvailable(index, 'coincidenciaFiltro') && (f.coincidenciaFiltro || 'all') !== 'all') {
     result = { ...result, coincidenciaFiltro: 'all' };
   }
-  if (result.reconocimiento?.some(isOnlyWildcards)) {
-    result = { ...result, reconocimiento: result.reconocimiento.filter(v => !isOnlyWildcards(v)) };
-  }
   return result;
 }
-
-const isOnlyWildcards = (value: string): boolean => /^\*+$/.test(value);
 
 /** Igualdad de dos listas de selección sin importar el orden. */
 export function sameSelection(a: readonly string[] | null | undefined, b: readonly string[] | null | undefined): boolean {
@@ -162,9 +155,10 @@ export function isRecognizedValue(value?: string | null): boolean {
   return !NON_MATCH_RECOGNITION_PREFIXES.some(prefix => norm.startsWith(prefix));
 }
 
-/** Placa o nombre sin espacios, guiones ni símbolos ("ABC-123" → "ABC123"). */
-export function normalizeRecognitionText(value: string): string {
-  return value.replace(/[^A-Za-z0-9]/g, '');
+/** Formas en que se busca un texto: tal cual y sin espacios ni guiones ("ABC-123" → "ABC-123", "ABC123"). */
+export function searchTextVariants(raw: string | null | undefined): string[] {
+  const value = (raw || '').trim();
+  return [...new Set([value, value.replace(/[\s-]/g, '')])].filter(Boolean);
 }
 
 export function defaultFilterState(): MetaFilterState {
@@ -230,30 +224,27 @@ function matchesAnyExact(recordValue: unknown, selected: string[]): boolean {
   return Boolean(value) && selected.some(s => lower(s) === value);
 }
 
-/** "Empieza por" sin distinguir mayúsculas; también contra la versión normalizada (placas). */
-function startsWithIgnoringCase(recordValue: unknown, prefix: string): boolean {
-  const value = lower(recordValue);
-  const wanted = prefix.trim().toLowerCase();
-  if (!value || !wanted) return false;
-  if (value.startsWith(wanted)) return true;
-  const wantedNorm = normalizeRecognitionText(wanted);
-  return Boolean(wantedNorm) && wantedNorm !== wanted && value.startsWith(wantedNorm);
+/** "Empieza por" sin distinguir mayúsculas. */
+function startsWithIgnoringCase(recordValue: unknown, text: string): boolean {
+  return searchTextVariants(text).some(v => lower(recordValue).startsWith(v.toLowerCase()));
 }
 
-/** Placa con comodines ("CN*-*73"); sin ellos, "empieza por". */
-function matchesRecognition(recordValue: unknown, wanted: string): boolean {
-  const wildcard = parsePeruvianPlateWildcard(wanted);
-  if (!wildcard) return startsWithIgnoringCase(recordValue, wanted);
-  const regex = wildcard.pattern.replace(/\*/g, '.') + (wildcard.incomplete ? '' : '$');
-  return new RegExp(`^${regex}`, 'i').test(lower(recordValue));
+/** "Contiene" sin distinguir mayúsculas. */
+function containsIgnoringCase(recordValue: unknown, text: string): boolean {
+  return searchTextVariants(text).some(v => lower(recordValue).includes(v.toLowerCase()));
 }
 
 /**
  * Regla única de filtrado en el navegador. Reproduce la semántica de la consulta a OpenSearch
  * (`OpenSearchRepository.buildFilterClauses`): igualdad sin mayúsculas en atributos y cámaras,
- * "empieza por" en texto y placas. La usan el modo en vivo y la búsqueda por imagen.
+ * "contiene" en el buscador general y en placas (`index` "vehiculos"), y "empieza por" en sujetos.
+ * La usan el modo en vivo y la búsqueda por imagen.
  */
-export function matchesMetadataFilters(record: MetaRecord | null | undefined, f: MetaFilterState | null | undefined): boolean {
+export function matchesMetadataFilters(
+  record: MetaRecord | null | undefined,
+  f: MetaFilterState | null | undefined,
+  index?: MetaIndexName | null
+): boolean {
   if (!record || !f) return true;
   const r = record as any;
 
@@ -264,6 +255,7 @@ export function matchesMetadataFilters(record: MetaRecord | null | undefined, f:
   if (f.marca?.length && !matchesAnyExact(r.marca, f.marca)) return false;
   if (f.modeloVehiculo?.length && !matchesAnyExact(r.modeloVehiculo, f.modeloVehiculo)) return false;
 
+  const matchesRecognition = index === 'vehiculos' ? containsIgnoringCase : startsWithIgnoringCase;
   if (f.reconocimiento?.length && !f.reconocimiento.some(v => matchesRecognition(r.reconocimiento, v || ''))) {
     return false;
   }
@@ -302,7 +294,7 @@ export function matchesMetadataFilters(record: MetaRecord | null | undefined, f:
   }
 
   const q = (f.search || '').trim();
-  if (q && ![r.camara, r.reconocimiento, r.tipoObjeto].some(v => startsWithIgnoringCase(v, q))) {
+  if (q && ![r.camara, r.reconocimiento, r.tipoObjeto].some(v => containsIgnoringCase(v, q))) {
     return false;
   }
 

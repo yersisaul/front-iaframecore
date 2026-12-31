@@ -2,20 +2,19 @@ import { Component, OnInit, OnDestroy, AfterViewInit, inject, DestroyRef, signal
 import { LoggerService } from '../../../core/services/logger.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toObservable, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject, Subscription } from 'rxjs';
-import { debounceTime } from 'rxjs/operators';
+import { Subject, Subscription, timer } from 'rxjs';
+import { debounceTime, map, switchMap, takeUntil } from 'rxjs/operators';
 import { MetadataService } from '../../../core/services/metadata.service';
 import { SidebarService } from '../../../core/services/sidebar.service';
 import {
   MetaIndexName, MetaColor, MetaRecord, MetaPostura, isImageSearchableIndex, isSyntheticImageSearchId
 } from '../../../core/domain/entities/metadata.models';
 import {
-  MetaFilterState, MultiSelectFilterField, MULTI_SELECT_FILTER_FIELDS, DEFAULT_SEARCH_WINDOW_MS, defaultFilterState, filtersForIndex, isFilterAvailable,
+  MetaFilterState, MultiSelectFilterField, MULTI_SELECT_FILTER_FIELDS, DEFAULT_SEARCH_WINDOW_MS, defaultFilterState, isFilterAvailable,
   isRecognizedValue, rebaseFilterDraft, sameSelection, similaritySourceOf
 } from '../../../core/domain/entities/metadata.filters.models';
 import { parseUtcDate } from '../../../core/utils/date-utils';
 import { classifyFaceUploadError } from '../../../core/utils/face-upload-error.util';
-import { computePeruvianPlateEdit, displayPeruvianPlate, isValidPeruvianPlate } from '../../../core/utils/peru-plate.util';
 import { IStorageRepository } from '../../../core/domain/repositories/storage.repository';
 import { CommonModule } from '@angular/common';
 import { FormsModule, FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -221,10 +220,10 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   // Unified search control
   readonly searchControl = new FormControl('');
+  private readonly discardPendingSearch = new Subject<void>();
   private readonly plateFilterSubject = new Subject<{ value: string; seq: number }>();
   private plateFilterSeq = 0;
   private pendingPlateFilter: string | null = null;
-  private lastPlateInputValue = '';
 
   // Local draft filters state
   readonly tempFilters = signal<MetaFilterState>(rebaseFilterDraft(null, null, this.metadataService.filters()));
@@ -474,8 +473,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
   // True only when tempFilters differ from the currently applied filters (dirty state)
   readonly hasPendingFilterChanges = computed(() => {
-    const index = this.activeIndex();
-    const t = index ? filtersForIndex(index, this.tempFilters()) : this.tempFilters();
+    const t = this.tempFilters();
     const a = this.filters();
 
     const datesEqual = (x: Date | null, y: Date | null) => {
@@ -524,7 +522,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
 
     // Unified search debounce subscriber
     this.searchControl.valueChanges.pipe(
-      debounceTime(300),
+      switchMap(val => timer(300).pipe(map(() => val), takeUntil(this.discardPendingSearch))),
       takeUntilDestroyed()
     ).subscribe(val => {
       const text = val || '';
@@ -594,14 +592,11 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     ).subscribe(params => {
       const idx = params.get('indexName') as MetaIndexName;
       if (idx) {
-        const indexChanged = this.activeIndex() !== idx;
         // Tamaño real de la grilla si ya está medida: evita una segunda consulta al ajustar columnas
         const pageSize = this.measurePageSize() ?? this.columns() * 10;
-        this.metadataService.initializeIndexAndState(idx, 1, pageSize, this.filters());
-        if (indexChanged) {
-          // El borrador de otra familia no se arrastra: el panel parte de lo aplicado en esta
-          this.discardFilterDraft();
-        }
+        // Cada entrada a una familia empieza sin filtros, venga de otra familia o de otra vista
+        this.resetLocalFilterUi(true);
+        this.metadataService.initializeIndexAndState(idx, 1, pageSize, this.metadataService.createDefaultFilters());
       }
     });
   }
@@ -729,14 +724,6 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     this.activeTimeField.set(null);
   }
 
-  /** El panel vuelve a mostrar exactamente los filtros aplicados. */
-  private discardFilterDraft(): void {
-    this.lastAppliedFilters = null;
-    const draft = rebaseFilterDraft(null, null, this.filters());
-    this.tempFilters.set(draft);
-    this.syncDateTimePickerStrings(draft.timestampDesde, draft.timestampHasta);
-  }
-
   /** Filtros que existen en la familia activa (misma tabla que usa la consulta). */
   filterAvailable(field: MultiSelectFilterField | 'coincidenciaFiltro'): boolean {
     return isFilterAvailable(this.activeIndex(), field);
@@ -749,9 +736,6 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   onResetFilters(): void {
     // Restablecer descarta lo editado sin aplicar, la imagen elegida y los menús abiertos
     this.resetLocalFilterUi(true);
-    this.pendingPlateFilter = null;
-    this.lastPlateInputValue = '';
-    this.plateFilterSeq++;
     // El servicio vuelve al rango por defecto; tempFilters y el calendario se sincronizan desde él
     this.metadataService.resetFilters();
   }
@@ -793,11 +777,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     this.activeDropdown.set(null);
   }
 
-  // --- Filtro de Placa en Tiempo Real (Vehículos - Formato Perú) ---
-  isPlateValid(value: string = this.tempFilters().reconocimiento[0] || ''): boolean {
-    return value.includes('*') || isValidPeruvianPlate(value);
-  }
-
+  // --- Filtro de Placa en Tiempo Real (Vehículos) ---
   onPlateEnter(event: Event): void {
     event.preventDefault();
     const input = event.target as HTMLInputElement;
@@ -807,60 +787,18 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     this.metadataService.updateFilters({ reconocimiento: val ? [val] : [] });
   }
 
-  onPlateKeyDown(event: KeyboardEvent): void {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const input = event.target as HTMLInputElement;
-    const val = input.value;
-    const start = input.selectionStart ?? val.length;
-    const end = input.selectionEnd ?? start;
-    if (start !== end) return;
-
-    // Si el cursor está justo delante del guion ('-') y pulsa Supr/Delete, borra el carácter siguiente al guion
-    if (event.key === 'Delete' && val[start] === '-') {
-      event.preventDefault();
-      if (start + 1 >= val.length) {
-        return;
-      }
-      const nextRaw = val.slice(0, start) + val.slice(start + 2);
-      this.applyPlateEdit(input, nextRaw, start, { keepBeforeHyphen: true });
-      return;
-    }
-
-    // Si el cursor está justo después del guion ('-') y pulsa Backspace, borra el carácter anterior al guion
-    if (event.key === 'Backspace' && start > 1 && val[start - 1] === '-') {
-      event.preventDefault();
-      const nextRaw = val.slice(0, start - 2) + val.slice(start - 1);
-      this.applyPlateEdit(input, nextRaw, start - 2, { keepBeforeHyphen: true });
-    }
-  }
-
+  /** Las placas se guardan solo con letras y números: el resto de lo escrito o pegado se descarta. */
   onRealtimePlateInput(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const caret = input.selectionStart ?? input.value.length;
-    const inputType = typeof InputEvent !== 'undefined' && event instanceof InputEvent ? event.inputType : undefined;
-    this.applyPlateEdit(input, input.value, caret, {
-      previousFormatted: this.lastPlateInputValue,
-      inputType
-    });
-  }
-
-  private applyPlateEdit(
-    input: HTMLInputElement,
-    rawValue: string,
-    caretIndex: number,
-    options?: { keepBeforeHyphen?: boolean; previousFormatted?: string; inputType?: string }
-  ): void {
-    const { formatted, nextCaret } = computePeruvianPlateEdit(rawValue, caretIndex, options);
-
-    if (input.value !== formatted) {
-      input.value = formatted;
-    }
-    if (typeof input.setSelectionRange === 'function' && (input.selectionStart !== nextCaret || input.selectionEnd !== nextCaret)) {
-      input.setSelectionRange(nextCaret, nextCaret);
+    const clean = (text: string) => text.replace(/[^a-z0-9]/gi, '').toUpperCase();
+    const val = clean(input.value);
+    if (input.value !== val) {
+      // Reescribir el texto manda el cursor al final: se devuelve a donde estaba
+      const caret = clean(input.value.slice(0, input.selectionStart ?? input.value.length)).length;
+      input.value = val;
+      input.setSelectionRange(caret, caret);
     }
 
-    const val = formatted.trim();
-    this.lastPlateInputValue = val;
     this.pendingPlateFilter = val;
     this.plateFilterSeq++;
     this.tempFilters.update(f => ({ ...f, reconocimiento: val ? [val] : [] }));
@@ -870,7 +808,6 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
   clearPlateFilter(event?: Event): void {
     if (event) event.stopPropagation();
     this.pendingPlateFilter = null;
-    this.lastPlateInputValue = '';
     this.plateFilterSeq++;
     if (this.plateFilterInput?.nativeElement) {
       this.plateFilterInput.nativeElement.value = '';
@@ -1092,12 +1029,6 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     return ('reconocimiento' in record) ? (record as any).reconocimiento : '';
   }
 
-  /** Texto de la tarjeta: en vehículos el reconocimiento es la placa; en rostros, un nombre. */
-  getReconocimientoLabel(record: MetaRecord): string {
-    const value = this.getReconocimiento(record);
-    return this.activeIndex() === 'vehiculos' ? displayPeruvianPlate(value, this.getTipoObjeto(record)) : value;
-  }
-
   /** "Marca Modelo" del vehículo; vacío mientras el backend no los calcule. */
   getMarcaModelo(record: MetaRecord): string {
     const r = record as any;
@@ -1226,7 +1157,7 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  /** Estado local del panel al restablecer o al iniciar una búsqueda por imagen. */
+  /** Estado local del panel al entrar a una familia, al restablecer o al iniciar una búsqueda por imagen. */
   private resetLocalFilterUi(clearFileInput: boolean, preserveUrl?: string): void {
     this.revokeBlobUrlIfNeeded(this.tempFilters().imageSearchUrl, preserveUrl);
     this.revokeBlobUrlIfNeeded(this.filters().imageSearchUrl, preserveUrl);
@@ -1237,7 +1168,10 @@ export class Metadatos implements OnInit, OnDestroy, AfterViewInit {
     this.cameraSearch.set('');
     this.activeDropdown.set(null);
     this.viewWarning.set(null);
-    this.lastPlateInputValue = '';
+    // Placa y texto recién escritos que aún no se aplicaban se descartan junto con sus campos
+    this.pendingPlateFilter = null;
+    this.plateFilterSeq++;
+    this.discardPendingSearch.next();
     if (this.plateFilterInput?.nativeElement) {
       this.plateFilterInput.nativeElement.value = '';
     }

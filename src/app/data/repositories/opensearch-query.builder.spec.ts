@@ -9,6 +9,7 @@ import {
 
 const filtersWith = (patch: Partial<MetaFilterState>): MetaFilterState => ({ ...defaultFilterState(), ...patch });
 const ci = (kind: 'term' | 'prefix', field: string, value: string) => ({ [kind]: { [field]: { value, case_insensitive: true } } });
+const contains = (field: string, value: string) => ({ wildcard: { [field]: { value, case_insensitive: true } } });
 const anyOf = (...clauses: unknown[]) => ({ bool: { should: clauses, minimum_should_match: 1 } });
 
 describe('OpenSearchQueryBuilder', () => {
@@ -39,43 +40,24 @@ describe('OpenSearchQueryBuilder', () => {
       ]);
     });
 
-    it('matches plates by prefix, raw and without spaces or dashes', () => {
-      const clauses = OpenSearchQueryBuilder.filterClauses('vehiculos', filtersWith({ reconocimiento: ['ABC-12'] }));
-      expect(clauses).toEqual([anyOf(ci('prefix', 'reconocimiento', 'ABC-12'), ci('prefix', 'reconocimiento', 'ABC12'))]);
+    it('matches plates by "contains" and live records with the same rule', () => {
+      const filters = filtersWith({ reconocimiento: ['C12'] });
+      expect(OpenSearchQueryBuilder.filterClauses('vehiculos', filters)).toEqual([
+        contains('reconocimiento', '*C12*')
+      ]);
+      const live = (reconocimiento: string) => matchesMetadataFilters({ reconocimiento } as any, filters, 'vehiculos');
+      expect(['C12345', 'ABC123', 'abc123', 'A1BC12', 'AB1C23', 'C1A2', ''].filter(live)).toEqual(['C12345', 'ABC123', 'abc123', 'A1BC12']);
     });
 
-    // [texto del filtro, patrón enviado, placas que encuentra, placas que no]
-    const PLATE_WILDCARDS: [string, string, string[], string[]][] = [
-      ['***-173', '???173', ['ABC173', 'abc173'], ['ABC1734', 'ABC174', '173ABC']],
-      ['CN*-***', 'CN????', ['CNA123'], ['CNA1234', 'CMA123']],
-      ['CN*-*73', 'CN??73', ['CNB573'], ['CNB574', 'CNB5731']],
-      ['**J-1**', '??J1??', ['ABJ123'], ['AJB123', 'ABJ1234']],
-      ['*BC-12*', '?BC12?', ['ABC125'], ['ABD125']],
-      ['A*C-*2*', 'A?C?2?', ['ABC123'], ['ABC132']],
-      ['ABC-1*3', 'ABC1?3', ['ABC173'], ['ABC174']],
-      ['****-5A', '????5A', ['12345A'], ['12346A']],
-      ['12**-5A', '12??5A', ['12345A'], ['13345A']],
-      ['***-1734', '???1734', ['ABC1734'], ['ABC173', 'ABC734']],
-      ['**J-1', '??J1*', ['ABJ123', 'ABJ1234'], ['AJB123', 'J1']],
-      ['*173', '?173*', ['A17345'], ['ABC173']]
-    ];
-
-    it('matches plates with wildcards, one character each, and live records with the same rule', () => {
-      for (const [typed, value, found, missed] of PLATE_WILDCARDS) {
-        const filters = filtersWith({ reconocimiento: [typed] });
-        expect(OpenSearchQueryBuilder.filterClauses('vehiculos', filters), typed).toEqual([
-          { wildcard: { reconocimiento: { value, case_insensitive: true } } }
-        ]);
-        const live = (reconocimiento: string) => matchesMetadataFilters({ reconocimiento } as any, filters);
-        expect(found.filter(live), typed).toEqual(found);
-        expect(missed.filter(live), typed).toEqual([]);
-      }
+    it('ignores an empty plate instead of matching everything with a value', () => {
+      expect(OpenSearchQueryBuilder.query('vehiculos', filtersWith({ reconocimiento: [' '] }))).toEqual({ match_all: {} });
     });
 
-    it('ignores plates made only of wildcards', () => {
-      for (const typed of ['*', '***', '*******']) {
-        expect(OpenSearchQueryBuilder.query('vehiculos', filtersWith({ reconocimiento: [typed] }))).toEqual({ match_all: {} });
-      }
+    it('keeps matching face subjects by prefix', () => {
+      const filters = filtersWith({ reconocimiento: ['Ana'] });
+      expect(OpenSearchQueryBuilder.filterClauses('rostros', filters)).toEqual([ci('prefix', 'reconocimiento', 'Ana')]);
+      const live = (reconocimiento: string) => matchesMetadataFilters({ reconocimiento } as any, filters, 'rostros');
+      expect(['Ana Torres', 'Susana Ruiz'].filter(live)).toEqual(['Ana Torres']);
     });
 
     it('queries colors inside the nested path', () => {
@@ -135,13 +117,36 @@ describe('OpenSearchQueryBuilder', () => {
       expect(clause.bool.must_not[0].ids.values).toHaveLength(MAX_EXCLUDED_IDS);
     });
 
-    it('searches free text by prefix on camera, recognition and object type', () => {
+    it('searches free text by "contains" on camera, recognition and object type, and live records with the same rule', () => {
       const clauses = OpenSearchQueryBuilder.filterClauses('vehiculos', filtersWith({ search: '  ent ' }));
       expect(clauses).toEqual([anyOf(
-        ci('prefix', 'camara', 'ent'),
-        ci('prefix', 'reconocimiento', 'ent'),
-        ci('prefix', 'tipo_objeto', 'ent')
+        contains('camara', '*ent*'),
+        contains('reconocimiento', '*ent*'),
+        contains('tipo_objeto', '*ent*')
       )]);
+      const live = (record: object) => matchesMetadataFilters(record as any, filtersWith({ search: 'ent' }), 'vehiculos');
+      expect(live({ camara: 'Puerta ENTRADA' })).toBe(true);
+      expect(live({ camara: 'Patio', reconocimiento: 'XENT12' })).toBe(true);
+      expect(live({ camara: 'Patio', reconocimiento: 'ABC123', tipoObjeto: 'auto' })).toBe(false);
+    });
+
+    it('searches free text as typed and without spaces or dashes, keeping accents', () => {
+      const recognition = (search: string) => {
+        const [clause]: any[] = OpenSearchQueryBuilder.filterClauses('vehiculos', filtersWith({ search }));
+        return clause.bool.should.map((c: any) => c.wildcard.reconocimiento?.value).filter(Boolean);
+      };
+      expect(recognition('BC-12')).toEqual(['*BC-12*', '*BC12*']);
+      // OpenSearch no iguala "Ú" con "ú" aunque se pida ignorar mayúsculas
+      expect(recognition('PERÚ')).toEqual(['*PERÚ*', '*perú*']);
+      expect(recognition('Perú')).toEqual(['*Perú*', '*perú*', '*PERÚ*']);
+    });
+
+    it('treats "*", "?" and "\\" in free text as literal characters', () => {
+      const [clause]: any[] = OpenSearchQueryBuilder.filterClauses('vehiculos', filtersWith({ search: 'a*b?c\\d' }));
+      expect(clause.bool.should[0]).toEqual(contains('camara', '*a\\*b\\?c\\\\d*'));
+      const live = (camara: string) => matchesMetadataFilters({ camara } as any, filtersWith({ search: 'a*b' }), 'vehiculos');
+      expect(live('xa*bx')).toBe(true);
+      expect(live('axxb')).toBe(false);
     });
 
     it('defines a face "match" as the negation of the non-match set, only for rostros', () => {
@@ -162,9 +167,9 @@ describe('OpenSearchQueryBuilder', () => {
       expect(OpenSearchQueryBuilder.filterClauses('personas', filtersWith({ coincidenciaFiltro: 'coincidencia' }))).toEqual([]);
     });
 
-    it('never emits expensive or nonexistent constructs without plate wildcards', () => {
+    it('never emits expensive or nonexistent constructs without free text or plate filters', () => {
       const body = JSON.stringify(OpenSearchQueryBuilder.searchBody('vehiculos', filtersWith({
-        search: 'ab', reconocimiento: ['XYZ 1'], camaras: ['Patio'], colores: ['azul'], tipoObjeto: ['auto']
+        camaras: ['Patio'], colores: ['azul'], tipoObjeto: ['auto']
       }), null, 60));
       for (const forbidden of ['.keyword', 'wildcard', 'fuzziness', 'query_string', 'knn', '"global"']) {
         expect(body).not.toContain(forbidden);

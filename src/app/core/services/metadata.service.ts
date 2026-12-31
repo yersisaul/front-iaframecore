@@ -8,7 +8,7 @@ import {
 } from '../domain/entities/metadata.models';
 import {
   MetaFilterState, MetaFilterOptions, defaultFilterState, defaultFilterOptions,
-  matchesMetadataFilters, MULTI_SELECT_FILTER_FIELDS, filtersForIndex, sameSelection, similaritySourceOf
+  matchesMetadataFilters, MULTI_SELECT_FILTER_FIELDS, filtersForIndex, similaritySourceOf
 } from '../domain/entities/metadata.filters.models';
 import {
   MetadataPage, MetadataPagePosition, MetadataSearchError, MetadataSearchOptions, MetadataTimeRange
@@ -203,7 +203,7 @@ export class MetadataService {
 
   /** Coincidencia de un registro con los filtros activos (misma regla que la consulta a OpenSearch). */
   matchesActiveFilters(record: MetaRecord): boolean {
-    return matchesMetadataFilters(record, this.filters());
+    return matchesMetadataFilters(record, this.filters(), this.activeIndex());
   }
 
   incorporateRecordIntoFilterOptions(record: MetaRecord): void {
@@ -525,59 +525,26 @@ export class MetadataService {
     this.loadCurrentPage();
   }
 
+  /** Abre una familia con los filtros dados: de la búsqueda anterior no se conserva nada. */
   initializeIndexAndState(index: MetaIndexName, page: number, pageSize: number, filters: MetaFilterState): void {
-    let changed = false;
-    let indexChanged = false;
-
-    if (this.activeIndex() !== index) {
-      this.activeIndex.set(index);
-      this.bufferedEvents.set([]);
-      this.snapshotCutoff.set(null);
-      this.allImageSearchResults.set([]);
-      this.imageSearchLoadedFor = null;
-      this.filterOptions.set(defaultFilterOptions());
-      this.filterCatalogKey = '';
-      changed = true;
-      indexChanged = true;
-      this.loadRetentionWindow(index);
-    }
-    if (this.currentPage() !== page) {
-      this.currentPage.set(page);
-      changed = true;
-    }
-    if (this.pageSize() !== pageSize) {
-      this.pageSize.set(pageSize);
-      changed = true;
-    }
-    const currentFilters = this.filters();
-    // Un filtro de otra familia (p. ej. edad al pasar de personas a vehículos) no tiene control
-    // en la vista y vaciaría la búsqueda: se descarta al cambiar de familia
-    const incoming = filtersForIndex(index, filters);
-    const mergedFilters = indexChanged ? {
-      ...incoming,
-      imageSearchUrl: null,
-      imageFile: null,
-      similarToRecordId: null
-    } : {
-      ...incoming,
-      imageSearchUrl: currentFilters.imageSearchUrl,
-      imageFile: currentFilters.imageFile,
-      similarToRecordId: currentFilters.similarToRecordId
-    };
-    if (!this.areFiltersEqual(currentFilters, mergedFilters)) {
-      this.filters.set(mergedFilters);
-      changed = true;
-    }
-
-    if (changed || this.records().length === 0) {
-      this.loadCurrentPage();
-    }
+    this.activeIndex.set(index);
+    this.bufferedEvents.set([]);
+    this.snapshotCutoff.set(null);
+    this.allImageSearchResults.set([]);
+    this.imageSearchLoadedFor = null;
+    this.filterOptions.set(defaultFilterOptions());
+    this.filterCatalogKey = '';
+    this.filters.set(filtersForIndex(index, filters));
+    this.currentPage.set(page);
+    this.pageSize.set(pageSize);
+    this.loadRetentionWindow(index);
+    this.loadCurrentPage();
   }
 
   private activeSubscription?: Subscription;
 
   private filterImageSearchResults(records: MetaRecord[], f: MetaFilterState): MetaRecord[] {
-    return records.filter(record => matchesMetadataFilters(record, f));
+    return records.filter(record => matchesMetadataFilters(record, f, this.activeIndex()));
   }
 
   private applyImagePagination(bufferPrefix?: MetaRecord[]): void {
@@ -997,26 +964,5 @@ export class MetadataService {
     return typeof source === 'string'
       ? this.searchSimilar.similarTo(index, source)
       : this.searchSimilar.execute(index, source);
-  }
-
-  private areFiltersEqual(a: MetaFilterState, b: MetaFilterState): boolean {
-    if (a.confiabilidadMin !== b.confiabilidadMin) return false;
-    if (a.confiabilidadMax !== b.confiabilidadMax) return false;
-    if (a.search !== b.search) return false;
-    if (a.coincidenciaFiltro !== b.coincidenciaFiltro) return false;
-    if (a.imageSearchUrl !== b.imageSearchUrl) return false;
-    if (a.imageFile !== b.imageFile) return false;
-    if ((a.similarToRecordId || null) !== (b.similarToRecordId || null)) return false;
-
-    // Compare dates
-    const dateA = a.timestampDesde ? new Date(a.timestampDesde).getTime() : null;
-    const dateB = b.timestampDesde ? new Date(b.timestampDesde).getTime() : null;
-    if (dateA !== dateB) return false;
-
-    const dateEndA = a.timestampHasta ? new Date(a.timestampHasta).getTime() : null;
-    const dateEndB = b.timestampHasta ? new Date(b.timestampHasta).getTime() : null;
-    if (dateEndA !== dateEndB) return false;
-
-    return MULTI_SELECT_FILTER_FIELDS.every(field => sameSelection(a[field], b[field]));
   }
 }

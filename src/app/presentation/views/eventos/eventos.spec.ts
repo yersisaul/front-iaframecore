@@ -13,7 +13,7 @@ import { CameraService } from '../../../core/services/camera.service';
 
 import { ListService } from '../../../core/services/list.service';
 import { EventService } from '../../../core/services/event.service';
-import { EventRecord } from '../../../core/domain/entities/event.models';
+import { EventRecord, defaultEventFilters } from '../../../core/domain/entities/event.models';
 
 describe('Eventos', () => {
   let component: Eventos;
@@ -76,6 +76,24 @@ describe('Eventos', () => {
     expect(events.unseenEventsCount()).toBe(1);
   });
 
+  it('empieza sin filtros y en la primera página al salir y volver a entrar', async () => {
+    const events = TestBed.inject(EventService);
+    events.updateFilters({ camaras: ['Patio'], search: 'patio', timestampDesde: new Date(2026, 10, 1) });
+    events.setPage(3);
+    await fixture.whenStable();
+    expect(component.searchControl.value).toBe('patio');
+
+    fixture.destroy();
+    fixture = TestBed.createComponent(Eventos);
+    component = fixture.componentInstance;
+    await fixture.whenStable();
+
+    expect(events.filters()).toEqual(defaultEventFilters());
+    expect(component.tempFilters()).toEqual(defaultEventFilters());
+    expect(component.searchControl.value).toBe('');
+    expect(events.currentPage()).toBe(1);
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });
@@ -119,6 +137,18 @@ describe('Eventos', () => {
     const spyResetFilters = vi.spyOn((component as any).eventService, 'resetFilters');
     component.onResetFilters();
     expect(spyResetFilters).toHaveBeenCalled();
+  });
+
+  it('no vuelve a aplicar al restablecer el texto recién escrito', async () => {
+    const events = TestBed.inject(EventService);
+    component.searchControl.setValue('patio');
+    component.onResetFilters();
+    await new Promise(resolve => setTimeout(resolve, 450));
+    expect(events.filters()).toEqual(defaultEventFilters());
+
+    component.searchControl.setValue('entrada');
+    await new Promise(resolve => setTimeout(resolve, 450));
+    expect(events.filters().search).toBe('entrada');
   });
 
   it('should toggle sidebar when toggleSidebar is called', () => {
@@ -324,7 +354,7 @@ describe('Eventos', () => {
       expect(rows[1].textContent?.trim()).toBe(component.formatDate(baseTimestamp));
     });
 
-    it('muestra la placa con guion en la tarjeta y en el detalle, sin alterar nombres ni el valor del filtro', () => {
+    it('muestra la placa o el nombre tal como los guarda el backend, en la tarjeta y en el detalle', () => {
       const buildEvent = (id: string, analitica: string, sujeto: string) => ({
         id, nombreCamara: 'Cam', idCamara: 'c1', analitica, sujeto, objeto: '', detalleEvento: 'Detección',
         timestamp: new Date('2026-12-30T10:00:00Z'), confiabilidad: 0.9
@@ -338,7 +368,7 @@ describe('Eventos', () => {
       fixture.detectChanges();
 
       const badges = [...fixture.nativeElement.querySelectorAll('.event-card .event-meta-badge--sujeto')] as HTMLElement[];
-      expect(badges.map(b => b.textContent?.trim())).toEqual(['1234-5A', 'ABC-123', 'ANA123']);
+      expect(badges.map(b => b.textContent?.trim())).toEqual(['12345A', 'ABC123', 'ANA123']);
       expect(component.filteredSujetosOptions()).toContain('12345A');
 
       const detailName = (index: number) => {
@@ -346,11 +376,11 @@ describe('Eventos', () => {
         fixture.detectChanges();
         return fixture.nativeElement.querySelector('.identity-card-name')?.textContent.trim();
       };
-      expect(detailName(0)).toBe('1234-5A');
+      expect(detailName(0)).toBe('12345A');
       expect(detailName(2)).toBe('ANA123');
     });
 
-    it('muestra las placas con guion en el filtro Sujeto, las encuentra con o sin guion y filtra por el valor original', () => {
+    it('busca placas y nombres por contenido en el filtro Sujeto', () => {
       component.registeredSubjects.set([
         { name: 'C60667' }, { name: '12345A' }, { name: 'Carlos Ruiz (ABC123)' }, { name: 'Ana Torres' }
       ]);
@@ -359,12 +389,12 @@ describe('Eventos', () => {
 
       const options = () => [...fixture.nativeElement.querySelectorAll('.dropdown-sujetos .dropdown-item')] as HTMLElement[];
       const labels = () => options().map(o => o.textContent?.trim());
-      expect(labels()).toEqual(['1234-5A', 'Ana Torres', 'C60-667', 'Carlos Ruiz (ABC-123)']);
+      expect(labels()).toEqual(['12345A', 'Ana Torres', 'C60667', 'Carlos Ruiz (ABC123)']);
 
-      for (const search of ['c60-6', 'c606']) {
+      for (const search of ['c606', '0667']) {
         component.sujetoSearch.set(search);
         fixture.detectChanges();
-        expect(labels()).toEqual(['C60-667']);
+        expect(labels()).toEqual(['C60667']);
       }
       options()[0].click();
       expect(component.tempFilters().sujetos).toEqual(['C60667']);

@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 import { Metadatos } from './metadatos';
@@ -516,7 +516,7 @@ describe('Metadatos', () => {
     expect(colorPillsCard2[0].textContent?.trim()).toBe('Claro');
   });
 
-  it('debe renderizar el input de placa directamente en la píldora, formatear placas de Perú en tiempo real y preservar el cursor al editar o borrar', () => {
+  it('debe renderizar el input de placa directamente en la píldora, dejar solo letras y números en mayúsculas y preservar el cursor al editar', () => {
     vi.useFakeTimers();
     try {
       const metadataService = (component as any).metadataService;
@@ -532,94 +532,43 @@ describe('Metadatos', () => {
       const plateInput = input!;
       plateInput.focus();
 
-      // 0. Reglas de formato de Perú: <=2 sin guion, luego XXX-XXX(X); las motos, 1234-5A
       const typeVal = (val: string, caret = val.length) => {
         plateInput.value = val;
         plateInput.setSelectionRange(caret, caret);
         plateInput.dispatchEvent(new Event('input'));
       };
 
-      typeVal('ab');
-      expect(plateInput.value).toBe('AB');
-      expect(component.isPlateValid()).toBe(false);
-
       typeVal('abc');
-      expect(plateInput.value).toBe('ABC-');
-      expect(plateInput.selectionStart).toBe(4);
+      expect(plateInput.value).toBe('ABC');
 
-      typeVal('ab1');
-      expect(plateInput.value).toBe('AB1-');
+      // Guiones, comodines y espacios se descartan, también al pegar
+      typeVal('ab*c-12 3?');
+      expect(plateInput.value).toBe('ABC123');
+      expect(plateInput.selectionStart).toBe(6);
 
-      typeVal('c60667');
-      expect(plateInput.value).toBe('C60-667');
-      expect(component.isPlateValid()).toBe(true);
-
-      typeVal('ab12345 xyz');
-      expect(plateInput.value).toBe('AB1-2345');
-      expect(plateInput.selectionStart).toBe(8);
-      expect(component.isPlateValid()).toBe(true);
-
-      // 1. Tipeo en medio (A|BC-12 + X -> AXB-C12, cursor en 2)
-      typeVal('AxBC-12', 2);
-      expect(plateInput.value).toBe('AXB-C12');
+      // Escribir en medio (A|BC12 + x) deja el cursor tras la letra nueva
+      typeVal('AxBC12', 2);
+      expect(plateInput.value).toBe('AXBC12');
       expect(plateInput.selectionStart).toBe(2);
-      expect(component.tempFilters().reconocimiento).toEqual(['AXB-C12']);
-      expect(component.isPlateValid()).toBe(false);
+      expect(component.tempFilters().reconocimiento).toEqual(['AXBC12']);
 
-      // Moto: el guion va después del 4.º número
-      typeVal('12345a');
-      expect(plateInput.value).toBe('1234-5A');
-      expect(component.isPlateValid()).toBe(true);
-
-      // 2. Supr (Delete) justo delante del guion ('-') debe borrar el carácter siguiente, no quedarse atascado
-      plateInput.value = 'ABC-123';
-      plateInput.setSelectionRange(3, 3);
-      plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }));
-      expect(plateInput.value).toBe('ABC-23');
-      expect(plateInput.selectionStart).toBe(3);
-
-      plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }));
-      expect(plateInput.value).toBe('ABC-3');
-      expect(plateInput.selectionStart).toBe(3);
-      plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }));
-      expect(plateInput.value).toBe('ABC-');
-      expect(plateInput.selectionStart).toBe(3);
-
-      // 3. Backspace al final de 'ABC-|' borra 'C' sin quedarse bloqueado en el guion
-      plateInput.setSelectionRange(4, 4);
-      plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }));
-      expect(plateInput.value).toBe('AB');
-      expect(plateInput.selectionStart).toBe(2);
-
-      // 4. Edición en medio (A|CD-12 -> ACD-12, cursor en 1)
-      typeVal('ACD-12', 1);
-      expect(plateInput.value).toBe('ACD-12');
-      expect(plateInput.selectionStart).toBe(1);
-
-      // 5. Backspace justo después del guion ('ABC-|123' -> 'AB1-23', cursor en 2)
-      plateInput.value = 'ABC-123';
-      plateInput.setSelectionRange(4, 4);
-      plateInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }));
-      expect(plateInput.value).toBe('AB1-23');
-      expect(plateInput.selectionStart).toBe(2);
-
-      // 6. Debounce despacha una sola actualización con el último valor
+      // Debounce despacha una sola actualización con el último valor
       expect(updateFiltersSpy).not.toHaveBeenCalled();
       vi.advanceTimersByTime(260);
       expect(updateFiltersSpy).toHaveBeenCalledTimes(1);
-      expect(updateFiltersSpy).toHaveBeenCalledWith({ reconocimiento: ['AB1-23'] });
+      expect(updateFiltersSpy).toHaveBeenCalledWith({ reconocimiento: ['AXBC12'] });
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('muestra la placa con guion en las tarjetas de vehículos y no altera los nombres de rostros', () => {
+  it('muestra la placa y el nombre tal como los guarda el backend', () => {
     const metadataService = (component as any).metadataService;
-    const badgesFor = (index: string, values: string[], tipoObjeto = '') => {
+    const badgesFor = (index: string, values: string[]) => {
       metadataService.activeIndex.set(index);
       metadataService.records.set(values.map((reconocimiento, i) => ({
         id: `${index}-${i}`, camara: 'Cam', timestamp: new Date('2026-12-30T12:00:00Z'), confiabilidad: 0.9,
-        imgMinioObjectName: '', urlImg: '', tipoObjeto, reconocimiento, colores: []
+        imgMinioObjectName: '', urlImg: '', tipoObjeto: '', reconocimiento, colores: []
       })));
       fixture.detectChanges();
       return [...fixture.nativeElement.querySelectorAll('.metadata-card .event-meta-badge--sujeto')]
@@ -627,10 +576,8 @@ describe('Metadatos', () => {
     };
 
     expect(badgesFor('vehiculos', ['12345A', 'ABC123', 'ABC1234', 'desconocido'])).toEqual([
-      '1234-5A', 'ABC-123', 'ABC-1234', 'desconocido'
+      '12345A', 'ABC123', 'ABC1234', 'desconocido'
     ]);
-    expect(badgesFor('vehiculos', ['C60667', 'AB1234'], 'auto')).toEqual(['C60-667', 'AB1-234']);
-    expect(badgesFor('vehiculos', ['AB1234', '12345A'], 'moto')).toEqual(['AB-1234', '1234-5A']);
     expect(badgesFor('rostros', ['ANA123'])).toEqual(['ANA123']);
   });
 
@@ -918,35 +865,6 @@ describe('Metadatos', () => {
     expect(metadataService.filters().colores).toEqual([]);
   });
 
-  it('should search plates with wildcards and keep "***" in the input without filtering by it', async () => {
-    const metadataService = (component as any).metadataService;
-    metadataService.activeIndex.set('vehiculos');
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const input = fixture.nativeElement.querySelector('.plate-filter-input') as HTMLInputElement;
-    const search = async (text: string) => {
-      input.value = text;
-      input.dispatchEvent(new Event('input'));
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-      fixture.detectChanges();
-      await fixture.whenStable();
-      fixture.detectChanges();
-    };
-
-    for (const previous of ['ab*', '']) {
-      await search(previous);
-      await search('***');
-      expect(input.value).toBe('***');
-      expect(metadataService.filters().reconocimiento).toEqual([]);
-      expect(component.hasPendingFilterChanges()).toBe(false);
-    }
-
-    await search('***173');
-    expect(input.value).toBe('***-173');
-    expect(metadataService.filters().reconocimiento).toEqual(['***-173']);
-    expect(component.isPlateValid()).toBe(true);
-  });
-
   it('should clear only the plate filter, leaving other unapplied choices in the panel', async () => {
     const metadataService = (component as any).metadataService;
     const update = vi.spyOn(metadataService, 'updateFilters');
@@ -1041,6 +959,94 @@ describe('Metadatos', () => {
     component.calendarViewYear.set(tomorrow.getFullYear());
     component.calendarViewMonth.set(tomorrow.getMonth());
     expect(component.isCalendarDayDisabled(tomorrow.getDate())).toBe(true);
+  });
+
+  describe('al entrar a una familia', () => {
+    const paramsOf = (index: string) => convertToParamMap({ indexName: index });
+    const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+    let params: BehaviorSubject<ReturnType<typeof paramsOf>>;
+    let metadataService: any;
+
+    /** Abre la vista desde cero, como al llegar desde otra pantalla. */
+    const openView = async () => {
+      fixture = TestBed.createComponent(Metadatos);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      await wait(80);
+      await fixture.whenStable();
+    };
+    const goTo = async (index: string) => {
+      params.next(paramsOf(index));
+      await wait(80);
+      await fixture.whenStable();
+    };
+    const lastSearch = () => (mockMetadataRepository.search.mock.calls as any[]).at(-1);
+
+    beforeEach(async () => {
+      fixture.destroy();
+      params = new BehaviorSubject(paramsOf('vehiculos'));
+      vi.spyOn(TestBed.inject(ActivatedRoute), 'paramMap', 'get').mockReturnValue(params);
+      await openView();
+      metadataService = (component as any).metadataService;
+    });
+
+    const applyEveryKindOfFilter = async () => {
+      component.tempFilters.update(f => ({
+        ...f, camaras: ['Patio'], colores: ['rojo'], tipoObjeto: ['auto'], reconocimiento: ['ABC123'], search: 'patio',
+        confiabilidadMin: 0.5, timestampDesde: new Date(2026, 10, 1), timestampHasta: new Date(2026, 10, 2)
+      }));
+      component.onApplyFilters();
+      await fixture.whenStable();
+      expect(component.searchControl.value).toBe('patio');
+    };
+
+    const expectNoFilters = (index: string) => {
+      const clean = metadataService.createDefaultFilters();
+      expect(metadataService.activeIndex()).toBe(index);
+      expect(metadataService.filters()).toEqual(clean);
+      expect(component.tempFilters()).toEqual(clean);
+      expect(component.searchControl.value).toBe('');
+      expect(component.dateDesdeStr()).toBe('');
+      expect(lastSearch().slice(0, 2)).toEqual([index, clean]);
+    };
+
+    it('no conserva ningún filtro al cambiar de familia', async () => {
+      await applyEveryKindOfFilter();
+      await goTo('rostros');
+      expectNoFilters('rostros');
+    });
+
+    it('no conserva ningún filtro al salir a otra vista y volver a la misma familia', async () => {
+      await applyEveryKindOfFilter();
+      metadataService.setPage(3);
+      fixture.destroy();
+      await openView();
+      expectNoFilters('vehiculos');
+      expect(metadataService.currentPage()).toBe(1);
+    });
+
+    it('descarta lo elegido en el panel sin aplicar', async () => {
+      component.toggleMultiSelectFilter('colores', 'rojo');
+      await goTo('personas');
+      expectNoFilters('personas');
+    });
+
+    it('no aplica en la familia nueva la placa ni el texto recién escritos en la anterior', async () => {
+      const input = document.createElement('input');
+      input.value = 'ABC123';
+      component.onRealtimePlateInput({ target: input } as unknown as Event);
+      component.searchControl.setValue('patio');
+      await goTo('rostros');
+      await wait(400);
+      expectNoFilters('rostros');
+    });
+
+    it('mantiene los filtros al cambiar de página dentro de la misma familia', async () => {
+      await applyEveryKindOfFilter();
+      metadataService.setPage(2);
+      expect(metadataService.filters().reconocimiento).toEqual(['ABC123']);
+      expect(component.tempFilters().camaras).toEqual(['Patio']);
+    });
   });
 
   it('should apply filters with a single search (one progressive pass: -recientes, then -historico)', () => {

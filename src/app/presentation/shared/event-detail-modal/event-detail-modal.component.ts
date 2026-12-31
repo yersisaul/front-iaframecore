@@ -4,7 +4,6 @@ import { LoggerService } from '../../../core/services/logger.service';
 import { CommonModule } from '@angular/common';
 import { EventRecord } from '../../../core/domain/entities/event.models';
 import { copyToClipboard as utilCopyToClipboard } from '../../../core/utils/clipboard.util';
-import { displayPeruvianPlate } from '../../../core/utils/peru-plate.util';
 import { FacialMatchService, FacialMatchInfo } from '../../../core/services/facial-match.service';
 import { MediaFileService } from '../../../core/services/media-file.service';
 
@@ -420,10 +419,9 @@ export class EventDetailModalComponent implements OnDestroy, OnChanges, AfterVie
     return lower.includes('placa') || lower.includes('plate') || lower.includes('lpr');
   }
 
-  /** Nombre de la persona o placa con guion. */
+  /** Nombre de la persona o placa. */
   getSubjectLabel(record: EventRecord): string {
-    const subject = record.sujeto || this.matchData()?.personName || record.objeto;
-    return this.isPlateEvent(record) ? displayPeruvianPlate(subject) : subject;
+    return record.sujeto || this.matchData()?.personName || record.objeto;
   }
 
   /**

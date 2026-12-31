@@ -458,11 +458,11 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     expect(result.totalIsLowerBound).toBe(false);
   });
 
-  it('search should use keyword fields with prefix/term case_insensitive: no .keyword, wildcard, fuzzy or query_string', () => {
+  it('search should use keyword fields with term case_insensitive and wildcard for free text and plates: no .keyword, fuzzy or query_string', () => {
     const filters = {
       ...defaultFilterState(),
       search: 'Entrada',
-      reconocimiento: ['abc-123'],
+      reconocimiento: ['ABC123'],
       camaras: ['Portería Norte'],
       tipoObjeto: ['auto', 'camioneta'],
       colores: ['Rojo']
@@ -472,7 +472,6 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     const req = httpMock.expectOne(`${AppEnvironment.openSearchBaseUrl}/vehiculos/_search`);
     const json = JSON.stringify(req.request.body);
     expect(json).not.toContain('.keyword');
-    expect(json).not.toContain('wildcard');
     expect(json).not.toContain('fuzziness');
     expect(json).not.toContain('query_string');
     expect(json).not.toContain('"global"');
@@ -489,13 +488,7 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
       }
     });
     expect(clauses).toContainEqual({
-      bool: {
-        should: [
-          { prefix: { reconocimiento: { value: 'abc-123', case_insensitive: true } } },
-          { prefix: { reconocimiento: { value: 'abc123', case_insensitive: true } } }
-        ],
-        minimum_should_match: 1
-      }
+      wildcard: { reconocimiento: { value: '*ABC123*', case_insensitive: true } }
     });
     expect(clauses).toContainEqual({
       nested: { path: 'colores', query: { term: { 'colores.color_text': { value: 'Rojo', case_insensitive: true } } }, ignore_unmapped: true }
@@ -503,9 +496,9 @@ describe('OpenSearchRepository (Snapshot query options)', () => {
     expect(clauses).toContainEqual({
       bool: {
         should: [
-          { prefix: { camara: { value: 'Entrada', case_insensitive: true } } },
-          { prefix: { reconocimiento: { value: 'Entrada', case_insensitive: true } } },
-          { prefix: { tipo_objeto: { value: 'Entrada', case_insensitive: true } } }
+          { wildcard: { camara: { value: '*Entrada*', case_insensitive: true } } },
+          { wildcard: { reconocimiento: { value: '*Entrada*', case_insensitive: true } } },
+          { wildcard: { tipo_objeto: { value: '*Entrada*', case_insensitive: true } } }
         ],
         minimum_should_match: 1
       }
